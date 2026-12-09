@@ -193,20 +193,16 @@ mod tests {
     #[test]
     fn req_01_unreadable_directories_deep_in_the_tree_are_reported_with_their_full_path() {
         use debtscope_core::SkipReason;
-        use std::os::unix::fs::PermissionsExt;
         let dir = TempDir::new().unwrap();
         write(dir.path(), "a/b/cerrada/dentro.rs", "x");
         write(dir.path(), "a/b/ok.rs", "x");
         let closed = dir.path().join("a/b/cerrada");
-        fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).unwrap();
-        let readable_anyway = fs::read_dir(&closed).is_ok();
-
-        let result = list_files(dir.path(), false);
-        fs::set_permissions(&closed, fs::Permissions::from_mode(0o755)).unwrap();
-        if readable_anyway {
+        let _guard = crate::test_support::Closed::new(&closed);
+        if fs::read_dir(&closed).is_ok() {
             return;
         }
-        let list = result.unwrap();
+
+        let list = list_files(dir.path(), false).unwrap();
         assert_eq!(list.files, ["a/b/ok.rs"]);
         assert_eq!(
             list.unreadable,
@@ -220,18 +216,15 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn req_01_a_root_without_permission_is_reported_as_unreadable_not_as_missing() {
-        use std::os::unix::fs::PermissionsExt;
         let dir = TempDir::new().unwrap();
         write(dir.path(), "cerrada/raiz/x.rs", "x");
         let closed = dir.path().join("cerrada");
-        fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).unwrap();
-        let readable_anyway = fs::metadata(closed.join("raiz")).is_ok();
-
-        let result = list_files(&closed.join("raiz"), false);
-        fs::set_permissions(&closed, fs::Permissions::from_mode(0o755)).unwrap();
-        if readable_anyway {
+        let _guard = crate::test_support::Closed::new(&closed);
+        if fs::metadata(closed.join("raiz")).is_ok() {
             return;
         }
+
+        let result = list_files(&closed.join("raiz"), false);
         assert!(
             matches!(result, Err(ScanError::RootUnreadable(..))),
             "{result:?}"
@@ -242,20 +235,16 @@ mod tests {
     #[test]
     fn req_01_unreadable_directories_are_reported_and_do_not_stop_the_walk() {
         use debtscope_core::SkipReason;
-        use std::os::unix::fs::PermissionsExt;
         let dir = TempDir::new().unwrap();
         write(dir.path(), "ok.rs", "x");
         write(dir.path(), "cerrada/dentro.rs", "x");
         let closed = dir.path().join("cerrada");
-        fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).unwrap();
-        let readable_anyway = fs::read_dir(&closed).is_ok();
-
-        let result = list_files(dir.path(), false);
-        fs::set_permissions(&closed, fs::Permissions::from_mode(0o755)).unwrap();
-        if readable_anyway {
+        let _guard = crate::test_support::Closed::new(&closed);
+        if fs::read_dir(&closed).is_ok() {
             return;
         }
-        let list = result.unwrap();
+
+        let list = list_files(dir.path(), false).unwrap();
         assert_eq!(list.files, ["ok.rs"]);
         assert_eq!(
             list.unreadable,

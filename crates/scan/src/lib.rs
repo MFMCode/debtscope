@@ -80,6 +80,31 @@ fn build_pool(jobs: Option<NonZeroUsize>) -> Result<rayon::ThreadPool, ScanError
         .map_err(|error| ScanError::ThreadPool(error.to_string()))
 }
 
+#[cfg(all(test, unix))]
+pub(crate) mod test_support {
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::{Path, PathBuf};
+
+    /// Quita todos los permisos a una carpeta y los restaura al salir del ámbito,
+    /// aunque la prueba entre en pánico, para que el directorio temporal siga
+    /// pudiéndose borrar.
+    pub(crate) struct Closed(PathBuf);
+
+    impl Closed {
+        pub(crate) fn new(path: &Path) -> Self {
+            fs::set_permissions(path, fs::Permissions::from_mode(0o000)).unwrap();
+            Self(path.to_path_buf())
+        }
+    }
+
+    impl Drop for Closed {
+        fn drop(&mut self) {
+            let _ = fs::set_permissions(&self.0, fs::Permissions::from_mode(0o755));
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -242,16 +267,13 @@ mod tests {
         write(dir.path(), "cerrado.rs", b"fn a() {}\n");
         write(dir.path(), "carpeta/x.rs", b"fn a() {}\n");
         let file = dir.path().join("cerrado.rs");
-        let folder = dir.path().join("carpeta");
         fs::set_permissions(&file, fs::Permissions::from_mode(0o000)).unwrap();
-        fs::set_permissions(&folder, fs::Permissions::from_mode(0o000)).unwrap();
-        let readable_anyway = fs::read(&file).is_ok();
-
-        let outcomes = scan_repository(dir.path(), &ScanOptions::default()).unwrap();
-        fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
-        if readable_anyway {
+        let _guard = crate::test_support::Closed::new(&dir.path().join("carpeta"));
+        if fs::read(&file).is_ok() {
             return;
         }
+
+        let outcomes = scan_repository(dir.path(), &ScanOptions::default()).unwrap();
         let skipped: Vec<_> = outcomes
             .iter()
             .filter_map(|outcome| match outcome {
