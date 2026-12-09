@@ -26,3 +26,20 @@ Registro por ciclo: qué se pidió al agente, qué se verificó, qué salió mal
 - Los nombres de las pruebas de requisito siguen `req_NN_` y `rnf_NN_`. Las pruebas auxiliares no llevan esos prefijos.
 
 **Lección.** Una regla automática solo es fiable si se ha visto fallar. Conviene probar siempre el caso negativo.
+
+## Ciclo 1 (parcial): núcleo de la fase 1 (T-01 a T-05)
+
+**Pedido.** Implementar con TDD el núcleo de `core`: tabla de lenguajes, contador de líneas, marcadores e informe agregado, siguiendo `openspec/changes/fase-1/`.
+
+**Resultado.** 5 commits (uno por tarea). 42 pruebas en `core`, con propiedades (`proptest`) para el contador y para el informe.
+
+**Verificación.**
+- **Mutación con `cargo-mutants` sobre todo `core`:** 182 mutantes, 142 detectados, 21 por *timeout* (bucles infinitos) y 19 no compilables. Una primera pasada dejó **30 mutantes supervivientes** que mostraban huecos reales: la sintaxis de TypeScript, Java, Shell, CSS, Dockerfile, Makefile y TOML no estaba ejercitada, y faltaban casos de anidamiento profundo, cadenas raw fuera del inicio de línea y literales de carácter. Se añadieron pruebas (una muestra por lenguaje, con una comprobación de que cada lenguaje nuevo exige la suya) y la segunda pasada terminó con **cero supervivientes**.
+- **Comparación con `tokei` 15.0.0** sobre este repositorio y sobre un árbol real de más de 10 000 archivos, con un programa desechable fuera del repositorio. Coincidencia exacta en JSON, CSS, JavaScript, Python, Shell, Dockerfile y TOML; −0,04 % en TypeScript y −0,05 % en YAML. Las diferencias restantes están catalogadas en `openspec/changes/fase-1/design.md`, sección 3.1.
+
+**Lecciones.**
+- Tres suposiciones mías eran incorrectas y las corrigió el oráculo: `tokei` cuenta las docstrings de Python como código, no como comentarios; trata los comentarios de documentación de Rust como Markdown incrustado; y las líneas en blanco dentro de un comentario de bloque son comentarios.
+- En dos casos el error es de `tokei` (el literal `'"'` de Rust y las expresiones regulares con comillas en TypeScript). Un oráculo no es una verdad absoluta: hay que entender cada diferencia antes de "arreglar" el código.
+- Una de mis pruebas estaba mal y la implementación correcta. Ante un fallo se revisa primero qué afirma la prueba.
+- En T-02 las pruebas y la implementación se escribieron a la vez, sin ver el rojo; el análisis de mutación lo compensó.
+- La tolerancia de ±2 % exigida a todos los lenguajes era inalcanzable en HTML y Markdown sin lenguajes incrustados; se corrigió el criterio con la evidencia a la vista.
