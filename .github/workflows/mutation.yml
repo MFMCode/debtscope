@@ -1,0 +1,40 @@
+name: Mutación (core)
+
+# Informativo: no bloquea la fusión hasta que el porcentaje de mutantes
+# eliminados de `core` se estabilice. Ver docs/spec.md, sección 7.
+
+on:
+  pull_request:
+    paths:
+      - "crates/core/**"
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  mutants:
+    name: cargo-mutants sobre el diff
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Instalar toolchain fijado
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-mutants
+      - name: Calcular el diff del pull request
+        run: git diff "origin/${{ github.base_ref }}...HEAD" > pr.diff
+      - run: cargo mutants --package debtscope-core --in-diff pr.diff
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: mutants-out
+          path: mutants.out

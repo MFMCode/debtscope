@@ -1,0 +1,28 @@
+# Políticas de la cadena de suministro (cargo-deny). Ver docs/spec.md, sección 7.
+
+[advisories]
+# Falla ante vulnerabilidades y crates no mantenidos o retirados.
+unmaintained = "workspace"
+yanked = "deny"
+
+[licenses]
+# Licencias permisivas compatibles con la licencia MIT del proyecto.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Unicode-3.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+]
+unused-allowed-license = "allow"
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

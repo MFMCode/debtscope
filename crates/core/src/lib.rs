@@ -1,0 +1,9 @@
+//! Dominio puro de debtscope.
+//!
+//! Este crate no hace entrada/salida ni conoce el sistema operativo, `git`,
+//! `tree-sitter` ni la red. Sus dependencias se limitan a las permitidas por la
+//! prueba `rnf_05_core_depends_only_on_allowed_crates`.
+
+#![forbid(unsafe_code)]
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
