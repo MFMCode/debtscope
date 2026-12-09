@@ -5,12 +5,14 @@
 
 #![forbid(unsafe_code)]
 
+pub mod read;
 pub mod walk;
 
 use std::path::PathBuf;
 
 use thiserror::Error;
 
+pub use read::process_file;
 pub use walk::{FileList, list_files};
 
 /// Tamaño máximo de archivo analizado por defecto: 1 MiB.
