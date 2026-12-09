@@ -6,8 +6,10 @@
 #![forbid(unsafe_code)]
 
 pub mod json;
+pub mod terminal;
 
 pub use json::JsonReporter;
+pub use terminal::TerminalReporter;
 
 #[cfg(test)]
 pub(crate) mod fixtures {
@@ -23,7 +25,7 @@ pub(crate) mod fixtures {
         }
     }
 
-    fn analyzed(
+    pub(crate) fn analyzed(
         path: &str,
         language: &str,
         counts: (u64, u64, u64),
@@ -43,7 +45,7 @@ pub(crate) mod fixtures {
         }
     }
 
-    fn marker(line: u32, kind: MarkerKind, text: &str) -> Marker {
+    pub(crate) fn marker(line: u32, kind: MarkerKind, text: &str) -> Marker {
         Marker {
             line,
             kind,
@@ -51,7 +53,7 @@ pub(crate) mod fixtures {
         }
     }
 
-    fn skipped(path: &str, reason: SkipReason) -> FileOutcome {
+    pub(crate) fn skipped(path: &str, reason: SkipReason) -> FileOutcome {
         FileOutcome::Skipped(SkippedFile {
             path: path.to_string(),
             reason,
