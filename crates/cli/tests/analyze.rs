@@ -16,10 +16,17 @@ struct Run {
 }
 
 fn run(args: &[&str], cwd: Option<&Path>) -> Run {
+    run_with_env(args, cwd, &[])
+}
+
+fn run_with_env(args: &[&str], cwd: Option<&Path>, envs: &[(&str, &Path)]) -> Run {
     let mut command = Command::new(env!("CARGO_BIN_EXE_debtscope"));
     command.args(args);
     if let Some(cwd) = cwd {
         command.current_dir(cwd);
+    }
+    for (name, value) in envs {
+        command.env(name, value);
     }
     let output = command.output().expect("no se pudo ejecutar debtscope");
     Run {
@@ -73,6 +80,45 @@ fn req_04_analyze_prints_the_json_report_of_a_directory() {
             "skipped": []
         })
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn req_01_the_global_gitignore_of_the_user_is_respected() {
+    let tree = TempDir::new().unwrap();
+    write(tree.path(), "visible.rs", "fn a() {}\n");
+    write(tree.path(), "global_ignorado.rs", "fn b() {}\n");
+
+    let analyzed_with_home = |home: &Path| -> Vec<String> {
+        let config = home.join(".config");
+        let result = run_with_env(
+            &["analyze", path_of(&tree), "-f", "json"],
+            None,
+            &[("HOME", home), ("XDG_CONFIG_HOME", &config)],
+        );
+        assert_eq!(result.code, 0, "{}", result.stderr);
+        let report: Value = serde_json::from_str(&result.stdout).unwrap();
+        report["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|file| file["path"].as_str().unwrap().to_string())
+            .collect()
+    };
+
+    let without_config = TempDir::new().unwrap();
+    assert_eq!(
+        analyzed_with_home(without_config.path()),
+        ["global_ignorado.rs", "visible.rs"]
+    );
+
+    let with_config = TempDir::new().unwrap();
+    write(
+        with_config.path(),
+        ".config/git/ignore",
+        "global_ignorado.rs\n",
+    );
+    assert_eq!(analyzed_with_home(with_config.path()), ["visible.rs"]);
 }
 
 #[test]
