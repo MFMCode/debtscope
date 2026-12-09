@@ -5,11 +5,14 @@
 
 use crate::counts::LineCounts;
 use crate::language::LanguageSpec;
+use crate::marker::{Marker, marker_kinds, marker_text};
 
 /// Resultado de analizar un texto.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TextAnalysis {
     pub counts: LineCounts,
+    /// Marcadores encontrados en comentarios, en orden de línea.
+    pub markers: Vec<Marker>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,21 +48,41 @@ enum State {
 pub fn analyze_text(text: &str, spec: &LanguageSpec) -> TextAnalysis {
     let body = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut counts = LineCounts::default();
+    let mut markers = Vec::new();
     let mut state = State::Normal;
-    for raw_line in body.split_terminator('\n') {
+    let mut spans: Vec<(usize, usize)> = Vec::new();
+    for (index, raw_line) in body.split_terminator('\n').enumerate() {
         let line = raw_line.strip_suffix('\r').unwrap_or(raw_line);
-        let (kind, next) = classify_line(line, spec, state);
+        spans.clear();
+        let (kind, next) = classify_line(line, spec, state, &mut spans);
         state = next;
         match kind {
             LineKind::Blank => counts.blank += 1,
             LineKind::Comment => counts.comments += 1,
             LineKind::Code => counts.code += 1,
         }
+        for &(from, to) in &spans {
+            let comment = line.get(from..to).unwrap_or("");
+            for marker_kind in marker_kinds(comment) {
+                markers.push(Marker {
+                    line: u32::try_from(index + 1).unwrap_or(u32::MAX),
+                    kind: marker_kind,
+                    text: marker_text(comment),
+                });
+            }
+        }
     }
-    TextAnalysis { counts }
+    TextAnalysis { counts, markers }
 }
 
-fn classify_line(line: &str, spec: &LanguageSpec, start: State) -> (LineKind, State) {
+/// Clasifica una línea y devuelve el estado con el que empieza la siguiente.
+/// Añade a `spans` los tramos de la línea (bytes) que son texto de comentario.
+fn classify_line(
+    line: &str,
+    spec: &LanguageSpec,
+    start: State,
+    spans: &mut Vec<(usize, usize)>,
+) -> (LineKind, State) {
     if line.trim().is_empty() {
         let kind = match start {
             State::Normal => LineKind::Blank,
@@ -69,11 +92,13 @@ fn classify_line(line: &str, spec: &LanguageSpec, start: State) -> (LineKind, St
         return (kind, start);
     }
     if spec.text_is_comment {
+        spans.push((0, line.len()));
         return (LineKind::Comment, State::Normal);
     }
 
     let mut state = start;
     let mut has_code = false;
+    let mut comment_from = matches!(start, State::Block { .. }).then_some(0);
     let mut i = 0;
     while let Some(rest) = line.get(i..).filter(|rest| !rest.is_empty()) {
         let Some(ch) = rest.chars().next() else { break };
@@ -88,11 +113,15 @@ fn classify_line(line: &str, spec: &LanguageSpec, start: State) -> (LineKind, St
                 } else if spec.char_literals && ch == '\'' {
                     has_code = true;
                     i += char_literal_len(rest);
-                } else if spec.line_comments.iter().any(|p| rest.starts_with(p)) {
+                } else if let Some(prefix) =
+                    spec.line_comments.iter().find(|p| rest.starts_with(**p))
+                {
+                    spans.push((i + prefix.len(), line.len()));
                     return (end_of_line_kind(has_code), State::Normal);
                 } else if let Some((index, block)) = block_comment_open(spec, rest) {
                     state = State::Block { index, depth: 1 };
                     i += block.start.len();
+                    comment_from = Some(i);
                 } else if let Some((index, delimiter)) = string_open(spec, rest) {
                     has_code = true;
                     state = State::Str { index };
@@ -108,15 +137,16 @@ fn classify_line(line: &str, spec: &LanguageSpec, start: State) -> (LineKind, St
                     continue;
                 };
                 if rest.starts_with(block.end) {
-                    i += block.end.len();
-                    state = if depth <= 1 {
-                        State::Normal
+                    if depth <= 1 {
+                        spans.push((comment_from.take().unwrap_or(0), i));
+                        state = State::Normal;
                     } else {
-                        State::Block {
+                        state = State::Block {
                             index,
                             depth: depth - 1,
-                        }
-                    };
+                        };
+                    }
+                    i += block.end.len();
                 } else if block.nested && rest.starts_with(block.start) {
                     i += block.start.len();
                     state = State::Block {
@@ -154,6 +184,9 @@ fn classify_line(line: &str, spec: &LanguageSpec, start: State) -> (LineKind, St
         }
     }
 
+    if let Some(from) = comment_from.filter(|_| matches!(state, State::Block { .. })) {
+        spans.push((from, line.len()));
+    }
     if let State::Str { index } = state
         && spec.strings.get(index).is_some_and(|d| !d.multiline)
     {
@@ -239,6 +272,7 @@ fn char_literal_len(rest: &str) -> usize {
 mod tests {
     use super::*;
     use crate::language::{LANGUAGES, detect_language};
+    use crate::marker::MarkerKind;
     use proptest::prelude::*;
 
     fn spec(file_name: &str) -> &'static LanguageSpec {
@@ -390,6 +424,64 @@ mod tests {
         assert_eq!(counts("a.rs", "'"), (1, 0, 0));
         let long = format!("{}/*{}", "a".repeat(1_000_000), "b".repeat(1_000_000));
         assert_eq!(counts("a.rs", &long), (1, 0, 0));
+    }
+
+    fn markers(file_name: &str, text: &str) -> Vec<(u32, MarkerKind, String)> {
+        analyze_text(text, spec(file_name))
+            .markers
+            .into_iter()
+            .map(|m| (m.line, m.kind, m.text))
+            .collect()
+    }
+
+    #[test]
+    fn req_03_markers_are_only_taken_from_comments() {
+        let text = "// TODO: revisar\nlet s = \"TODO\";\ntodo!();\n";
+        assert_eq!(
+            markers("a.rs", text),
+            vec![(1, MarkerKind::Todo, "TODO: revisar".to_string())]
+        );
+        assert_eq!(
+            markers("a.py", "x = 1\n# FIXME arreglar\n"),
+            vec![(2, MarkerKind::Fixme, "FIXME arreglar".to_string())]
+        );
+    }
+
+    #[test]
+    fn req_03_finds_markers_after_code_and_inside_block_comments() {
+        assert_eq!(
+            markers("a.rs", "let x = 1; // HACK: y\n"),
+            vec![(1, MarkerKind::Hack, "HACK: y".to_string())]
+        );
+        let block = "/* a\n   FIXME: b\n*/\nfn f() {} /* TODO c */\n";
+        assert_eq!(
+            markers("a.rs", block),
+            vec![
+                (2, MarkerKind::Fixme, "FIXME: b".to_string()),
+                (4, MarkerKind::Todo, "TODO c".to_string()),
+            ]
+        );
+        assert_eq!(
+            markers("a.md", "texto\nmás TODO aquí\n"),
+            vec![(2, MarkerKind::Todo, "más TODO aquí".to_string())]
+        );
+    }
+
+    #[test]
+    fn req_03_reports_every_marker_and_numbers_lines_the_same_with_crlf() {
+        let text = "// TODO y FIXME\n\n// HACK\n";
+        let expected = vec![
+            (1, MarkerKind::Todo, "TODO y FIXME".to_string()),
+            (1, MarkerKind::Fixme, "TODO y FIXME".to_string()),
+            (3, MarkerKind::Hack, "HACK".to_string()),
+        ];
+        assert_eq!(markers("a.rs", text), expected);
+        assert_eq!(markers("a.rs", &text.replace('\n', "\r\n")), expected);
+    }
+
+    #[test]
+    fn req_03_ignores_words_that_only_contain_a_marker() {
+        assert!(markers("a.rs", "// TODOS mastodon todolist TODO_LATER\n").is_empty());
     }
 
     fn language_and_text() -> impl Strategy<Value = (usize, String)> {

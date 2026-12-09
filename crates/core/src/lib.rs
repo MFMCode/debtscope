@@ -11,7 +11,9 @@
 pub mod analyze;
 pub mod counts;
 pub mod language;
+pub mod marker;
 
 pub use analyze::{TextAnalysis, analyze_text};
 pub use counts::LineCounts;
 pub use language::{BlockComment, LANGUAGES, LanguageSpec, StringDelimiter, detect_language};
+pub use marker::{Marker, MarkerKind};
