@@ -1,0 +1,20 @@
+[package]
+name = "debtscope-scan"
+description = "Recorrido y lectura de repositorios para debtscope"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+debtscope-core = { version = "0.1.0", path = "../core" }
+ignore = "0.4.35"
+thiserror = "2.0.21"
+
+[dev-dependencies]
+tempfile = "3.27.0"
