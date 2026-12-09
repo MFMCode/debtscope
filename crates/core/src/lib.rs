@@ -7,3 +7,9 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
+
+pub mod counts;
+pub mod language;
+
+pub use counts::LineCounts;
+pub use language::{BlockComment, LANGUAGES, LanguageSpec, StringDelimiter, detect_language};

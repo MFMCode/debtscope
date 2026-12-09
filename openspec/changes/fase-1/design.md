@@ -22,8 +22,9 @@ pub struct LanguageSpec {
     pub file_names: &'static [&'static str],
     pub line_comments: &'static [&'static str],
     pub block_comments: &'static [BlockComment],   // inicio, fin y si se anida
-    pub strings: &'static [StringDelimiter],        // apertura, cierre y si admite escapes
+    pub strings: &'static [StringDelimiter],        // apertura, cierre, escapes y si cruza líneas
     pub raw_hash_strings: bool,                     // r#"..."# (solo Rust)
+    pub char_literals: bool,                        // '"' sin confundirlo con un lifetime (solo Rust)
     pub text_is_comment: bool,                      // Markdown: todo texto no vacío es comentario
 }
 ```
@@ -32,15 +33,15 @@ Entradas iniciales y su sintaxis:
 
 | Lenguaje | Comentarios de línea | Bloque | Anidado | Cadenas |
 |---|---|---|---|---|
-| Rust | `//` | `/* */` | Sí | `"`, raw con `#` |
-| TypeScript, JavaScript | `//` | `/* */` | No | `"`, `'`, `` ` `` |
-| Java | `//` | `/* */` | No | `"`, `'`, `"""` |
-| Python | `#` | — | — | `"`, `'`, `"""`, `'''` |
-| Shell, Dockerfile, Makefile | `#` | — | — | `"`, `'` |
+| Rust | `//` | `/* */` | Sí | `"` (multilínea), raw con `#`, literales de carácter |
+| TypeScript, JavaScript | `//` | `/* */` | No | `` ` `` (multilínea), `"` y `'` (una línea) |
+| Java | `//` | `/* */` | No | `"""` (multilínea), `"` y `'` (una línea) |
+| Python | `#` | — | — | `"""` y `'''` (multilínea), `"` y `'` (una línea) |
+| Shell, Dockerfile, Makefile | `#` | — | — | `"`, `'` (multilínea) |
 | YAML, TOML | `#` | — | — | ninguna (ver nota) |
-| JSON | — | — | — | `"` |
+| JSON | — | — | — | ninguna (no tiene comentarios) |
 | HTML | — | `<!-- -->` | No | ninguna |
-| CSS | — | `/* */` | No | `"`, `'` |
+| CSS | — | `/* */` | No | `"`, `'` (una línea) |
 | Markdown | — | — | — | — (`text_is_comment`) |
 
 *Nota:* en YAML y TOML no se modelan cadenas porque un apóstrofe en un valor sin comillas (`don't`) abriría una cadena falsa. Si el oráculo detecta diferencias relevantes, se refinan en la tabla.
