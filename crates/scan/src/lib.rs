@@ -8,8 +8,11 @@
 pub mod read;
 pub mod walk;
 
-use std::path::PathBuf;
+use std::num::NonZeroUsize;
+use std::path::{Path, PathBuf};
 
+use debtscope_core::FileOutcome;
+use rayon::prelude::*;
 use thiserror::Error;
 
 pub use read::process_file;
@@ -27,4 +30,244 @@ pub enum ScanError {
     NotADirectory(PathBuf),
     #[error("{}: {}", .0.display(), .1)]
     RootUnreadable(PathBuf, String),
+    #[error("could not start the thread pool: {0}")]
+    ThreadPool(String),
+}
+
+/// Opciones del análisis.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScanOptions {
+    /// Los archivos más grandes se omiten.
+    pub max_file_size: u64,
+    /// Si se analizan también los archivos y carpetas ocultos.
+    pub include_hidden: bool,
+    /// Hilos de análisis; `None` usa el paralelismo disponible.
+    pub jobs: Option<NonZeroUsize>,
+}
+
+impl Default for ScanOptions {
+    fn default() -> Self {
+        Self {
+            max_file_size: DEFAULT_MAX_FILE_SIZE,
+            include_hidden: false,
+            jobs: None,
+        }
+    }
+}
+
+/// Recorre `root` y procesa cada archivo en paralelo.
+///
+/// El resultado sigue el orden de las rutas, así que no depende del número de
+/// hilos; los errores de lectura del recorrido van al final.
+pub fn scan_repository(root: &Path, options: &ScanOptions) -> Result<Vec<FileOutcome>, ScanError> {
+    let list = list_files(root, options.include_hidden)?;
+    let pool = build_pool(options.jobs)?;
+    let mut outcomes: Vec<FileOutcome> = pool.install(|| {
+        list.files
+            .par_iter()
+            .map(|relative| process_file(root, relative, options.max_file_size))
+            .collect()
+    });
+    outcomes.extend(list.unreadable.into_iter().map(FileOutcome::Skipped));
+    Ok(outcomes)
+}
+
+/// Pool de hilos propio, para que `--jobs 1` sea realmente secuencial y medible.
+fn build_pool(jobs: Option<NonZeroUsize>) -> Result<rayon::ThreadPool, ScanError> {
+    rayon::ThreadPoolBuilder::new()
+        .num_threads(jobs.map_or(0, NonZeroUsize::get))
+        .build()
+        .map_err(|error| ScanError::ThreadPool(error.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use debtscope_core::{SkipReason, SkippedFile, ToolInfo, build_report};
+    use std::fs;
+    use tempfile::TempDir;
+
+    fn write(root: &Path, relative: &str, content: &[u8]) {
+        let path = root.join(relative);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, content).unwrap();
+    }
+
+    fn jobs(count: usize) -> Option<NonZeroUsize> {
+        NonZeroUsize::new(count)
+    }
+
+    fn options(count: usize) -> ScanOptions {
+        ScanOptions {
+            jobs: jobs(count),
+            ..ScanOptions::default()
+        }
+    }
+
+    fn big_tree() -> TempDir {
+        let dir = TempDir::new().unwrap();
+        for i in 0..240 {
+            let extension = ["rs", "py", "md", "txt", "js"][i % 5];
+            let path = format!("d{}/s{}/f{i}.{extension}", i % 7, i % 3);
+            let content = format!("// c{i}\nfn f{i}() {{}}\n\n/* TODO {i} */\n");
+            write(dir.path(), &path, content.as_bytes());
+        }
+        write(dir.path(), "bin.rs", b"\0\0");
+        write(dir.path(), "latin1.py", &[0xff, 0xfe]);
+        dir
+    }
+
+    #[test]
+    fn req_05_the_pool_has_the_requested_number_of_threads() {
+        assert_eq!(build_pool(jobs(1)).unwrap().current_num_threads(), 1);
+        assert_eq!(build_pool(jobs(3)).unwrap().current_num_threads(), 3);
+        assert!(build_pool(None).unwrap().current_num_threads() >= 1);
+    }
+
+    #[test]
+    fn req_05_results_do_not_depend_on_the_number_of_threads_and_follow_path_order() {
+        let dir = big_tree();
+        let one = scan_repository(dir.path(), &options(1)).unwrap();
+        assert_eq!(one.len(), 242);
+        for count in [2, 8] {
+            assert_eq!(
+                scan_repository(dir.path(), &options(count)).unwrap(),
+                one,
+                "jobs = {count}"
+            );
+        }
+        let paths: Vec<_> = one
+            .iter()
+            .filter_map(|outcome| match outcome {
+                FileOutcome::Analyzed { path, .. } => Some(path.clone()),
+                _ => None,
+            })
+            .collect();
+        let mut sorted = paths.clone();
+        sorted.sort();
+        assert_eq!(paths, sorted);
+    }
+
+    #[test]
+    fn req_18_problem_files_do_not_stop_the_analysis_and_are_reported_with_their_reason() {
+        let dir = TempDir::new().unwrap();
+        write(dir.path(), "ok.rs", b"fn a() {}\n// c\n");
+        write(dir.path(), "bin.rs", b"fn a() {}\0");
+        write(dir.path(), "grande.rs", &[b'a'; 200]);
+        write(dir.path(), "latin1.rs", &[b'a', 0xff]);
+        write(dir.path(), "datos.xyz", b"x");
+        let options = ScanOptions {
+            max_file_size: 100,
+            ..ScanOptions::default()
+        };
+
+        let outcomes = scan_repository(dir.path(), &options).unwrap();
+        let report = build_report(
+            outcomes,
+            ToolInfo {
+                name: "debtscope".to_string(),
+                version: "test".to_string(),
+            },
+        );
+        assert_eq!(report.summary.files, 1);
+        assert_eq!(report.summary.unrecognized_files, 1);
+        let skipped: Vec<_> = report
+            .skipped
+            .iter()
+            .map(|s| (s.path.as_str(), s.reason))
+            .collect();
+        assert_eq!(
+            skipped,
+            [
+                ("bin.rs", SkipReason::Binary),
+                ("grande.rs", SkipReason::TooLarge),
+                ("latin1.rs", SkipReason::NotUtf8),
+            ]
+        );
+        assert_eq!(report.summary.counts.code, 1);
+        assert_eq!(report.summary.counts.comments, 1);
+    }
+
+    #[test]
+    fn req_01_options_reach_the_walk_and_the_reader() {
+        let dir = TempDir::new().unwrap();
+        write(dir.path(), ".oculto.rs", b"fn a() {}\n");
+        write(dir.path(), "visible.rs", b"fn a() {}\n");
+        let analyzed = |options: &ScanOptions| {
+            scan_repository(dir.path(), options)
+                .unwrap()
+                .iter()
+                .filter(|outcome| matches!(outcome, FileOutcome::Analyzed { .. }))
+                .count()
+        };
+        assert_eq!(analyzed(&ScanOptions::default()), 1);
+        assert_eq!(
+            analyzed(&ScanOptions {
+                include_hidden: true,
+                ..ScanOptions::default()
+            }),
+            2
+        );
+        assert_eq!(
+            analyzed(&ScanOptions {
+                max_file_size: 3,
+                ..ScanOptions::default()
+            }),
+            0
+        );
+    }
+
+    #[test]
+    fn req_01_default_options_use_a_one_mebibyte_limit_and_skip_hidden_files() {
+        let defaults = ScanOptions::default();
+        assert_eq!(defaults.max_file_size, 1_048_576);
+        assert_eq!(DEFAULT_MAX_FILE_SIZE, 1_048_576);
+        assert!(!defaults.include_hidden);
+        assert_eq!(defaults.jobs, None);
+    }
+
+    #[test]
+    fn req_01_a_missing_root_is_a_fatal_error() {
+        let dir = TempDir::new().unwrap();
+        let result = scan_repository(&dir.path().join("no-existe"), &ScanOptions::default());
+        assert!(matches!(result, Err(ScanError::RootNotFound(_))));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn req_18_unreadable_files_and_directories_are_reported_and_the_rest_is_analyzed() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = TempDir::new().unwrap();
+        write(dir.path(), "ok.rs", b"fn a() {}\n");
+        write(dir.path(), "cerrado.rs", b"fn a() {}\n");
+        write(dir.path(), "carpeta/x.rs", b"fn a() {}\n");
+        let file = dir.path().join("cerrado.rs");
+        let folder = dir.path().join("carpeta");
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o000)).unwrap();
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o000)).unwrap();
+        let readable_anyway = fs::read(&file).is_ok();
+
+        let outcomes = scan_repository(dir.path(), &ScanOptions::default()).unwrap();
+        fs::set_permissions(&folder, fs::Permissions::from_mode(0o755)).unwrap();
+        if readable_anyway {
+            return;
+        }
+        let skipped: Vec<_> = outcomes
+            .iter()
+            .filter_map(|outcome| match outcome {
+                FileOutcome::Skipped(SkippedFile { path, reason }) => {
+                    Some((path.as_str(), *reason))
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            skipped,
+            [
+                ("cerrado.rs", SkipReason::Unreadable),
+                ("carpeta", SkipReason::Unreadable)
+            ]
+        );
+        assert_eq!(outcomes.len(), 3);
+    }
 }

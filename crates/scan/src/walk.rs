@@ -85,8 +85,6 @@ fn relative_path(root: &Path, path: &Path) -> String {
 fn io_error_path(error: &ignore::Error) -> Option<&Path> {
     match error {
         ignore::Error::WithPath { path, err } => err.io_error().map(|_| path.as_path()),
-        ignore::Error::WithDepth { err, .. } => io_error_path(err),
-        ignore::Error::Partial(errors) => errors.iter().find_map(io_error_path),
         _ => None,
     }
 }
@@ -189,6 +187,55 @@ mod tests {
         symlink(dir.path(), dir.path().join("a/ciclo")).unwrap();
         symlink(dir.path().join("a/real.rs"), dir.path().join("a/enlace.rs")).unwrap();
         assert_eq!(listed(&dir, false), ["a/real.rs"]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn req_01_unreadable_directories_deep_in_the_tree_are_reported_with_their_full_path() {
+        use debtscope_core::SkipReason;
+        use std::os::unix::fs::PermissionsExt;
+        let dir = TempDir::new().unwrap();
+        write(dir.path(), "a/b/cerrada/dentro.rs", "x");
+        write(dir.path(), "a/b/ok.rs", "x");
+        let closed = dir.path().join("a/b/cerrada");
+        fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).unwrap();
+        let readable_anyway = fs::read_dir(&closed).is_ok();
+
+        let result = list_files(dir.path(), false);
+        fs::set_permissions(&closed, fs::Permissions::from_mode(0o755)).unwrap();
+        if readable_anyway {
+            return;
+        }
+        let list = result.unwrap();
+        assert_eq!(list.files, ["a/b/ok.rs"]);
+        assert_eq!(
+            list.unreadable,
+            [SkippedFile {
+                path: "a/b/cerrada".to_string(),
+                reason: SkipReason::Unreadable
+            }]
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn req_01_a_root_without_permission_is_reported_as_unreadable_not_as_missing() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = TempDir::new().unwrap();
+        write(dir.path(), "cerrada/raiz/x.rs", "x");
+        let closed = dir.path().join("cerrada");
+        fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).unwrap();
+        let readable_anyway = fs::metadata(closed.join("raiz")).is_ok();
+
+        let result = list_files(&closed.join("raiz"), false);
+        fs::set_permissions(&closed, fs::Permissions::from_mode(0o755)).unwrap();
+        if readable_anyway {
+            return;
+        }
+        assert!(
+            matches!(result, Err(ScanError::RootUnreadable(..))),
+            "{result:?}"
+        );
     }
 
     #[cfg(unix)]

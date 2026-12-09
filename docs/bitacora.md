@@ -27,7 +27,7 @@ Registro por ciclo: qué se pidió al agente, qué se verificó, qué salió mal
 
 **Lección.** Una regla automática solo es fiable si se ha visto fallar. Conviene probar siempre el caso negativo.
 
-## Ciclo 1 (parcial): núcleo de la fase 1 (T-01 a T-05)
+## Ciclo 1 (parcial): núcleo, recorrido y paralelismo de la fase 1 (T-01 a T-08)
 
 **Pedido.** Implementar con TDD el núcleo de `core`: tabla de lenguajes, contador de líneas, marcadores e informe agregado, siguiendo `openspec/changes/fase-1/`.
 
@@ -40,7 +40,8 @@ Registro por ciclo: qué se pidió al agente, qué se verificó, qué salió mal
 **Lecciones.**
 - Tres suposiciones mías eran incorrectas y las corrigió el oráculo: `tokei` cuenta las docstrings de Python como código, no como comentarios; trata los comentarios de documentación de Rust como Markdown incrustado; y las líneas en blanco dentro de un comentario de bloque son comentarios.
 - En dos casos el error es de `tokei` (el literal `'"'` de Rust y las expresiones regulares con comillas en TypeScript). Un oráculo no es una verdad absoluta: hay que entender cada diferencia antes de "arreglar" el código.
-- Una de mis pruebas estaba mal y la implementación correcta. Ante un fallo se revisa primero qué afirma la prueba.
+- En el crate `scan` (T-06 a T-08) la mutación señaló 4 supervivientes: el límite por defecto de 1 MiB sin comprobar, una raíz sin permisos confundida con una inexistente, y dos brazos de `io_error_path` (`WithDepth` y `Partial`) sin ningún caso real que los justificara. Se añadieron las pruebas de lo que sí importa y se **eliminó el código injustificable** en lugar de buscar una prueba artificial: un `.gitignore` ilegible ya no se informa como "archivo omitido". Resultado final: 24 mutantes, 20 detectados, 4 no compilables y ninguno superviviente.
+- Las pruebas que dependen de permisos de archivo solo se ejecutan en Unix y se saltan si el usuario puede leer igualmente (por ejemplo, como `root`); así no producen falsos positivos en CI ni en contenedores. Ante un fallo se revisa primero qué afirma la prueba.
 - En T-02 las pruebas y la implementación se escribieron a la vez, sin ver el rojo; el análisis de mutación lo compensó.
 - La tolerancia de ±2 % exigida a todos los lenguajes era inalcanzable en HTML y Markdown sin lenguajes incrustados; se corrigió el criterio con la evidencia a la vista.
 - Un `<!--` sin cerrar dentro de JavaScript incrustado convertía 4792 líneas de un `stats.html` en comentarios. Se decidió tratar el contenido de `<script>` y `<style>` como código: pasó a 0 comentarios y 4242 líneas de código (`tokei`: 4263). La mutación señaló además 7 supervivientes en el código nuevo; tres eran **equivalentes** (cambiar cuánto se avanza al abrir la etiqueta no altera nada porque el estado siguiente reprocesa esos caracteres) y se eliminaron simplificando el código en lugar de ignorarlos.

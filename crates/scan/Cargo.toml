@@ -14,6 +14,7 @@ workspace = true
 [dependencies]
 debtscope-core = { version = "0.1.0", path = "../core" }
 ignore = "0.4.35"
+rayon = "1.12.0"
 thiserror = "2.0.21"
 
 [dev-dependencies]
