@@ -299,6 +299,7 @@ Prioridad: **M** = obligatorio del MVP; **D** = deseable (se recorta antes que l
 12. **Tolerancia frente a `tokei`:** ±2 % de líneas de código por lenguaje, documentando las diferencias sistemáticas (por ejemplo, el tratamiento de docstrings y líneas mixtas).
 13. **Valores predeterminados** de umbrales, vida media, tamaños y topes: los de la sección 4.2.
 14. **Peso de las gramáticas:** se mide en la fase 3 (tamaño del binario y tiempo de compilación con y sin cada *feature*) y se registra en el ADR 5.
+15. **Idiomas:** la documentación del proyecto (README, spec, ADR, bitácora) está en español. Los identificadores, el texto de la CLI y las etiquetas del informe están en **inglés**, en un único punto, sin sistema de traducciones.
 
 ### EVITAR
 | Evitar | Motivo |

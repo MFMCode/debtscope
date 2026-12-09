@@ -16,7 +16,8 @@ Registro por ciclo: qué se pidió al agente, qué se verificó, qué salió mal
 - 9 pruebas en verde con `cargo nextest`.
 - Se comprobó **a propósito que las reglas fallan**: añadir `rayon` a `core` rompe RNF-05, y declarar `RNF-03` como implementado sin prueba rompe la trazabilidad. Ambos cambios se revirtieron.
 - `cargo deny check` y `actionlint` sin avisos.
-- **No verificado:** la CI remota (todavía no hay repositorio en GitHub) ni el workflow de mutación, que no se ha ejecutado.
+- **No verificado:** el workflow de mutación, que todavía no se ha ejecutado (solo actúa en pull requests que cambian `core`).
+- **Verificado el 2026-12-09:** la CI remota en GitHub, con las 6 ejecuciones en verde (formato y clippy, pruebas en Ubuntu, macOS y Windows, `deny` y cobertura).
 
 **Decisiones del ciclo.**
 - La trazabilidad es una prueba de integración en Rust y no un script externo: no añade dependencias de Python y funciona igual en los tres sistemas operativos.
