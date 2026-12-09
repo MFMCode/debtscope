@@ -41,7 +41,20 @@ Reglas para agentes de IA y personas que trabajen en este repositorio.
 | Pruebas | `just test` | `cargo nextest run --workspace` |
 | Licencias y avisos | `just deny` | `cargo deny check` |
 | Cobertura | `just coverage` | `cargo llvm-cov nextest --workspace` |
+| Benchmark | `just bench` | `cargo bench -p debtscope-scan` |
+| Comparar con `tokei` | `just oracle <ruta>` | `ORACLE_PATH=<ruta> cargo test -p debtscope-scan --test oracle live_comparison_with_tokei -- --ignored --nocapture` |
+| Regenerar la referencia de `tokei` | `just oracle-refresh` | `tokei crates/scan/tests/oracle/corpus --output json > crates/scan/tests/oracle/tokei.json` |
 | Ejecutar | `just run -- <args>` | `cargo run -p debtscope-cli -- <args>` |
+
+## Añadir un lenguaje de conteo
+
+Es una fila de datos; **no se toca el motor** (`crates/core/src/analyze.rs`). Si hiciera falta código específico de un lenguaje, el diseño está mal y hay que parar y preguntar.
+
+1. Añade la fila en `LANGUAGES` de `crates/core/src/language.rs`: extensiones o nombres de archivo, comentarios de línea y de bloque (¿se anidan?) y delimitadores de cadena (¿escapes? ¿cruzan líneas?).
+2. Añade su muestra en `SAMPLES` de `crates/core/src/analyze.rs`, diseñada para que quitar cualquier elemento de la fila cambie el resultado. Una prueba falla si un lenguaje no tiene muestra.
+3. Añade un archivo en `crates/scan/tests/oracle/corpus/` y regenera la referencia con `just oracle-refresh`. Una prueba falla si un lenguaje no tiene archivo en el corpus.
+4. Si el resultado difiere de `tokei`, **entiende por qué antes de tocar nada**: en dos ocasiones el error era de `tokei`. Solo se documenta como diferencia conocida (`KNOWN_DIFFERENCES.md` y `KNOWN` en `oracle.rs`, con el valor verificado a mano) cuando el error es de `tokei` o es una decisión de diseño.
+5. Ejecuta `cargo mutants -p debtscope-core -f crates/core/src/language.rs`: no debe sobrevivir ningún mutante.
 
 ## Cierre de una tarea
 

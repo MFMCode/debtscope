@@ -73,3 +73,23 @@ Registro por ciclo: qué se pidió al agente, qué se verificó, qué salió mal
 5. **Hipótesis descartada con datos:** reservar el tamaño del archivo al leerlo para evitar sondeos y realocaciones no mejoró nada (302 → 296 ms con 1 hilo, dentro del ruido). Se revirtió.
 
 **Limitaciones.** Una sola máquina y caché caliente; con caché fría la lectura pesaría más. No se ha medido memoria. Las mejoras identificadas (recorrido en paralelo y reparto de los archivos grandes primero) quedan fuera del MVP.
+
+## Ciclo 1: cierre de la fase 1 (T-14)
+
+**Resultado.** Fase 1 completa: `debtscope analyze` cuenta líneas de 14 lenguajes y formatos, emite terminal y JSON versionado, funciona en paralelo con salida determinista y no se detiene ante archivos problemáticos. 110 pruebas, cobertura del 97,3 % de las líneas y mutación sin supervivientes en los cuatro crates. El informe completo está en `openspec/changes/fase-1/verify-report.md`, con una matriz requisito → prueba cuyos 55 nombres de prueba se comprobaron uno a uno contra el código.
+
+**Qué funcionó.**
+- **Un oráculo externo vale más que las pruebas escritas por uno mismo.** Las pruebas puntuales pasaban todas y el oráculo `tokei` encontró de inmediato un defecto real (las cadenas de TOML) y tres suposiciones erróneas (docstrings de Python, Markdown y comentarios de documentación de Rust).
+- **Pero un oráculo no es la verdad.** En tres casos el error era de `tokei`, y se demostró con un recuento independiente y con experimentos controlados (quitar el literal problemático y comprobar que `tokei` pasa a coincidir). Se documentaron en lugar de "arreglar" el código.
+- **La mutación mostró huecos que la cobertura no veía.** Con un 97 % de líneas cubiertas, la primera pasada dejó 30 supervivientes: la sintaxis completa de siete lenguajes no estaba vigilada. Algunos mutantes eran equivalentes, y se resolvieron simplificando el código en lugar de ignorarlos.
+- **Medir antes de optimizar.** La hipótesis de la lectura se descartó con datos, y el benchmark localizó el cuello de botella real (la lectura de archivos y, en un árbol real, el recorrido secuencial).
+
+**Qué salió mal, y cómo se corrigió.**
+- Pruebas mal planteadas por mí (orden de claves de `serde_json`, una búsqueda que encontraba la clave equivocada, un caso de JavaScript artificial): se corrigieron revisando primero qué afirmaba la prueba antes de tocar el código.
+- Un archivo del corpus con `CRLF` perdía sus `\r` por la normalización de Git. Lo detectó un aviso de Git, y se añadió una prueba que falla si vuelve a ocurrir.
+- Las pruebas de permisos podían dejar directorios temporales sin poder borrarse si fallaban. Se resolvió con un guardián que restaura los permisos siempre.
+- Varias órdenes que lancé en paralelo dependían unas de otras (crear una carpeta y escribir en ella, aplicar una edición y compilar). Lección de proceso: encadenar lo que tiene dependencias.
+
+**Sin hacer.** El análisis de lenguajes incrustados, el recorrido en paralelo, el reparto de los archivos grandes primero y la medición de memoria quedan fuera de esta fase.
+
+**Siguiente.** Fase 2: historia de Git (puerto `HistorySource`, ventana dinámica, hotspots, autores y acoplamiento).
