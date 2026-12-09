@@ -195,6 +195,17 @@ fn req_02_every_known_difference_is_documented_and_exists_in_the_corpus() {
 }
 
 #[test]
+fn req_02_the_crlf_fixture_really_has_crlf_line_endings() {
+    let bytes = std::fs::read(oracle_dir().join("corpus/rust/crlf.rs")).unwrap();
+    let text = String::from_utf8(bytes).unwrap();
+    assert!(
+        text.contains("\r\n"),
+        "Git normalizó los finales de línea del archivo"
+    );
+    assert_eq!(text.matches('\n').count(), text.matches("\r\n").count());
+}
+
+#[test]
 fn req_02_the_corpus_has_a_file_for_every_language_in_the_table() {
     let corpus = analyze(&oracle_dir().join("corpus"));
     let covered: BTreeSet<_> = corpus
