@@ -7,7 +7,7 @@ Fase: recorrido, conteo y salidas (REQ-01 a REQ-05 y REQ-18). Referencias: [`pro
 | Comprobación | Resultado |
 |---|---|
 | `just check` (formato, `clippy -D warnings`, pruebas) | Correcto |
-| Pruebas | **110 ejecutadas, 110 correctas**; 1 comparación en vivo marcada como ignorada (`just oracle`) |
+| Pruebas | **111 ejecutadas, 111 correctas**; 1 comparación en vivo marcada como ignorada (`just oracle`) |
 | `just deny` (licencias, avisos de seguridad, fuentes) | Correcto |
 | Cobertura (`cargo llvm-cov`) | **97,3 % de líneas, 98,1 % de regiones** |
 | Mutación (`cargo-mutants`) | Sin mutantes supervivientes en `core`, `scan`, `report` y `cli` |
@@ -22,7 +22,7 @@ Los criterios son los de [`docs/spec.md`](../../../docs/spec.md), sección 4.3.
 
 | Requisito | Criterio | Pruebas principales | Resultado |
 |---|---|---|---|
-| REQ-01 | 1. Respeta `.gitignore` e `.ignore`, también fuera de un repositorio | `req_01_respects_gitignore_and_ignore_files_even_outside_a_git_repository` | Cumple |
+| REQ-01 | 1. Respeta `.gitignore`, `.ignore` y los ignores globales de Git, también fuera de un repositorio | `req_01_respects_gitignore_and_ignore_files_even_outside_a_git_repository`, `req_01_the_global_gitignore_of_the_user_is_respected` | Cumple |
 | REQ-01 | 2. Omite binarios y archivos grandes y los registra con su motivo | `req_01_files_at_the_limit_are_analyzed_and_larger_ones_are_skipped`, `req_18_binary_files_are_skipped_but_only_the_first_bytes_are_inspected`, `req_18_problem_files_do_not_stop_the_analysis_and_are_reported_with_their_reason` | Cumple |
 | REQ-01 | 3. No sigue enlaces simbólicos ni cae en ciclos | `req_01_symbolic_links_are_not_followed_even_when_they_form_a_cycle` | Cumple |
 | REQ-01 | 4. Un archivo ilegible o no UTF-8 se registra y se continúa | `req_18_files_that_are_not_utf8_are_skipped_and_a_bom_is_accepted`, `req_18_unreadable_files_and_directories_are_reported_and_the_rest_is_analyzed` | Cumple |
@@ -66,12 +66,11 @@ Los criterios son los de [`docs/spec.md`](../../../docs/spec.md), sección 4.3.
 
 - **W-01. Lenguajes incrustados.** `tokei` atribuye el código de los bloques de Markdown y el contenido de `<script>` y `<style>` a otros lenguajes, y los comentarios de documentación de Rust a Markdown. `debtscope` no distingue lenguajes incrustados. Por eso Markdown y HTML se comparan por total de líneas del archivo, donde coinciden (Markdown 1331 = 1331 líneas en este repositorio; HTML −0,02 % en el árbol real). Ver `design.md`, sección 3.1.
 - **W-02. JavaScript, −3,06 % en líneas de código frente a `tokei` en un árbol real.** Difieren 32 de 941 archivos, todos *bundles* de `node_modules`, y es un error de `tokei`: un recuento independiente coincide con `debtscope` en los 15 archivos verificables y con `tokei` en ninguno. En el total de líneas por archivo, JavaScript coincide al 0,00 %. Detalle y método en `crates/scan/tests/oracle/KNOWN_DIFFERENCES.md`.
-- **W-03. Ignores globales de Git.** Los respeta `ignore` por defecto, pero ninguna prueba los cubre, porque dependen de la configuración del usuario.
-- **W-04. Archivos de un lenguaje desconocido.** Se cuentan como no reconocidos y no se abren. Un binario con una extensión que no está en la tabla no aparece como omitido por binario, aunque sí cuenta en `unrecognized_files`.
-- **W-05. Pruebas de permisos solo en Unix.** Se saltan en Windows y cuando el usuario puede leer igualmente, por ejemplo como `root`. El resto de las pruebas se ejecuta en los tres sistemas en la CI.
-- **W-06. Rendimiento.** Medido en una sola máquina y con la caché del sistema caliente; no se ha medido memoria. Con 8 hilos, el recorrido secuencial pesa el 48 % del tiempo en el árbol real (ver `docs/bitacora.md`).
-- **W-07. Cobertura de `language.rs` (74,6 % de líneas).** Es una tabla de datos; su sintaxis se verifica con una muestra por lenguaje y con el oráculo, no ejecutando cada línea.
-- **W-08. Comparación en vivo manual.** `just oracle <ruta>` requiere `tokei` instalado y no forma parte de la CI.
+- **W-03. Archivos de un lenguaje desconocido.** Se cuentan como no reconocidos y no se abren. Un binario con una extensión que no está en la tabla no aparece como omitido por binario, aunque sí cuenta en `unrecognized_files`.
+- **W-04. Pruebas de permisos y de ignores globales solo en Unix.** Se saltan en Windows y, las de permisos, cuando el usuario puede leer igualmente, por ejemplo como `root`. El resto de las pruebas se ejecuta en los tres sistemas en la CI.
+- **W-05. Rendimiento.** Medido en una sola máquina y con la caché del sistema caliente; no se ha medido memoria. Con 8 hilos, el recorrido secuencial pesa el 48 % del tiempo en el árbol real (ver `docs/bitacora.md`).
+- **W-06. Cobertura de `language.rs` (74,6 % de líneas).** Es una tabla de datos; su sintaxis se verifica con una muestra por lenguaje y con el oráculo, no ejecutando cada línea.
+- **W-07. Comparación en vivo manual.** `just oracle <ruta>` requiere `tokei` instalado y no forma parte de la CI.
 
 ## Cumplimiento de la arquitectura
 

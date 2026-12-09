@@ -450,18 +450,26 @@ Fecha: AAAA-MM-DD   Estado: Propuesto | Aceptado | Deprecado | Reemplazado
 ## Referencias
 ```
 
-Los ADR son inmutables: se reemplazan, no se borran. ADR previstos, en orden:
+Los ADR son inmutables: se reemplazan, no se borran, y se numeran por **orden de escritura**.
+
+**Escritos**
 
 1. Stack y entrega: por qué Rust y CLI con binario.
 2. Arquitectura: monolito modular, `core` puro y puertos solo donde hay dos implementaciones.
-3. Acceso a Git: `git` CLI frente a `gix` frente a `git2` (con mediciones).
-4. Definición de hotspot: percentiles, decaimiento y cuadrantes frente al producto clásico.
-5. Complejidad cognitiva y mapeo por lenguaje como datos (con las líneas del motor tocadas al añadir lenguajes).
-6. Estructural frente a aproximado y percentiles por grupo.
-7. Offline por defecto y diseño de `--online`.
-8. Secretos: patrones, entropía y enmascarado.
-9. Plantillas del informe y *treemap* en SVG.
-10. Estrategia de agentes: flujo SDD, TDD, skills y revisión.
+3. Cómo se cuenta una línea y cómo se valida el contador (fase 1).
+4. El informe JSON como contrato versionado (fase 1).
+5. Recorrido secuencial y análisis en paralelo con un pool propio (fase 1).
+
+**Previstos**, que se escriben con las mediciones de su fase:
+
+- Acceso a Git: `git` CLI frente a `gix` frente a `git2` (fase 2).
+- Definición de hotspot: percentiles, decaimiento y cuadrantes frente al producto clásico (fase 2).
+- Complejidad cognitiva y mapeo por lenguaje como datos, con las líneas del motor tocadas al añadir lenguajes (fase 3).
+- Estructural frente a aproximado y percentiles por grupo (fase 3).
+- Offline por defecto y diseño de `--online` (fase 4).
+- Secretos: patrones, entropía y enmascarado (fase 4).
+- Plantillas del informe y *treemap* en SVG (fase 5).
+- Estrategia de agentes: flujo SDD, TDD, skills y revisión (al cierre del proyecto).
 
 ---
 

@@ -76,7 +76,7 @@ Registro por ciclo: qué se pidió al agente, qué se verificó, qué salió mal
 
 ## Ciclo 1: cierre de la fase 1 (T-14)
 
-**Resultado.** Fase 1 completa: `debtscope analyze` cuenta líneas de 14 lenguajes y formatos, emite terminal y JSON versionado, funciona en paralelo con salida determinista y no se detiene ante archivos problemáticos. 110 pruebas, cobertura del 97,3 % de las líneas y mutación sin supervivientes en los cuatro crates. El informe completo está en `openspec/changes/fase-1/verify-report.md`, con una matriz requisito → prueba cuyos 55 nombres de prueba se comprobaron uno a uno contra el código.
+**Resultado.** Fase 1 completa: `debtscope analyze` cuenta líneas de 14 lenguajes y formatos, emite terminal y JSON versionado, funciona en paralelo con salida determinista y no se detiene ante archivos problemáticos. 111 pruebas, cobertura del 97,3 % de las líneas y mutación sin supervivientes en los cuatro crates. El informe completo está en `openspec/changes/fase-1/verify-report.md`, con una matriz requisito → prueba cuyos 55 nombres de prueba se comprobaron uno a uno contra el código.
 
 **Qué funcionó.**
 - **Un oráculo externo vale más que las pruebas escritas por uno mismo.** Las pruebas puntuales pasaban todas y el oráculo `tokei` encontró de inmediato un defecto real (las cadenas de TOML) y tres suposiciones erróneas (docstrings de Python, Markdown y comentarios de documentación de Rust).
@@ -91,5 +91,7 @@ Registro por ciclo: qué se pidió al agente, qué se verificó, qué salió mal
 - Varias órdenes que lancé en paralelo dependían unas de otras (crear una carpeta y escribir en ella, aplicar una edición y compilar). Lección de proceso: encadenar lo que tiene dependencias.
 
 **Sin hacer.** El análisis de lenguajes incrustados, el recorrido en paralelo, el reparto de los archivos grandes primero y la medición de memoria quedan fuera de esta fase.
+
+**ADR de la fase.** Las tres decisiones de la fase que condicionan módulos posteriores se registraron como ADR-0003 (cómo se cuenta una línea y cómo se valida), ADR-0004 (el informe JSON como contrato versionado) y ADR-0005 (recorrido secuencial y análisis paralelo). Las decisiones de las fases siguientes se registrarán con sus mediciones.
 
 **Siguiente.** Fase 2: historia de Git (puerto `HistorySource`, ventana dinámica, hotspots, autores y acoplamiento).
