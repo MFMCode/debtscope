@@ -82,6 +82,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "anyhow"
+version = "1.0.105"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
+
+[[package]]
 name = "autocfg"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -315,8 +321,13 @@ checksum = "4583a4551df46e2792f82ceeac45e850d2e2d5debba0b91f102385cda5b11f06"
 name = "debtscope-cli"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "clap",
+ "debtscope-core",
+ "debtscope-report",
+ "debtscope-scan",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]
