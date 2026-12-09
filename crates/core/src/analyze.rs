@@ -19,6 +19,25 @@ enum LineKind {
     Code,
 }
 
+/// Estado que se conserva de una línea a la siguiente.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum State {
+    Normal,
+    /// Dentro de un comentario de bloque; `index` es su posición en la tabla.
+    Block {
+        index: usize,
+        depth: u32,
+    },
+    /// Dentro de una cadena; `index` es su posición en la tabla.
+    Str {
+        index: usize,
+    },
+    /// Dentro de una cadena raw con `hashes` almohadillas.
+    RawStr {
+        hashes: usize,
+    },
+}
+
 /// Analiza `text` según la sintaxis de `spec`.
 ///
 /// Las líneas se separan por `\n`; un `\r` final se descarta, un BOM inicial se
@@ -26,9 +45,12 @@ enum LineKind {
 pub fn analyze_text(text: &str, spec: &LanguageSpec) -> TextAnalysis {
     let body = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut counts = LineCounts::default();
+    let mut state = State::Normal;
     for raw_line in body.split_terminator('\n') {
         let line = raw_line.strip_suffix('\r').unwrap_or(raw_line);
-        match classify_line(line, spec) {
+        let (kind, next) = classify_line(line, spec, state);
+        state = next;
+        match kind {
             LineKind::Blank => counts.blank += 1,
             LineKind::Comment => counts.comments += 1,
             LineKind::Code => counts.code += 1,
@@ -37,22 +59,180 @@ pub fn analyze_text(text: &str, spec: &LanguageSpec) -> TextAnalysis {
     TextAnalysis { counts }
 }
 
-fn classify_line(line: &str, spec: &LanguageSpec) -> LineKind {
-    let content = line.trim_start();
-    if content.is_empty() {
-        return LineKind::Blank;
+fn classify_line(line: &str, spec: &LanguageSpec, start: State) -> (LineKind, State) {
+    if line.trim().is_empty() {
+        let kind = match start {
+            State::Normal => LineKind::Blank,
+            State::Block { .. } => LineKind::Comment,
+            State::Str { .. } | State::RawStr { .. } => LineKind::Code,
+        };
+        return (kind, start);
     }
     if spec.text_is_comment {
-        return LineKind::Comment;
+        return (LineKind::Comment, State::Normal);
     }
-    if spec
-        .line_comments
-        .iter()
-        .any(|prefix| content.starts_with(prefix))
+
+    let mut state = start;
+    let mut has_code = false;
+    let mut i = 0;
+    while let Some(rest) = line.get(i..).filter(|rest| !rest.is_empty()) {
+        let Some(ch) = rest.chars().next() else { break };
+        match state {
+            State::Normal => {
+                if ch.is_whitespace() {
+                    i += ch.len_utf8();
+                } else if let Some((hashes, consumed)) = raw_string_open(spec, line, i) {
+                    has_code = true;
+                    state = State::RawStr { hashes };
+                    i += consumed;
+                } else if spec.char_literals && ch == '\'' {
+                    has_code = true;
+                    i += char_literal_len(rest);
+                } else if spec.line_comments.iter().any(|p| rest.starts_with(p)) {
+                    return (end_of_line_kind(has_code), State::Normal);
+                } else if let Some((index, block)) = block_comment_open(spec, rest) {
+                    state = State::Block { index, depth: 1 };
+                    i += block.start.len();
+                } else if let Some((index, delimiter)) = string_open(spec, rest) {
+                    has_code = true;
+                    state = State::Str { index };
+                    i += delimiter.open.len();
+                } else {
+                    has_code = true;
+                    i += ch.len_utf8();
+                }
+            }
+            State::Block { index, depth } => {
+                let Some(block) = spec.block_comments.get(index) else {
+                    state = State::Normal;
+                    continue;
+                };
+                if rest.starts_with(block.end) {
+                    i += block.end.len();
+                    state = if depth <= 1 {
+                        State::Normal
+                    } else {
+                        State::Block {
+                            index,
+                            depth: depth - 1,
+                        }
+                    };
+                } else if block.nested && rest.starts_with(block.start) {
+                    i += block.start.len();
+                    state = State::Block {
+                        index,
+                        depth: depth + 1,
+                    };
+                } else {
+                    i += ch.len_utf8();
+                }
+            }
+            State::Str { index } => {
+                has_code = true;
+                let Some(delimiter) = spec.strings.get(index) else {
+                    state = State::Normal;
+                    continue;
+                };
+                if delimiter.escapes && ch == '\\' {
+                    i += 1 + rest.chars().nth(1).map_or(0, char::len_utf8);
+                } else if rest.starts_with(delimiter.close) {
+                    i += delimiter.close.len();
+                    state = State::Normal;
+                } else {
+                    i += ch.len_utf8();
+                }
+            }
+            State::RawStr { hashes } => {
+                has_code = true;
+                if raw_string_closes(rest, hashes) {
+                    i += 1 + hashes;
+                    state = State::Normal;
+                } else {
+                    i += ch.len_utf8();
+                }
+            }
+        }
+    }
+
+    if let State::Str { index } = state
+        && spec.strings.get(index).is_some_and(|d| !d.multiline)
     {
-        return LineKind::Comment;
+        state = State::Normal;
     }
-    LineKind::Code
+    (end_of_line_kind(has_code), state)
+}
+
+fn end_of_line_kind(has_code: bool) -> LineKind {
+    if has_code {
+        LineKind::Code
+    } else {
+        LineKind::Comment
+    }
+}
+
+fn block_comment_open<'a>(
+    spec: &'a LanguageSpec,
+    rest: &str,
+) -> Option<(usize, &'a crate::language::BlockComment)> {
+    spec.block_comments
+        .iter()
+        .enumerate()
+        .find(|(_, block)| rest.starts_with(block.start))
+}
+
+/// Delimitador de cadena que empieza en `rest`; gana el más largo (`"""` sobre `"`).
+fn string_open<'a>(
+    spec: &'a LanguageSpec,
+    rest: &str,
+) -> Option<(usize, &'a crate::language::StringDelimiter)> {
+    spec.strings
+        .iter()
+        .enumerate()
+        .filter(|(_, delimiter)| rest.starts_with(delimiter.open))
+        .max_by_key(|(_, delimiter)| delimiter.open.len())
+}
+
+/// Si en `line[i..]` empieza una cadena raw de Rust (`r#"`, `br"`...), devuelve
+/// el número de almohadillas y los bytes que ocupa la apertura.
+fn raw_string_open(spec: &LanguageSpec, line: &str, i: usize) -> Option<(usize, usize)> {
+    if !spec.raw_hash_strings {
+        return None;
+    }
+    let rest = line.get(i..)?;
+    let after_prefix = rest.strip_prefix("br").or_else(|| rest.strip_prefix('r'))?;
+    let prefix_len = rest.len() - after_prefix.len();
+    let previous = line.get(..i).and_then(|before| before.chars().next_back());
+    if previous.is_some_and(|c| c.is_alphanumeric() || c == '_') {
+        return None;
+    }
+    let hashes = after_prefix.bytes().take_while(|b| *b == b'#').count();
+    (after_prefix.as_bytes().get(hashes) == Some(&b'"'))
+        .then_some((hashes, prefix_len + hashes + 1))
+}
+
+fn raw_string_closes(rest: &str, hashes: usize) -> bool {
+    rest.strip_prefix('"')
+        .is_some_and(|after| after.bytes().take(hashes).filter(|b| *b == b'#').count() == hashes)
+}
+
+/// Bytes de un literal de carácter (`'a'`, `'\n'`, `'"'`) que empieza en `rest`.
+/// Un lifetime (`'a`) solo consume la comilla.
+fn char_literal_len(rest: &str) -> usize {
+    let mut chars = rest.chars();
+    chars.next();
+    match chars.next() {
+        Some('\\') => {
+            let after = rest.get(2..).unwrap_or("");
+            let mut escaped = after.char_indices();
+            escaped.next();
+            escaped
+                .take(10)
+                .find(|(_, c)| *c == '\'')
+                .map_or(1, |(offset, _)| 2 + offset + 1)
+        }
+        Some(c) if chars.next() == Some('\'') => 1 + c.len_utf8() + 1,
+        _ => 1,
+    }
 }
 
 #[cfg(test)]
@@ -104,6 +284,112 @@ mod tests {
     #[test]
     fn req_02_markdown_counts_text_as_comments() {
         assert_eq!(counts("a.md", "# Title\n\ntext\n\n"), (0, 2, 2));
+    }
+
+    const NESTED_SAMPLE: &str = "/* a\n/* b */\nc\n*/\n";
+
+    #[test]
+    fn req_02_nested_block_comments_only_where_the_language_allows_them() {
+        assert_eq!(counts("a.rs", NESTED_SAMPLE), (0, 4, 0));
+        assert_eq!(counts("a.js", NESTED_SAMPLE), (2, 2, 0));
+    }
+
+    #[test]
+    fn req_02_block_comments_mixed_with_code() {
+        assert_eq!(
+            counts("a.rs", "/* a */\nlet u = 2; /* t */\n/* a */ let v = 3;\n"),
+            (2, 1, 0)
+        );
+        assert_eq!(
+            counts("a.rs", "code /* start\nstill */ more\n/* c */\n"),
+            (2, 1, 0)
+        );
+        assert_eq!(counts("a.rs", "/* open\n   inside\n*/ code\n"), (1, 2, 0));
+        assert_eq!(
+            counts("a.html", "<!-- c -->\n<div>\n<!-- a\n b -->\n"),
+            (1, 3, 0)
+        );
+        assert_eq!(
+            counts("a.css", "/* c */\n.a { color: red; } /* t */\n"),
+            (1, 1, 0)
+        );
+    }
+
+    #[test]
+    fn req_02_comment_markers_inside_strings_are_code() {
+        let text = "let s = \"// no es comentario\";\nlet r = r#\"/* abierto\"#;\nlet t = 1;\n";
+        assert_eq!(counts("a.rs", text), (3, 0, 0));
+        assert_eq!(counts("a.py", "x = \"# no\"\n# si\n"), (1, 1, 0));
+        assert_eq!(counts("a.sh", "echo \"# no\"\n# si\n"), (1, 1, 0));
+        assert_eq!(
+            counts(
+                "a.js",
+                "const a = `x // y`;\n// c\nconsole.log(a); /* t */\n"
+            ),
+            (2, 1, 0)
+        );
+        assert_eq!(counts("a.rs", "/* c */ \"str // x\"\n"), (1, 0, 0));
+    }
+
+    #[test]
+    fn req_02_string_escapes_do_not_close_the_string() {
+        assert_eq!(
+            counts("a.rs", "let s = \"a\\\"//b\";\n// real\n"),
+            (1, 1, 0)
+        );
+        assert_eq!(
+            counts("a.rs", "let s = \"a\\\\\"; // c\n// real\n"),
+            (1, 1, 0)
+        );
+    }
+
+    #[test]
+    fn req_02_multiline_strings_are_code_and_single_line_strings_end_at_the_newline() {
+        assert_eq!(
+            counts("a.rs", "let s = \"abc\n// no\ndef\";\n// real\n"),
+            (3, 1, 0)
+        );
+        assert_eq!(
+            counts("a.py", "\"\"\"doc\n\nmore\n\"\"\"\nx = 1\n"),
+            (5, 0, 0)
+        );
+        assert_eq!(counts("a.py", "x = 'abc\n# comment\n"), (1, 1, 0));
+        assert_eq!(
+            counts("a.js", "const t = `a\n// dentro\nb`;\n// fuera\n"),
+            (3, 1, 0)
+        );
+    }
+
+    #[test]
+    fn req_02_blank_lines_inside_comments_and_strings_are_not_blank() {
+        assert_eq!(counts("a.rs", "/* a\n\n   b */\nfn x() {}\n"), (1, 3, 0));
+        assert_eq!(counts("a.rs", "let s = \"a\n\nb\";\n\n"), (3, 0, 1));
+    }
+
+    #[test]
+    fn req_02_rust_raw_strings_and_char_literals() {
+        assert_eq!(
+            counts("a.rs", "let s = r##\"a \"# /* b\"##;\nlet t = 1;\n"),
+            (2, 0, 0)
+        );
+        assert_eq!(
+            counts("a.rs", "let s = r#\"\n// x\n\"#;\n// c\n"),
+            (3, 1, 0)
+        );
+        assert_eq!(counts("a.rs", "let b = br#\"/*\"#;\n"), (1, 0, 0));
+        assert_eq!(counts("a.rs", "let c = '\"';\n// x\n"), (1, 1, 0));
+        assert_eq!(counts("a.rs", "let c = '\\'';\n// x\n"), (1, 1, 0));
+        assert_eq!(counts("a.rs", "fn a<'a>(x: &'a str) {}\n// c\n"), (1, 1, 0));
+    }
+
+    #[test]
+    fn req_02_unclosed_delimiters_at_end_of_file_and_very_long_lines_do_not_panic() {
+        assert_eq!(counts("a.rs", "/* never closed"), (0, 1, 0));
+        assert_eq!(counts("a.rs", "\"never closed"), (1, 0, 0));
+        assert_eq!(counts("a.rs", "r#\"never closed"), (1, 0, 0));
+        assert_eq!(counts("a.rs", "'"), (1, 0, 0));
+        let long = format!("{}/*{}", "a".repeat(1_000_000), "b".repeat(1_000_000));
+        assert_eq!(counts("a.rs", &long), (1, 0, 0));
     }
 
     fn language_and_text() -> impl Strategy<Value = (usize, String)> {
