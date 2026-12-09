@@ -8,8 +8,10 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+pub mod analyze;
 pub mod counts;
 pub mod language;
 
+pub use analyze::{TextAnalysis, analyze_text};
 pub use counts::LineCounts;
 pub use language::{BlockComment, LANGUAGES, LanguageSpec, StringDelimiter, detect_language};
