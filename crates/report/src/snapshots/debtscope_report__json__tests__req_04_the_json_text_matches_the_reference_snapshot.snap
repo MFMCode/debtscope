@@ -1,0 +1,132 @@
+---
+source: crates/report/src/json.rs
+expression: render(&sample())
+---
+{
+  "schema_version": 1,
+  "tool": {
+    "name": "debtscope",
+    "version": "0.0.0-test"
+  },
+  "summary": {
+    "files": 4,
+    "skipped_files": 2,
+    "unrecognized_files": 3,
+    "code": 22,
+    "comments": 6,
+    "blank": 4
+  },
+  "languages": [
+    {
+      "name": "Rust",
+      "files": 2,
+      "code": 15,
+      "comments": 3,
+      "blank": 1
+    },
+    {
+      "name": "JavaScript",
+      "files": 1,
+      "code": 7,
+      "comments": 0,
+      "blank": 2
+    },
+    {
+      "name": "Markdown",
+      "files": 1,
+      "code": 0,
+      "comments": 3,
+      "blank": 1
+    }
+  ],
+  "directories": [
+    {
+      "path": ".",
+      "files": 4,
+      "code": 22,
+      "comments": 6,
+      "blank": 4
+    },
+    {
+      "path": "src",
+      "files": 2,
+      "code": 15,
+      "comments": 3,
+      "blank": 1
+    },
+    {
+      "path": "src/util",
+      "files": 1,
+      "code": 5,
+      "comments": 1,
+      "blank": 0
+    },
+    {
+      "path": "web",
+      "files": 1,
+      "code": 7,
+      "comments": 0,
+      "blank": 2
+    }
+  ],
+  "files": [
+    {
+      "path": "README.md",
+      "language": "Markdown",
+      "code": 0,
+      "comments": 3,
+      "blank": 1
+    },
+    {
+      "path": "src/main.rs",
+      "language": "Rust",
+      "code": 10,
+      "comments": 2,
+      "blank": 1
+    },
+    {
+      "path": "src/util/io.rs",
+      "language": "Rust",
+      "code": 5,
+      "comments": 1,
+      "blank": 0
+    },
+    {
+      "path": "web/app.js",
+      "language": "JavaScript",
+      "code": 7,
+      "comments": 0,
+      "blank": 2
+    }
+  ],
+  "markers": [
+    {
+      "path": "README.md",
+      "line": 2,
+      "kind": "todo",
+      "text": "más TODO aquí"
+    },
+    {
+      "path": "src/main.rs",
+      "line": 3,
+      "kind": "todo",
+      "text": "TODO: handle errors"
+    },
+    {
+      "path": "src/util/io.rs",
+      "line": 9,
+      "kind": "fixme",
+      "text": "FIXME \"quoted\" text"
+    }
+  ],
+  "skipped": [
+    {
+      "path": "big.rs",
+      "reason": "too_large"
+    },
+    {
+      "path": "bin.rs",
+      "reason": "binary"
+    }
+  ]
+}

@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "debtscope report",
+  "description": "Informe de análisis de debtscope. Versión 1 del esquema.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "tool",
+    "summary",
+    "languages",
+    "directories",
+    "files",
+    "markers",
+    "skipped"
+  ],
+  "properties": {
+    "schema_version": {
+      "description": "Versión del formato. Solo cambia si se rompe el esquema.",
+      "const": 1
+    },
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "version"],
+      "properties": {
+        "name": { "type": "string" },
+        "version": { "type": "string" }
+      }
+    },
+    "summary": {
+      "description": "Totales de todo el análisis.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "files",
+        "skipped_files",
+        "unrecognized_files",
+        "code",
+        "comments",
+        "blank"
+      ],
+      "properties": {
+        "files": { "$ref": "#/$defs/count" },
+        "skipped_files": { "$ref": "#/$defs/count" },
+        "unrecognized_files": { "$ref": "#/$defs/count" },
+        "code": { "$ref": "#/$defs/count" },
+        "comments": { "$ref": "#/$defs/count" },
+        "blank": { "$ref": "#/$defs/count" }
+      }
+    },
+    "languages": {
+      "description": "Totales por lenguaje, por líneas de código descendente y nombre.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "files", "code", "comments", "blank"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1 },
+          "files": { "$ref": "#/$defs/count" },
+          "code": { "$ref": "#/$defs/count" },
+          "comments": { "$ref": "#/$defs/count" },
+          "blank": { "$ref": "#/$defs/count" }
+        }
+      }
+    },
+    "directories": {
+      "description": "Totales por carpeta, incluido todo su subárbol. La raíz es '.'.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "files", "code", "comments", "blank"],
+        "properties": {
+          "path": { "$ref": "#/$defs/relativePath" },
+          "files": { "$ref": "#/$defs/count" },
+          "code": { "$ref": "#/$defs/count" },
+          "comments": { "$ref": "#/$defs/count" },
+          "blank": { "$ref": "#/$defs/count" }
+        }
+      }
+    },
+    "files": {
+      "description": "Métricas por archivo analizado, ordenadas por ruta.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "language", "code", "comments", "blank"],
+        "properties": {
+          "path": { "$ref": "#/$defs/relativePath" },
+          "language": { "type": "string", "minLength": 1 },
+          "code": { "$ref": "#/$defs/count" },
+          "comments": { "$ref": "#/$defs/count" },
+          "blank": { "$ref": "#/$defs/count" }
+        }
+      }
+    },
+    "markers": {
+      "description": "Marcadores TODO, FIXME y HACK dentro de comentarios.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "line", "kind", "text"],
+        "properties": {
+          "path": { "$ref": "#/$defs/relativePath" },
+          "line": { "type": "integer", "minimum": 1 },
+          "kind": { "enum": ["todo", "fixme", "hack"] },
+          "text": { "type": "string" }
+        }
+      }
+    },
+    "skipped": {
+      "description": "Archivos reconocidos que no se analizaron, y el motivo.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "reason"],
+        "properties": {
+          "path": { "$ref": "#/$defs/relativePath" },
+          "reason": { "enum": ["binary", "too_large", "not_utf8", "unreadable"] }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "count": { "type": "integer", "minimum": 0 },
+    "relativePath": {
+      "description": "Ruta relativa a la raíz analizada, con '/' como separador.",
+      "type": "string",
+      "minLength": 1,
+      "not": { "pattern": "^/|^[A-Za-z]:|\\\\" }
+    }
+  }
+}

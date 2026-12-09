@@ -1,0 +1,20 @@
+[package]
+name = "debtscope-report"
+description = "Presentación de informes de debtscope: terminal y JSON"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+debtscope-core = { version = "0.1.0", path = "../core" }
+serde_json = "1.0.157"
+
+[dev-dependencies]
+insta = "1.49.0"
+jsonschema = { version = "0.65.0", default-features = false }
