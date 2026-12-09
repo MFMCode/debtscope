@@ -180,7 +180,7 @@ Al cerrar la fase se añaden a `docs/implemented-requirements.txt`: REQ-01, REQ-
 | Una máquina de estados con datos por lenguaje | Un analizador por lenguaje | Añadir lenguajes sin tocar el motor (objetivo de la spec) |
 | Docstrings como código | Heurística de docstring | Coincide con `tokei` y evita reglas por lenguaje |
 | `rayon` con `ThreadPool` propio | Pool global | `--jobs 1` real y comparable |
-| Recorrido secuencial y análisis paralelo | `ignore::WalkParallel` | Salida determinista y diseño más simple; se medirá si el recorrido es un cuello de botella |
+| Recorrido secuencial y análisis paralelo | `ignore::WalkParallel` | Salida determinista y diseño más simple. **Medido en T-13:** el recorrido es el 18 % del tiempo con 1 hilo y el 48 % con 8 en un árbol real; queda como mejora futura medida (ver `docs/bitacora.md`) |
 | `require_git(false)` | Comportamiento por defecto de `ignore` | `.gitignore` se respeta igual dentro y fuera de un repositorio |
 | Instantáneas guardadas del oráculo | Ejecutar `tokei` en CI | La CI no depende de una herramienta externa |
 | Esquema JSON escrito a mano y validado | Generarlo desde los tipos | El esquema es un oráculo independiente del código |

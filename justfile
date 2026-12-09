@@ -31,6 +31,10 @@ coverage:
 oracle-refresh:
     tokei crates/scan/tests/oracle/corpus --output json > crates/scan/tests/oracle/tokei.json
 
+# Benchmark de --jobs y del recorrido; con DEBTSCOPE_BENCH_PATH=<ruta> mide un árbol real
+bench:
+    cargo bench -p debtscope-scan
+
 # Compara el conteo con tokei en vivo sobre una ruta: just oracle <ruta>
 oracle path:
     ORACLE_PATH="{{path}}" cargo test -p debtscope-scan --test oracle live_comparison_with_tokei -- --ignored --nocapture

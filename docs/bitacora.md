@@ -45,3 +45,31 @@ Registro por ciclo: qué se pidió al agente, qué se verificó, qué salió mal
 - En T-02 las pruebas y la implementación se escribieron a la vez, sin ver el rojo; el análisis de mutación lo compensó.
 - La tolerancia de ±2 % exigida a todos los lenguajes era inalcanzable en HTML y Markdown sin lenguajes incrustados; se corrigió el criterio con la evidencia a la vista.
 - Un `<!--` sin cerrar dentro de JavaScript incrustado convertía 4792 líneas de un `stats.html` en comentarios. Se decidió tratar el contenido de `<script>` y `<style>` como código: pasó a 0 comentarios y 4242 líneas de código (`tokei`: 4263). La mutación señaló además 7 supervivientes en el código nuevo; tres eran **equivalentes** (cambiar cuánto se avanza al abrir la etiqueta no altera nada porque el estado siguiente reprocesa esos caracteres) y se eliminaron simplificando el código en lugar de ignorarlos.
+
+## Ciclo 1 (parcial): benchmark de `--jobs` (T-13)
+
+**Pedido.** Medir cuánto acelera `--jobs N` y si el recorrido secuencial limita esa aceleración.
+
+**Método.** `criterion` en `crates/scan/benches/scan.rs` (`just bench`). Cuatro grupos sobre el mismo árbol: recorrido aislado (`walk_only`), análisis completo (`analysis/jobs/N`), solo lectura de archivos (`read_only`) y cómputo puro con los textos ya en memoria (`compute_only`). Dos árboles: uno sintético y reproducible de 3000 archivos (`just bench`) y uno real de 4459 archivos (`DEBTSCOPE_BENCH_PATH=<ruta> just bench`). Equipo: Apple M1 Pro, 8 núcleos (combina núcleos de rendimiento y de eficiencia), 16 GB, macOS 26.1. La caché del sistema de archivos está caliente en todas las medidas.
+
+**Resultados** (mediana de 20 muestras, en ms):
+
+| Árbol | Medida | 1 hilo | 2 | 4 | 8 | Aceleración con 8 |
+|---|---|---|---|---|---|---|
+| Sintético (3000) | Análisis completo | 302 | 199 | 150 | 128 | 2,3× |
+| | Solo lectura | 180 | 124 | 98 | 94 | 1,9× |
+| | Cómputo puro | 57 | 30 | 16 | 10,7 | 5,3× |
+| | Recorrido aislado | 30 | — | — | — | — |
+| Real (4459) | Análisis completo | 678 | 411 | 301 | 250 | 2,7× |
+| | Solo lectura | 289 | 168 | 115 | 90 | 3,2× |
+| | Cómputo puro | 646 | 373 | 232 | 208 | 3,1× |
+| | Recorrido aislado | 121 | — | — | — | — |
+
+**Conclusiones.**
+1. El paralelismo funciona y es determinista: el análisis completo pasa de 678 a 250 ms en el árbol real (2,7×), y el informe es idéntico con cualquier número de hilos.
+2. **El cuello de botella no es el recorrido en el árbol sintético, sino la lectura de archivos:** con 1 hilo, 180 de 302 ms (60 %) son abrir y leer 3000 archivos pequeños, y esa parte apenas escala (1,9×), porque depende del sistema operativo.
+3. **En el árbol real sí limita el recorrido secuencial:** pesa el 18 % del tiempo con 1 hilo y el **48 % con 8 hilos** (121 de 250 ms). Es la siguiente mejora medida: `ignore::WalkParallel`. El techo teórico es quitar hasta unos 90 ms de 250.
+4. El cómputo puro escala 5,3× en el árbol sintético, pero solo 3,1× en el real: unos pocos archivos enormes (*bundles* de `node_modules`) hacen que un hilo trabaje más que los demás.
+5. **Hipótesis descartada con datos:** reservar el tamaño del archivo al leerlo para evitar sondeos y realocaciones no mejoró nada (302 → 296 ms con 1 hilo, dentro del ruido). Se revirtió.
+
+**Limitaciones.** Una sola máquina y caché caliente; con caché fría la lectura pesaría más. No se ha medido memoria. Las mejoras identificadas (recorrido en paralelo y reparto de los archivos grandes primero) quedan fuera del MVP.
