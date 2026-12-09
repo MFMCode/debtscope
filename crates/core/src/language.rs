@@ -61,6 +61,14 @@ const fn quote(delimiter: &'static str, multiline: bool) -> StringDelimiter {
     }
 }
 
+/// Cadena literal: la barra invertida no escapa.
+const fn literal(delimiter: &'static str, multiline: bool) -> StringDelimiter {
+    StringDelimiter {
+        escapes: false,
+        ..quote(delimiter, multiline)
+    }
+}
+
 const fn base(name: &'static str) -> LanguageSpec {
     LanguageSpec {
         name,
@@ -149,6 +157,12 @@ pub static LANGUAGES: &[LanguageSpec] = &[
     LanguageSpec {
         extensions: &["toml"],
         line_comments: HASH_COMMENT,
+        strings: &[
+            quote("\"\"\"", true),
+            literal("'''", true),
+            quote("\"", false),
+            literal("'", false),
+        ],
         ..base("TOML")
     },
     LanguageSpec {
