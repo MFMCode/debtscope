@@ -126,7 +126,7 @@ Orden recomendado: T-01 a T-05 (núcleo), T-06 a T-08 (recorrido), T-09 y T-10 (
 **Qué.** Ejecutar el análisis sobre el propio repositorio y sobre un repositorio grande, comparar con `tokei` (`just oracle`), y cerrar la fase.
 
 **Aceptación.**
-- El propio repositorio y uno grande se analizan sin fallar y la diferencia por lenguaje con `tokei` es como máximo del 2 %; si no, se documentan las causas.
+- El propio repositorio y uno grande se analizan sin fallar y la diferencia por lenguaje con `tokei` es como máximo del 2 % en los lenguajes sin contenido incrustado; Markdown y HTML se comparan por total de líneas por archivo (ver `design.md`, sección 3.1).
 - Se añaden REQ-01 a REQ-05 y REQ-18 a `docs/implemented-requirements.txt`.
 - `verify-report.md` con la matriz requisito → prueba → resultado.
 - README actualizado con el uso de `analyze`.

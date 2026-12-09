@@ -66,6 +66,24 @@ Se derivan de comprobar el comportamiento de `tokei` 15.0.0 con un conjunto de c
 8. Un comentario de línea que empieza con `#!` se cuenta como comentario (coincide con `tokei`).
 9. La función es total: no entra en pánico con ninguna entrada, incluidas líneas muy largas y delimitadores sin cerrar al final del archivo.
 
+### 3.1 Diferencias conocidas con `tokei`
+
+Medidas con `tokei` 15.0.0 sobre este repositorio y sobre un árbol real de más de 10 000 archivos (JSON, TypeScript, JavaScript, Python, Shell, CSS, YAML, Dockerfile, TOML, HTML y Markdown). Coinciden archivo a archivo, o con una diferencia inferior al 0,1 % en líneas de código, JSON, CSS, JavaScript, Python, Shell, Dockerfile, TOML, TypeScript (−0,04 %) y YAML (−0,05 %). Las diferencias restantes se explican así:
+
+| Caso | `tokei` | `debtscope` | Motivo |
+|---|---|---|---|
+| Comentarios de documentación de Rust (`///`, `//!`) | Los cuenta como Markdown incrustado | Comentarios de Rust | Sin lenguajes incrustados |
+| `///` o `//!` sin texto | Línea en blanco | Comentario | Sigue siendo un comentario |
+| Bloques de código en Markdown | Los atribuye al lenguaje incrustado | Comentarios de Markdown | Sin lenguajes incrustados |
+| `<script>` y `<style>` en HTML | Los atribuye a JavaScript y CSS | Código HTML | Sin lenguajes incrustados |
+| `<!--` sin cerrar dentro de JavaScript incrustado | Código | El resto del archivo es comentario | Limitación de no soportar incrustados |
+| Literal de carácter `'"'` en Rust | Abre una cadena falsa y cuenta como código las líneas en blanco siguientes | Lo trata como carácter | `tokei` se equivoca (con el literal sustituido coincide) |
+| Expresión regular con comillas en TypeScript (`/[':"]/`) | Abre una cadena multilínea y cuenta como código las líneas en blanco siguientes | La cadena termina con la línea | `tokei` se equivoca |
+| `.tsx` y `.jsx` | Lenguajes aparte (TSX, JSX) | TypeScript y JavaScript | Las familias de la spec |
+| `.gitignore` fuera de un repositorio Git | No se aplica | Se aplica | `require_git(false)` |
+
+Consecuencia: la tolerancia de ±2 % de líneas de código por lenguaje se exige a los lenguajes **sin contenido incrustado**. Markdown y HTML se comparan por **total de líneas del archivo** (código más comentarios más blancos sumados, incluidos los lenguajes incrustados de `tokei`) y su diferencia de categorización queda documentada.
+
 ```rust
 pub fn analyze_text(text: &str, spec: &LanguageSpec) -> TextAnalysis; // un solo recorrido
 pub struct TextAnalysis { pub counts: LineCounts, pub markers: Vec<Marker> }
@@ -144,7 +162,7 @@ debtscope analyze [PATH] [-f|--format terminal|json] [-j|--jobs N] [--max-file-s
 | Oráculo | Corpus de archivos con salida de `tokei` 15.0.0 guardada | `scan` |
 
 - Los nombres siguen `req_NN_` para los requisitos de la spec.
-- **Oráculo:** el corpus vive en `crates/scan/tests/corpus/` y la salida de referencia en `crates/scan/tests/corpus/tokei.json`, generada con `tokei 15.0.0`. El test no necesita `tokei` en CI. Las diferencias conocidas se documentan en `crates/scan/tests/corpus/KNOWN_DIFFERENCES.md`. La receta `just oracle <ruta>` ejecuta `tokei` en vivo sobre un repositorio real y muestra la diferencia porcentual por lenguaje.
+- **Oráculo:** el corpus vive en `crates/scan/tests/corpus/` y la salida de referencia en `crates/scan/tests/corpus/tokei.json`, generada con `tokei 15.0.0`. El test no necesita `tokei` en CI. Las diferencias conocidas son las de la sección 3.1 y se documentan en `crates/scan/tests/corpus/KNOWN_DIFFERENCES.md`. La receta `just oracle <ruta>` ejecuta `tokei` en vivo sobre un repositorio real y muestra la diferencia porcentual por lenguaje. Al comparar con `tokei` hay que **sumar sus lenguajes incrustados** (`blobs`) dentro de cada archivo.
 - **Benchmark:** `criterion` en `crates/scan/benches/` compara `--jobs 1` con `--jobs N` sobre un árbol generado, y el resultado se guarda en la bitácora.
 - **Windows:** pruebas con `CRLF` y normalización de rutas desde el principio.
 

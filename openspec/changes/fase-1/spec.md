@@ -119,4 +119,5 @@
 **Dado** el corpus de oráculo del repositorio, con la salida de `tokei` 15.0.0 guardada
 **Cuando** se analiza con `debtscope`
 **Entonces** el resultado DEBE coincidir archivo a archivo, salvo las diferencias documentadas
-**Y** en un repositorio real la diferencia de líneas de código por lenguaje DEBERÍA ser como máximo del 2 %.
+**Y** en un repositorio real la diferencia de líneas de código por lenguaje DEBERÍA ser como máximo del 2 % en los lenguajes sin contenido incrustado
+**Y** Markdown y HTML DEBERÍAN coincidir en el total de líneas por archivo, con las diferencias de categorización documentadas en `design.md`, sección 3.1.

@@ -417,6 +417,134 @@ mod tests {
     }
 
     #[test]
+    fn req_02_nesting_depth_is_tracked_across_several_levels() {
+        assert_eq!(
+            counts("a.rs", "/* a /* b /* c */ d */ e */ code\n// x\n"),
+            (1, 1, 0)
+        );
+        assert_eq!(
+            counts("a.rs", "/* a\n/* b\n/* c */\nd */\ne */\nfn f() {}\n"),
+            (1, 5, 0)
+        );
+    }
+
+    #[test]
+    fn req_02_an_escaped_quote_at_the_end_of_a_line_keeps_the_string_open() {
+        assert_eq!(
+            counts("a.rs", "let s = \"a\\\"\n// dentro\n\";\n// fuera\n"),
+            (3, 1, 0)
+        );
+    }
+
+    #[test]
+    fn req_02_raw_strings_close_where_they_should_wherever_they_start() {
+        assert_eq!(counts("a.rs", "let s = r#\"\"#; // c\n// d\n"), (1, 1, 0));
+        assert_eq!(counts("a.rs", "let s = r#\"a\"#;\n// c\n"), (1, 1, 0));
+        assert_eq!(counts("a.rs", "let p = r\"C:\\\"; // c\n// d\n"), (1, 1, 0));
+    }
+
+    fn raw_open(file_name: &str, text: &str, at: usize) -> Option<(usize, usize)> {
+        raw_string_open(spec(file_name), text, at)
+    }
+
+    #[test]
+    fn req_02_raw_string_openings_are_recognised_only_at_a_word_boundary() {
+        assert_eq!(raw_open("a.rs", "r#\"x\"#", 0), Some((1, 3)));
+        assert_eq!(raw_open("a.rs", "br##\"x\"##", 0), Some((2, 5)));
+        assert_eq!(raw_open("a.rs", "r\"x\"", 0), Some((0, 2)));
+        assert_eq!(raw_open("a.rs", " r\"x\"", 1), Some((0, 2)));
+        assert_eq!(raw_open("a.rs", "xr\"x\"", 1), None);
+        assert_eq!(raw_open("a.rs", "x_r\"x\"", 2), None);
+        assert_eq!(raw_open("a.rs", "r#x", 0), None);
+        assert_eq!(raw_open("a.rs", "ruby", 0), None);
+        assert_eq!(raw_open("a.py", "r\"x\"", 0), None);
+    }
+
+    #[test]
+    fn req_02_char_literals_are_measured_and_lifetimes_only_consume_the_quote() {
+        assert_eq!(char_literal_len("'a' x"), 3);
+        assert_eq!(char_literal_len("'é'"), 4);
+        assert_eq!(char_literal_len("'\"'"), 3);
+        assert_eq!(char_literal_len("'\\n' x"), 4);
+        assert_eq!(char_literal_len("'\\'' x"), 4);
+        assert_eq!(char_literal_len("'\\u{1F600}' x"), 11);
+        assert_eq!(char_literal_len("'a>"), 1);
+        assert_eq!(char_literal_len("'\\n"), 1);
+        assert_eq!(char_literal_len("'"), 1);
+    }
+
+    /// Una muestra por lenguaje: quitar cualquier elemento de su fila en la tabla
+    /// cambia el resultado. Añadir un lenguaje exige añadir su muestra.
+    const SAMPLES: &[(&str, &str, (u64, u64, u64))] = &[
+        ("a.rs", "// c\nlet a = 1; /* t */\n/* b */\n", (1, 2, 0)),
+        (
+            "a.ts",
+            "// c\nconst a = `x // y\n/* z */`;\n/* b */\nconst s = \"/*\";\nconst t = '/*';\nconst u = 1;\n",
+            (5, 2, 0),
+        ),
+        (
+            "a.js",
+            "// c\nconst a = `x // y\n/* z */`;\n/* b */\nconst s = \"/*\";\nconst t = '/*';\nconst u = 1;\n",
+            (5, 2, 0),
+        ),
+        (
+            "A.java",
+            "// c\nString a = \"\"\"\n/* z */\n\"\"\";\n/* b */\nString s = \"/*\";\nchar t = '/*';\nint u = 1;\n",
+            (6, 2, 0),
+        ),
+        (
+            "a.py",
+            "# c\nx = \"\"\"a\n# b\n\"\"\"\ny = '''a\n# b\n'''\n# d\nz = 'abc\n# e\n",
+            (7, 3, 0),
+        ),
+        (
+            "a.sh",
+            "# c\necho \"a\n# b\"\necho 'a\n# b'\n# d\n",
+            (4, 2, 0),
+        ),
+        (
+            "Dockerfile",
+            "# c\necho \"a\n# b\"\necho 'a\n# b'\n# d\n",
+            (4, 2, 0),
+        ),
+        (
+            "Makefile",
+            "# c\necho \"a\n# b\"\necho 'a\n# b'\n# d\n",
+            (4, 2, 0),
+        ),
+        ("a.yaml", "# c\nkey: v # t\n", (1, 1, 0)),
+        ("a.toml", "# c\nkey = 1 # t\n", (1, 1, 0)),
+        ("a.json", "{\n  \"a\": \"// no\"\n}\n", (3, 0, 0)),
+        (
+            "a.html",
+            "<!-- c -->\n<div>\n<!-- a\n b -->\n<p>hi</p> <!-- t -->\n",
+            (2, 3, 0),
+        ),
+        (
+            "a.css",
+            "/* c */\n.a { content: \"/*\"; }\n.b { content: '/*'; }\n.c { color: red; }\n",
+            (3, 1, 0),
+        ),
+        ("a.md", "# T\n\ntext\n", (0, 2, 1)),
+    ];
+
+    #[test]
+    fn req_02_every_language_in_the_table_has_a_sample_that_exercises_its_syntax() {
+        for (file_name, text, expected) in SAMPLES {
+            assert_eq!(counts(file_name, text), *expected, "{file_name}");
+        }
+        let sampled: std::collections::BTreeSet<_> = SAMPLES
+            .iter()
+            .map(|(file_name, _, _)| spec(file_name).name)
+            .collect();
+        let all: std::collections::BTreeSet<_> = LANGUAGES.iter().map(|spec| spec.name).collect();
+        assert_eq!(
+            sampled, all,
+            "falta una muestra para algún lenguaje de la tabla"
+        );
+    }
+
+    #[test]
     fn req_02_unclosed_delimiters_at_end_of_file_and_very_long_lines_do_not_panic() {
         assert_eq!(counts("a.rs", "/* never closed"), (0, 1, 0));
         assert_eq!(counts("a.rs", "\"never closed"), (1, 0, 0));

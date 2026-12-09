@@ -109,7 +109,7 @@ Prioridad: **M** = obligatorio del MVP; **D** = deseable (se recorta antes que l
 2. EL Sistema DEBERÁ contar líneas de código, comentarios y en blanco por archivo para las 8 familias de lenguajes, con una tabla de datos por lenguaje.
 3. EL Sistema DEBERÁ tratar correctamente comentarios de bloque anidados, comentarios dentro de cadenas, líneas mixtas, archivos sin salto de línea final y finales de línea `CRLF`.
 4. EL Sistema DEBERÁ agregar los resultados por lenguaje y por carpeta.
-5. LA exactitud del conteo DEBERÁ verificarse contra `tokei` con una tolerancia de ±2 % de líneas de código por lenguaje, documentando las diferencias sistemáticas.
+5. LA exactitud del conteo DEBERÁ verificarse contra `tokei` con una tolerancia de ±2 % de líneas de código por lenguaje en los lenguajes sin contenido incrustado, y por total de líneas por archivo en Markdown y HTML, documentando las diferencias sistemáticas.
 
 #### REQ-03 TODO, FIXME y HACK (M)
 1. EL Sistema DEBERÁ listar los marcadores con archivo y línea, solo dentro de comentarios.
@@ -296,7 +296,7 @@ Prioridad: **M** = obligatorio del MVP; **D** = deseable (se recorta antes que l
 9. **Acceso a Git:** `git` CLI como adaptador por defecto y `gix` como segundo adaptador, con test diferencial entre ambos. El adaptador por defecto solo cambia si el benchmark lo justifica (ADR 3).
 10. **Plantillas del informe:** `askama` (plantillas tipadas y comprobadas al compilar).
 11. **Gramática de Kotlin:** `tree-sitter-kotlin-ng`. Si no compila contra la versión de `tree-sitter` elegida, Kotlin pasa al orden de recorte.
-12. **Tolerancia frente a `tokei`:** ±2 % de líneas de código por lenguaje, documentando las diferencias sistemáticas (por ejemplo, el tratamiento de docstrings y líneas mixtas).
+12. **Tolerancia frente a `tokei`:** ±2 % de líneas de código por lenguaje en los lenguajes sin contenido incrustado. Markdown y HTML se comparan por total de líneas por archivo, porque `tokei` atribuye su contenido incrustado a otros lenguajes. Las diferencias sistemáticas se documentan (ver `openspec/changes/fase-1/design.md`, sección 3.1).
 13. **Valores predeterminados** de umbrales, vida media, tamaños y topes: los de la sección 4.2.
 14. **Peso de las gramáticas:** se mide en la fase 3 (tamaño del binario y tiempo de compilación con y sin cada *feature*) y se registra en el ADR 5.
 15. **Idiomas:** la documentación del proyecto (README, spec, ADR, bitácora) está en español. Los identificadores, el texto de la CLI y las etiquetas del informe están en **inglés**, en un único punto, sin sistema de traducciones.
