@@ -39,13 +39,14 @@ Entradas iniciales y su sintaxis:
 | Java | `//` | `/* */` | No | `"""` (multilínea), `"` y `'` (una línea) |
 | Python | `#` | — | — | `"""` y `'''` (multilínea), `"` y `'` (una línea) |
 | Shell, Dockerfile, Makefile | `#` | — | — | `"`, `'` (multilínea) |
-| YAML, TOML | `#` | — | — | ninguna (ver nota) |
+| YAML | `#` | — | — | ninguna (ver nota) |
+| TOML | `#` | — | — | `"""` y `'''` (multilínea), `"` y `'` (una línea); las `'` sin escapes |
 | JSON | — | — | — | ninguna (no tiene comentarios) |
 | HTML | — | `<!-- -->` | No | ninguna; el contenido de `<script>` y `<style>` es código |
 | CSS | — | `/* */` | No | `"`, `'` (una línea) |
 | Markdown | — | — | — | — (`text_is_comment`) |
 
-*Nota:* en YAML y TOML no se modelan cadenas porque un apóstrofe en un valor sin comillas (`don't`) abriría una cadena falsa. Si el oráculo detecta diferencias relevantes, se refinan en la tabla.
+*Nota:* en YAML no se modelan cadenas porque un apóstrofe en un valor sin comillas (`don't`) abriría una cadena falsa. En TOML sí se modelan: el oráculo mostró que `tokei` cuenta como código el `#` dentro de una cadena multilínea, y en TOML todos los valores de texto van entre comillas, así que no hay ese riesgo.
 
 - **Detección:** `detect_language(relative_path: &str) -> Option<&'static LanguageSpec>`. Primero por nombre de archivo exacto (`Dockerfile`, `Makefile`), después por extensión en minúsculas. Función pura sobre texto.
 - **Añadir un lenguaje es añadir una fila.** El contador no contiene condiciones por lenguaje.
@@ -70,7 +71,7 @@ Se derivan de comprobar el comportamiento de `tokei` 15.0.0 con un conjunto de c
 
 ### 3.1 Diferencias conocidas con `tokei`
 
-Medidas con `tokei` 15.0.0 sobre este repositorio y sobre un árbol real de más de 10 000 archivos (JSON, TypeScript, JavaScript, Python, Shell, CSS, YAML, Dockerfile, TOML, HTML y Markdown). Coinciden archivo a archivo, o con una diferencia inferior al 0,1 % en líneas de código, JSON, CSS, JavaScript, Python, Shell, Dockerfile, TOML, TypeScript (−0,04 %) y YAML (−0,05 %). Las diferencias restantes se explican así:
+Medidas con `tokei` 15.0.0 sobre este repositorio y sobre un árbol real de más de 10 000 archivos (JSON, TypeScript, JavaScript, Python, Shell, CSS, YAML, Dockerfile, TOML, HTML y Markdown). En líneas de código coinciden JSON, CSS, Python, Shell, Dockerfile, Makefile y TOML, con diferencia nula; TypeScript (−0,01 %) y YAML (−0,05 %) quedan por debajo del 0,1 %. En el **total de líneas por archivo** coinciden casi todos los lenguajes, incluido JavaScript (0,00 %). JavaScript queda un −3,06 % en líneas de código por **32 archivos de 941 donde `tokei` se equivoca**, según se explica en `crates/scan/tests/oracle/KNOWN_DIFFERENCES.md`. Las diferencias restantes se explican así:
 
 | Caso | `tokei` | `debtscope` | Motivo |
 |---|---|---|---|
@@ -79,7 +80,7 @@ Medidas con `tokei` 15.0.0 sobre este repositorio y sobre un árbol real de más
 | Bloques de código en Markdown | Los atribuye al lenguaje incrustado | Comentarios de Markdown | Sin lenguajes incrustados |
 | `<script>` y `<style>` en HTML | Los atribuye a JavaScript y CSS, con sus comentarios y blancos | Código HTML; los comentarios de dentro cuentan como código | Sin distinguir el lenguaje incrustado |
 | Literal de carácter `'"'` en Rust | Abre una cadena falsa y cuenta como código las líneas en blanco siguientes | Lo trata como carácter | `tokei` se equivoca (con el literal sustituido coincide) |
-| Expresión regular con comillas en TypeScript (`/[':"]/`) | Abre una cadena multilínea y cuenta como código las líneas en blanco siguientes | La cadena termina con la línea | `tokei` se equivoca |
+| Expresión regular con comillas en TypeScript o JavaScript (`/[':"]/`) | Abre una cadena multilínea y cuenta como código las líneas siguientes (en *bundles* de `node_modules`, comentarios y blancos incluidos) | La cadena termina con la línea | `tokei` se equivoca. Un recuento independiente coincide con `debtscope` (ver `KNOWN_DIFFERENCES.md`) |
 | `.tsx` y `.jsx` | Lenguajes aparte (TSX, JSX) | TypeScript y JavaScript | Las familias de la spec |
 | `.gitignore` fuera de un repositorio Git | No se aplica | Se aplica | `require_git(false)` |
 

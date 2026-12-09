@@ -356,6 +356,7 @@ dependencies = [
  "debtscope-core",
  "ignore",
  "rayon",
+ "serde_json",
  "tempfile",
  "thiserror",
 ]

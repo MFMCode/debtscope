@@ -1,0 +1,7 @@
+/* comment */
+body { color: red; } /* trailing */
+a::before { content: "/* not a comment"; }
+p { margin: 0; }
+
+/* multi
+   line */

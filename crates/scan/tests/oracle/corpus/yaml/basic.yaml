@@ -1,0 +1,11 @@
+# config
+name: debtscope # trailing
+list:
+  - a
+  - b
+
+quoted: "a # b"
+text: |
+  line one
+  # inside a block scalar
+  line three

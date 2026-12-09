@@ -27,6 +27,14 @@ deny:
 coverage:
     cargo llvm-cov nextest --workspace
 
+# Regenera la referencia de tokei del corpus (requiere tokei 15.0.0)
+oracle-refresh:
+    tokei crates/scan/tests/oracle/corpus --output json > crates/scan/tests/oracle/tokei.json
+
+# Compara el conteo con tokei en vivo sobre una ruta: just oracle <ruta>
+oracle path:
+    ORACLE_PATH="{{path}}" cargo test -p debtscope-scan --test oracle live_comparison_with_tokei -- --ignored --nocapture
+
 # Ejecuta el binario: just run --version
 run *args:
     cargo run -p debtscope-cli -- {{args}}

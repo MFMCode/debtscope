@@ -1,0 +1,10 @@
+# config
+[package]
+name = "x" # trailing
+list = [
+  "a", # c
+]
+
+multi = """
+# inside a multi-line string
+"""
