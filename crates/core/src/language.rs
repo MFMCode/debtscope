@@ -39,6 +39,9 @@ pub struct LanguageSpec {
     pub char_literals: bool,
     /// Si todo el texto no vacío es documentación (Markdown).
     pub text_is_comment: bool,
+    /// Elementos cuyo contenido es código y no se analiza como marcado
+    /// (`script` y `style` en HTML). Se comparan sin distinguir mayúsculas.
+    pub raw_text_elements: &'static [&'static str],
 }
 
 const SLASH_COMMENTS: &[&str] = &["//"];
@@ -69,6 +72,7 @@ const fn base(name: &'static str) -> LanguageSpec {
         raw_hash_strings: false,
         char_literals: false,
         text_is_comment: false,
+        raw_text_elements: &[],
     }
 }
 
@@ -158,6 +162,7 @@ pub static LANGUAGES: &[LanguageSpec] = &[
             end: "-->",
             nested: false,
         }],
+        raw_text_elements: &["script", "style"],
         ..base("HTML")
     },
     LanguageSpec {

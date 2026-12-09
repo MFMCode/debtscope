@@ -29,7 +29,7 @@ Orden recomendado: T-01 a T-05 (núcleo), T-06 a T-08 (recorrido), T-09 y T-10 (
 
 **Aceptación.**
 - Escenarios F1-SC-02, F1-SC-03 y F1-SC-04.
-- Un test por familia de lenguaje (`//`, `#`, `<!-- -->`, sin comentarios, Markdown).
+- Un test por familia de lenguaje (`//`, `#`, `<!-- -->`, sin comentarios, Markdown) y escenario F1-SC-17 (contenido de `<script>` y `<style>`).
 - Delimitadores sin cerrar al final del archivo y líneas de un millón de caracteres: sin pánico y sin coste cuadrático.
 
 ## T-04: Marcadores TODO, FIXME y HACK

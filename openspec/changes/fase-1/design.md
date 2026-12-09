@@ -26,6 +26,7 @@ pub struct LanguageSpec {
     pub raw_hash_strings: bool,                     // r#"..."# (solo Rust)
     pub char_literals: bool,                        // '"' sin confundirlo con un lifetime (solo Rust)
     pub text_is_comment: bool,                      // Markdown: todo texto no vacío es comentario
+    pub raw_text_elements: &'static [&'static str], // HTML: `script` y `style`, su contenido es código
 }
 ```
 
@@ -40,7 +41,7 @@ Entradas iniciales y su sintaxis:
 | Shell, Dockerfile, Makefile | `#` | — | — | `"`, `'` (multilínea) |
 | YAML, TOML | `#` | — | — | ninguna (ver nota) |
 | JSON | — | — | — | ninguna (no tiene comentarios) |
-| HTML | — | `<!-- -->` | No | ninguna |
+| HTML | — | `<!-- -->` | No | ninguna; el contenido de `<script>` y `<style>` es código |
 | CSS | — | `/* */` | No | `"`, `'` (una línea) |
 | Markdown | — | — | — | — (`text_is_comment`) |
 
@@ -65,6 +66,7 @@ Se derivan de comprobar el comportamiento de `tokei` 15.0.0 con un conjunto de c
 7. `text_is_comment`: toda línea no vacía es comentario y las vacías son blancas. Los bloques de código de Markdown **no** se reasignan a su lenguaje: sus líneas cuentan como comentarios de Markdown. Es una diferencia sistemática con `tokei`, que las atribuye al lenguaje incrustado, y queda documentada en el corpus del oráculo.
 8. Un comentario de línea que empieza con `#!` se cuenta como comentario (coincide con `tokei`).
 9. La función es total: no entra en pánico con ninguna entrada, incluidas líneas muy largas y delimitadores sin cerrar al final del archivo.
+10. **Elementos de texto sin formato** (`raw_text_elements`, HTML): tras la etiqueta de apertura de `<script` o `<style` (sin distinguir mayúsculas; el nombre debe terminar en espacio, `>`, `/` o fin de línea) y hasta su etiqueta de cierre, todo el contenido es código, y las líneas solo con espacio son blancas. Dentro no se interpretan comentarios ni cadenas, así que un `<!--` sin cerrar en JavaScript incrustado no convierte el resto del archivo en comentario. No se distingue el lenguaje incrustado: sus comentarios cuentan como código. Una etiqueta de apertura puede ocupar varias líneas, y `<script/>` no abre contenido.
 
 ### 3.1 Diferencias conocidas con `tokei`
 
@@ -75,8 +77,7 @@ Medidas con `tokei` 15.0.0 sobre este repositorio y sobre un árbol real de más
 | Comentarios de documentación de Rust (`///`, `//!`) | Los cuenta como Markdown incrustado | Comentarios de Rust | Sin lenguajes incrustados |
 | `///` o `//!` sin texto | Línea en blanco | Comentario | Sigue siendo un comentario |
 | Bloques de código en Markdown | Los atribuye al lenguaje incrustado | Comentarios de Markdown | Sin lenguajes incrustados |
-| `<script>` y `<style>` en HTML | Los atribuye a JavaScript y CSS | Código HTML | Sin lenguajes incrustados |
-| `<!--` sin cerrar dentro de JavaScript incrustado | Código | El resto del archivo es comentario | Limitación de no soportar incrustados |
+| `<script>` y `<style>` en HTML | Los atribuye a JavaScript y CSS, con sus comentarios y blancos | Código HTML; los comentarios de dentro cuentan como código | Sin distinguir el lenguaje incrustado |
 | Literal de carácter `'"'` en Rust | Abre una cadena falsa y cuenta como código las líneas en blanco siguientes | Lo trata como carácter | `tokei` se equivoca (con el literal sustituido coincide) |
 | Expresión regular con comillas en TypeScript (`/[':"]/`) | Abre una cadena multilínea y cuenta como código las líneas en blanco siguientes | La cadena termina con la línea | `tokei` se equivoca |
 | `.tsx` y `.jsx` | Lenguajes aparte (TSX, JSX) | TypeScript y JavaScript | Las familias de la spec |

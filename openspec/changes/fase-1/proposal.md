@@ -24,7 +24,7 @@ Requisitos que cubre: REQ-01, REQ-02, REQ-03, REQ-04, REQ-05 y REQ-18 de [`docs/
 - Dependencias, secretos e higiene (fase 4).
 - Informe HTML (fase 5).
 - Lenguajes distintos de los 8 de la spec: se añadirán como filas de la tabla.
-- Incrustaciones de un lenguaje dentro de otro (por ejemplo, bloques de código en Markdown o `<script>` en HTML).
+- Incrustaciones con análisis del lenguaje incrustado (bloques de código en Markdown, o comentarios dentro de `<script>`). El contenido de `<script>` y `<style>` sí se trata como código.
 
 ## Enfoque
 

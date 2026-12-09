@@ -39,6 +39,15 @@ enum State {
     RawStr {
         hashes: usize,
     },
+    /// Dentro de la etiqueta de apertura de un elemento de texto sin formato
+    /// (`<script ...`); `index` es su posición en `raw_text_elements`.
+    Tag {
+        index: usize,
+    },
+    /// Dentro del contenido de ese elemento: todo es código.
+    RawText {
+        index: usize,
+    },
 }
 
 /// Analiza `text` según la sintaxis de `spec`.
@@ -85,7 +94,7 @@ fn classify_line(
 ) -> (LineKind, State) {
     if line.trim().is_empty() {
         let kind = match start {
-            State::Normal => LineKind::Blank,
+            State::Normal | State::Tag { .. } | State::RawText { .. } => LineKind::Blank,
             State::Block { .. } => LineKind::Comment,
             State::Str { .. } | State::RawStr { .. } => LineKind::Code,
         };
@@ -122,6 +131,9 @@ fn classify_line(
                     state = State::Block { index, depth: 1 };
                     i += block.start.len();
                     comment_from = Some(i);
+                } else if let Some(index) = raw_text_open(spec, rest) {
+                    has_code = true;
+                    state = State::Tag { index };
                 } else if let Some((index, delimiter)) = string_open(spec, rest) {
                     has_code = true;
                     state = State::Str { index };
@@ -172,6 +184,29 @@ fn classify_line(
                     i += ch.len_utf8();
                 }
             }
+            State::Tag { index } => {
+                if ch == '>' {
+                    let self_closing = line.get(..i).is_some_and(|before| before.ends_with('/'));
+                    state = if self_closing {
+                        State::Normal
+                    } else {
+                        State::RawText { index }
+                    };
+                    has_code = true;
+                } else {
+                    has_code |= !ch.is_whitespace();
+                }
+                i += ch.len_utf8();
+            }
+            State::RawText { index } => {
+                let name = spec.raw_text_elements.get(index).copied().unwrap_or("");
+                if raw_text_closes(rest, name) {
+                    state = State::Normal;
+                } else {
+                    has_code |= !ch.is_whitespace();
+                    i += ch.len_utf8();
+                }
+            }
             State::RawStr { hashes } => {
                 has_code = true;
                 if raw_string_closes(rest, hashes) {
@@ -193,6 +228,34 @@ fn classify_line(
         state = State::Normal;
     }
     (end_of_line_kind(has_code), state)
+}
+
+/// Si `rest` empieza con la etiqueta de apertura de un elemento de texto sin
+/// formato (`<script`, `<STYLE`...), devuelve su índice. El nombre debe terminar
+/// en espacio, `>`, `/` o fin de línea.
+fn raw_text_open(spec: &LanguageSpec, rest: &str) -> Option<usize> {
+    let after_lt = rest.strip_prefix('<')?;
+    spec.raw_text_elements
+        .iter()
+        .enumerate()
+        .find_map(|(index, name)| {
+            if !after_lt.get(..name.len())?.eq_ignore_ascii_case(name) {
+                return None;
+            }
+            let boundary = after_lt
+                .get(name.len()..)?
+                .chars()
+                .next()
+                .is_none_or(|c| c.is_whitespace() || c == '>' || c == '/');
+            boundary.then_some(index)
+        })
+}
+
+/// Si `rest` empieza con la etiqueta de cierre `</name`, sin distinguir mayúsculas.
+fn raw_text_closes(rest: &str, name: &str) -> bool {
+    rest.strip_prefix("</")
+        .and_then(|after| after.get(..name.len()))
+        .is_some_and(|tag| tag.eq_ignore_ascii_case(name))
 }
 
 fn end_of_line_kind(has_code: bool) -> LineKind {
@@ -517,8 +580,8 @@ mod tests {
         ("a.json", "{\n  \"a\": \"// no\"\n}\n", (3, 0, 0)),
         (
             "a.html",
-            "<!-- c -->\n<div>\n<!-- a\n b -->\n<p>hi</p> <!-- t -->\n",
-            (2, 3, 0),
+            "<!-- c -->\n<div>\n<!-- a\n b -->\n<p>hi</p> <!-- t -->\n<script>\nx = \"<!--\";\ny = 1;\n</script>\n",
+            (6, 3, 0),
         ),
         (
             "a.css",
@@ -542,6 +605,63 @@ mod tests {
             sampled, all,
             "falta una muestra para algún lenguaje de la tabla"
         );
+    }
+
+    #[test]
+    fn req_02_html_script_and_style_content_is_code_even_with_comment_lookalikes() {
+        let script = "<html>\n<script>\n  // no es comentario aquí\n  const s = \"<!--\";\n\n  /* x */\n</script>\n<!-- comentario real -->\n<p>hi</p>\n";
+        assert_eq!(counts("a.html", script), (7, 1, 1));
+        let style = "<style\n  media=\"all\">\na { color: red; }\n</style>\n<!-- c -->\n";
+        assert_eq!(counts("a.html", style), (4, 1, 0));
+    }
+
+    #[test]
+    fn req_02_html_raw_text_elements_ignore_case_and_close_on_the_same_line() {
+        assert_eq!(
+            counts("a.html", "<SCRIPT>x</SCRIPT>\n<!-- c -->\n"),
+            (1, 1, 0)
+        );
+        assert_eq!(
+            counts("a.html", "<script src=\"a.js\"></script>\n<!-- c -->\n"),
+            (1, 1, 0)
+        );
+        assert_eq!(counts("a.html", "<script/>\n<!-- c -->\n"), (1, 1, 0));
+    }
+
+    #[test]
+    fn req_02_html_only_exact_script_and_style_tags_open_raw_text() {
+        assert_eq!(counts("a.html", "<scripture>\n<!-- c -->\n"), (1, 1, 0));
+        assert_eq!(counts("a.html", "<styles>\n<!-- c -->\n"), (1, 1, 0));
+        assert_eq!(
+            counts("a.html", "<!-- <script> -->\n<!-- c -->\n"),
+            (0, 2, 0)
+        );
+        assert_eq!(counts("a.md", "<script>\ntext\n"), (0, 2, 0));
+    }
+
+    #[test]
+    fn req_02_html_raw_text_lines_without_any_whitespace_are_still_code() {
+        let text = "<style\nmedia=\"all\"\nx>\na{color:red}\n</style>\n<!-- c -->\n";
+        assert_eq!(counts("a.html", text), (5, 1, 0));
+    }
+
+    #[test]
+    fn req_02_html_raw_text_can_open_in_the_middle_of_a_line() {
+        let text = "<p>a</p> <script>\nvar x = 1;\n</script>\n<!-- c -->\n";
+        assert_eq!(counts("a.html", text), (3, 1, 0));
+    }
+
+    #[test]
+    fn req_02_html_unclosed_script_and_unclosed_comment_inside_it_do_not_swallow_the_file() {
+        assert_eq!(
+            counts(
+                "a.html",
+                "<script>\nconst a = \"<!--\";\nconst b = 1;\n</script>\n"
+            ),
+            (4, 0, 0)
+        );
+        assert_eq!(counts("a.html", "<script>\nconst a = 1;\n"), (2, 0, 0));
+        assert_eq!(counts("a.html", "<script"), (1, 0, 0));
     }
 
     #[test]

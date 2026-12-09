@@ -114,6 +114,15 @@
 **Entonces** DEBE terminar con código de salida 1 y un mensaje en la salida de error
 **Y** un formato desconocido DEBE terminar con código 2.
 
+## F1-SC-17: Contenido de `<script>` y `<style>` (REQ-02)
+
+**Dado** un archivo HTML con un `<script>` que contiene `const s = "<!--";` y una línea con `// texto`, seguido de un comentario `<!-- real -->`
+**Cuando** se cuentan sus líneas
+**Entonces** todo lo que hay entre `<script>` y `</script>` DEBE contarse como código, salvo las líneas en blanco
+**Y** el `<!--` de la cadena NO DEBE abrir un comentario
+**Y** el comentario `<!-- real -->` posterior DEBE contarse como comentario
+**Y** una etiqueta como `<scripture>` NO DEBE abrir contenido de texto sin formato.
+
 ## F1-SC-16: Concordancia con `tokei` (REQ-02)
 
 **Dado** el corpus de oráculo del repositorio, con la salida de `tokei` 15.0.0 guardada
