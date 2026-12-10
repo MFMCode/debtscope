@@ -60,8 +60,6 @@ jobs:
       matrix:
         # Cada gramática sola y ninguna. Una prueba comprueba que la lista está completa.
         feature: [none, rust, python, typescript, javascript, java, kotlin, swift]
-    env:
-      GRAMMARS: ${{ matrix.feature == 'none' && '' || matrix.feature }}
     steps:
       - uses: actions/checkout@v7
       - name: Instalar toolchain fijado
@@ -70,6 +68,16 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: nextest
+      # `none` no es una feature: significa «ninguna gramática». Se resuelve en la shell
+      # porque en una expresión de Actions la cadena vacía es falsa y `a && '' || b` da `b`.
+      - name: Elegir las features
+        env:
+          FEATURE: ${{ matrix.feature }}
+        run: |
+          GRAMMARS="$FEATURE"
+          if [ "$FEATURE" = none ]; then GRAMMARS=""; fi
+          echo "GRAMMARS=$GRAMMARS" >> "$GITHUB_ENV"
+          echo "features: '$GRAMMARS'"
       - name: Clippy con solo esta gramática
         run: cargo clippy --all-targets -p debtscope-structure -p debtscope-scan -p debtscope-cli --no-default-features --features "$GRAMMARS" -- -D warnings
       - name: Pruebas con solo esta gramática

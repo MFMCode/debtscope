@@ -301,6 +301,16 @@ fn req_10_the_ci_tests_each_grammar_feature_alone_and_none() {
     let workflow = read(&workspace_root().join(".github/workflows/ci.yml"));
     let errors = ci_errors(&workflow, &grammars);
     assert!(errors.is_empty(), "{errors:#?}");
+    // En una expresión de Actions la cadena vacía es falsa: `c && '' || x` siempre da `x`.
+    let code = workflow
+        .lines()
+        .filter(|line| !line.trim_start().starts_with('#'))
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        !code.contains("&& '' ||"),
+        "`c && '' || x` no devuelve la cadena vacía en Actions; calcula el valor en la shell"
+    );
 }
 
 #[test]
