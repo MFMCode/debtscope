@@ -41,6 +41,8 @@ fn samples() -> Vec<(Grammar, &'static str)> {
             Grammar::Java,
             "class K { void a(boolean c) {\n    if (c) { }\n} }\n",
         ),
+        #[cfg(feature = "kotlin")]
+        (Grammar::Kotlin, "fun a(c: Boolean) {\n    if (c) { }\n}\n"),
     ];
     samples.to_vec()
 }

@@ -164,3 +164,11 @@ fn req_10_java_corpus_gives_the_expected_values() {
         check(&path);
     }
 }
+
+#[test]
+#[cfg(feature = "kotlin")]
+fn req_10_kotlin_corpus_gives_the_expected_values() {
+    for path in cases("kotlin") {
+        check(&path);
+    }
+}

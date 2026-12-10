@@ -201,3 +201,31 @@ fn req_18_twenty_thousand_nested_java_ifs_and_ternaries_add_up_without_overflowi
         assert_eq!(result.value, DEPTH * (DEPTH + 1) / 2);
     }
 }
+
+#[test]
+#[cfg(feature = "kotlin")]
+fn req_18_hostile_kotlin_files_finish_in_time_without_panicking() {
+    js_like_hostile(Grammar::Kotlin);
+    assert_survives(
+        Grammar::Kotlin,
+        "clase sin cerrar",
+        format!("class A {{ fun f() {{ {} }}", "if (a) { ".repeat(MIB / 9)),
+    );
+}
+
+#[test]
+#[cfg(feature = "kotlin")]
+fn req_18_twenty_thousand_nested_kotlin_ifs_add_up_without_overflowing_the_stack() {
+    const DEPTH: u64 = 20_000;
+    let source = format!(
+        "fun f(a: Boolean) {{\n{}{}}}\n",
+        "if (a) {\n".repeat(DEPTH as usize),
+        "}\n".repeat(DEPTH as usize)
+    );
+    let Structure::Parsed(result) =
+        on_small_stack(move || analyze_grammar(Grammar::Kotlin, &source, &Limits::default()))
+    else {
+        panic!("no se pudo analizar");
+    };
+    assert_eq!(result.value, DEPTH * (DEPTH + 1) / 2);
+}

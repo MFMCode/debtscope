@@ -392,6 +392,32 @@ mod tests {
     }
 
     #[test]
+    fn req_02_kotlin_has_nested_block_comments_and_raw_strings() {
+        // Los comentarios de bloque se anidan, como en Rust.
+        assert_eq!(counts("a.kt", NESTED_SAMPLE), (0, 4, 0));
+        // Una cadena cruda ocupa varias líneas y su contenido es código.
+        assert_eq!(
+            counts(
+                "a.kt",
+                "val s = \"\"\"\n// no es comentario\n/* ni este\n\"\"\"\nval t = 1\n"
+            ),
+            (5, 0, 0)
+        );
+        // Las comillas de un literal de carácter no abren una cadena.
+        assert_eq!(counts("a.kt", "val c = '\"'\nval t = 1 // x\n"), (2, 0, 0));
+        // Una cadena normal termina con la línea y sus marcadores son código.
+        assert_eq!(counts("a.kt", "val s = \"// no\"\n// si\n"), (1, 1, 0));
+        // Documentación KDoc, anotaciones y el script de Gradle `.kts`.
+        assert_eq!(
+            counts(
+                "build.gradle.kts",
+                "/**\n * Doc\n */\n@Suppress(\"x\")\nplugins { }\n"
+            ),
+            (2, 3, 0)
+        );
+    }
+
+    #[test]
     fn req_02_block_comments_mixed_with_code() {
         assert_eq!(
             counts("a.rs", "/* a */\nlet u = 2; /* t */\n/* a */ let v = 3;\n"),
@@ -593,6 +619,7 @@ mod tests {
             (3, 1, 0),
         ),
         ("a.md", "# T\n\ntext\n", (0, 2, 1)),
+        ("a.kt", "// c\n/* b */\nfun a() {}\n\n", (1, 2, 1)),
     ];
 
     #[test]

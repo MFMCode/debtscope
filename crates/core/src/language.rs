@@ -130,6 +130,17 @@ pub static LANGUAGES: &[LanguageSpec] = &[
         ..base("Java")
     },
     LanguageSpec {
+        extensions: &["kt", "kts"],
+        line_comments: SLASH_COMMENTS,
+        // Kotlin anida los comentarios de bloque.
+        block_comments: &[BlockComment {
+            nested: true,
+            ..C_BLOCK
+        }],
+        strings: &[quote("\"\"\"", true), quote("\"", false), quote("'", false)],
+        ..base("Kotlin")
+    },
+    LanguageSpec {
         extensions: &["py", "pyi"],
         line_comments: HASH_COMMENT,
         strings: &[
@@ -256,6 +267,8 @@ mod tests {
         assert_eq!(name_of("x/y/main.ts"), Some("TypeScript"));
         assert_eq!(name_of("app.jsx"), Some("JavaScript"));
         assert_eq!(name_of("Main.java"), Some("Java"));
+        assert_eq!(name_of("Main.kt"), Some("Kotlin"));
+        assert_eq!(name_of("build.gradle.kts"), Some("Kotlin"));
         assert_eq!(name_of("script.py"), Some("Python"));
         assert_eq!(name_of("build.sh"), Some("Shell"));
         assert_eq!(name_of("README.md"), Some("Markdown"));

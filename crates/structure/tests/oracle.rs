@@ -43,21 +43,33 @@ const fn entry(
 
 /// Ejemplos y lenguajes en los que la spec exige reproducirlos.
 const EXPECTED: &[(&str, &[&str])] = &[
-    ("getWords", &["rust", "python", "typescript", "java"]),
-    ("sumOfPrimes", &["rust", "python", "typescript", "java"]),
-    ("myMethod", &["rust", "python", "typescript", "java"]),
-    ("myMethod2", &["rust", "python", "typescript", "java"]),
+    (
+        "getWords",
+        &["rust", "python", "typescript", "java", "kotlin"],
+    ),
+    (
+        "sumOfPrimes",
+        &["rust", "python", "typescript", "java", "kotlin"],
+    ),
+    (
+        "myMethod",
+        &["rust", "python", "typescript", "java", "kotlin"],
+    ),
+    (
+        "myMethod2",
+        &["rust", "python", "typescript", "java", "kotlin"],
+    ),
     (
         "myMethod2 dentro de #if",
-        &["rust", "python", "typescript", "java"],
+        &["rust", "python", "typescript", "java", "kotlin"],
     ),
     (
         "secuencia de cuatro",
-        &["rust", "python", "typescript", "java"],
+        &["rust", "python", "typescript", "java", "kotlin"],
     ),
     (
         "secuencia de tres",
-        &["rust", "python", "typescript", "java"],
+        &["rust", "python", "typescript", "java", "kotlin"],
     ),
     (
         "overriddenSymbolFrom",
@@ -194,6 +206,25 @@ const PUBLISHED: &[Entry] = &[
     ),
     entry("addVersion", 35, "java", "Published.java", "publishEntry"),
     entry("toRegexp", 20, "java", "Published.java", "translateMask"),
+    entry("getWords", 1, "kotlin", "When.kt", "getWords"),
+    entry("sumOfPrimes", 7, "kotlin", "Labels.kt", "sumOfPrimes"),
+    entry("myMethod", 9, "kotlin", "Nested.kt", "nested"),
+    entry("myMethod2", 2, "kotlin", "Closures.kt", "plain"),
+    entry(
+        "myMethod2 dentro de #if",
+        4,
+        "kotlin",
+        "Closures.kt",
+        "in_if",
+    ),
+    entry(
+        "secuencia de cuatro",
+        4,
+        "kotlin",
+        "Sequences.kt",
+        "mixed_long",
+    ),
+    entry("secuencia de tres", 3, "kotlin", "Sequences.kt", "negated"),
     entry("save", 20, "typescript", "published.ts", "persist"),
     entry("save", 20, "javascript", "published.js", "persist"),
 ];
@@ -306,4 +337,10 @@ fn req_10_javascript_gives_the_published_totals() {
 #[cfg(feature = "java")]
 fn req_10_java_gives_the_published_totals() {
     check_language("java");
+}
+
+#[test]
+#[cfg(feature = "kotlin")]
+fn req_10_kotlin_gives_the_published_totals() {
+    check_language("kotlin");
 }

@@ -265,6 +265,60 @@ fn render_else_java(orelse: &Else, out: &mut String) {
     }
 }
 
+/// Los mismos programas escritos en Kotlin, una sentencia por línea.
+fn render_kotlin(nodes: &[Node], out: &mut String) {
+    for node in nodes {
+        match node {
+            Node::Plain => out.push_str("val _p = 1\n"),
+            Node::If(body, orelse) => {
+                out.push_str("if (c) {\n");
+                render_kotlin(body, out);
+                out.push('}');
+                render_else_kotlin(orelse, out);
+                out.push('\n');
+            }
+            Node::Loop(kind, body) => {
+                out.push_str(match kind {
+                    0 => "for (_i in xs) {\n",
+                    1 => "while (c) {\n",
+                    _ => "while (true) {\n",
+                });
+                render_kotlin(body, out);
+                out.push_str("}\n");
+            }
+            Node::Closure(body) => {
+                out.push_str("val _c = {\n");
+                render_kotlin(body, out);
+                out.push_str("}\n");
+            }
+            Node::Logical(ops) => {
+                out.push_str("val _l = a");
+                for op in ops {
+                    out.push_str(if *op { " && a" } else { " || a" });
+                }
+                out.push('\n');
+            }
+        }
+    }
+}
+
+fn render_else_kotlin(orelse: &Else, out: &mut String) {
+    match orelse {
+        Else::None => {}
+        Else::Block(body) => {
+            out.push_str(" else {\n");
+            render_kotlin(body, out);
+            out.push('}');
+        }
+        Else::If(body, rest) => {
+            out.push_str(" else if (c) {\n");
+            render_kotlin(body, out);
+            out.push('}');
+            render_else_kotlin(rest, out);
+        }
+    }
+}
+
 /// Definición de la spec: `+1 + nivel` por estructura, `+1` por `else if` y
 /// `else`, el cuerpo de un `else` sube el nivel, los cierres lo suben y cada
 /// secuencia de operadores iguales suma 1.
@@ -452,6 +506,36 @@ impl Lang for JavaLang {
     }
 }
 
+#[cfg(feature = "kotlin")]
+struct KotlinLang;
+
+#[cfg(feature = "kotlin")]
+impl Lang for KotlinLang {
+    const GRAMMAR: Grammar = Grammar::Kotlin;
+    fn program(nodes: &[Node]) -> String {
+        Self::wrapped(nodes, Wrap::Nothing)
+    }
+    fn wrapped(nodes: &[Node], wrap: Wrap) -> String {
+        let mut body = String::new();
+        render_kotlin(nodes, &mut body);
+        let body = match wrap {
+            Wrap::Nothing => body,
+            Wrap::TrailingIf => format!("{body}if (c) {{ }}\n"),
+            Wrap::InIf => format!("if (c) {{\n{body}}}\n"),
+            Wrap::InClosure => format!("val _w = {{\n{body}}}\n"),
+        };
+        format!("fun f(c: Boolean, a: Boolean, xs: List<Int>) {{\n{body}}}\n")
+    }
+    fn two_functions(first: &[Node], second: &[Node]) -> String {
+        let (mut a, mut b) = (String::new(), String::new());
+        render_kotlin(first, &mut a);
+        render_kotlin(second, &mut b);
+        format!(
+            "fun one(c: Boolean, a: Boolean, xs: List<Int>) {{\n{a}}}\nfun two(c: Boolean, a: Boolean, xs: List<Int>) {{\n{b}}}\n"
+        )
+    }
+}
+
 fn matches_the_reference<L: Lang>(nodes: &[Node]) -> Result<(), TestCaseError> {
     prop_assert_eq!(
         value_of(L::GRAMMAR, &L::program(nodes)),
@@ -526,3 +610,4 @@ language_properties!(typescript_programs, "typescript", TypeScriptLang);
 language_properties!(tsx_programs, "typescript", TsxLang);
 language_properties!(javascript_programs, "javascript", JavaScriptLang);
 language_properties!(java_programs, "java", JavaLang);
+language_properties!(kotlin_programs, "kotlin", KotlinLang);

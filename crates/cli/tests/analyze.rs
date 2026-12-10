@@ -339,6 +339,11 @@ fn req_10_the_binary_reports_each_grammar_as_structural_or_disabled_by_its_featu
             "class A { void a(boolean c) { if (c) { } } }\n",
             cfg!(feature = "java"),
         ),
+        (
+            "a.kt",
+            "fun a(c: Boolean) {\n    if (c) { }\n}\n",
+            cfg!(feature = "kotlin"),
+        ),
         ("a.sh", "if true; then :; fi\n", false),
     ];
     for (name, content, _) in cases {
