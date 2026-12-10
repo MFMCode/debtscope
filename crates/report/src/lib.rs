@@ -43,6 +43,7 @@ pub(crate) mod fixtures {
                 markers,
             },
             generated: false,
+            structure: None,
         }
     }
 

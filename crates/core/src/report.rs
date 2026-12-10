@@ -9,6 +9,7 @@ use serde::Serialize;
 use thiserror::Error;
 
 use crate::analyze::TextAnalysis;
+use crate::complexity::Structure;
 use crate::counts::LineCounts;
 use crate::history_report::{History, UnavailableReason};
 use crate::marker::MarkerKind;
@@ -49,6 +50,8 @@ pub enum FileOutcome {
         analysis: TextAnalysis,
         /// Si la cabecera del archivo lo declara generado.
         generated: bool,
+        /// Complejidad cognitiva; `None` en los archivos de datos.
+        structure: Option<Structure>,
     },
     Skipped(SkippedFile),
     Unrecognized,
@@ -146,6 +149,7 @@ pub fn build_report(outcomes: impl IntoIterator<Item = FileOutcome>, tool: ToolI
                 language,
                 analysis,
                 generated,
+                structure: _,
             } => {
                 markers.extend(analysis.markers.into_iter().map(|marker| MarkerHit {
                     path: path.clone(),
@@ -277,6 +281,7 @@ mod tests {
             language: language.to_string(),
             analysis: analysis(code, comments, blank),
             generated: false,
+            structure: None,
         }
     }
 
@@ -429,6 +434,7 @@ mod tests {
                 markers,
             },
             generated: false,
+            structure: None,
         };
         let report = build_report(
             vec![

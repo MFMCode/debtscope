@@ -529,6 +529,7 @@ version = "0.1.0"
 dependencies = [
  "criterion",
  "debtscope-core",
+ "debtscope-structure",
  "ignore",
  "rayon",
  "serde_json",

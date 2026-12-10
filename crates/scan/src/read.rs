@@ -8,8 +8,10 @@ use std::io::Read;
 use std::path::Path;
 
 use debtscope_core::{
-    FileOutcome, SkipReason, SkippedFile, analyze_text, detect_language, is_generated_text,
+    FileOutcome, LanguageKind, SkipReason, SkippedFile, analyze_text, detect_language,
+    is_generated_text,
 };
+use debtscope_structure::{Limits, analyze};
 
 /// Bytes iniciales que se examinan para decidir si un archivo es binario.
 pub const BINARY_SNIFF_BYTES: usize = 8192;
@@ -51,18 +53,22 @@ pub fn process_file(root: &Path, relative: &str, max_file_size: u64) -> FileOutc
         return skip(SkipReason::NotUtf8);
     };
 
+    let structure =
+        (spec.kind == LanguageKind::Code).then(|| analyze(relative, &text, &Limits::default()));
+
     FileOutcome::Analyzed {
         path: relative.to_string(),
         language: spec.name.to_string(),
         analysis: analyze_text(&text, spec),
         generated: is_generated_text(&text),
+        structure,
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use debtscope_core::{LineCounts, SkipReason, SkippedFile};
+    use debtscope_core::{ApproxReason, LineCounts, SkipReason, SkippedFile, Structure};
     use std::fs;
     use tempfile::TempDir;
 
@@ -225,5 +231,100 @@ mod tests {
         }
         assert_eq!(known, skipped("cerrado.rs", SkipReason::Unreadable));
         assert_eq!(unknown, FileOutcome::Unrecognized);
+    }
+
+    fn structure_of(outcome: &FileOutcome) -> &Option<Structure> {
+        match outcome {
+            FileOutcome::Analyzed { structure, .. } => structure,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    #[cfg(feature = "rust")]
+    fn req_11_code_files_carry_their_structural_complexity() {
+        let dir = TempDir::new().unwrap();
+        let outcome = process(&dir, "src/lib.rs", b"fn a(c: bool) { if c { } }\n");
+        let Some(Structure::Parsed(structure)) = structure_of(&outcome) else {
+            panic!("{outcome:?}");
+        };
+        assert_eq!((structure.value, structure.functions), (1, 1));
+        assert!(!structure.partial);
+    }
+
+    #[test]
+    fn req_11_data_files_have_no_complexity() {
+        let dir = TempDir::new().unwrap();
+        for (name, content) in [
+            ("datos.json", &b"{\"a\": 1}\n"[..]),
+            ("README.md", b"# Titulo\n"),
+            ("config.yaml", b"a: 1\n"),
+            ("Cargo.toml", b"[package]\n"),
+        ] {
+            assert_eq!(structure_of(&process(&dir, name, content)), &None, "{name}");
+        }
+    }
+
+    #[test]
+    fn req_11_code_without_a_grammar_is_unavailable_with_its_reason() {
+        let dir = TempDir::new().unwrap();
+        for (name, content) in [
+            ("run.sh", &b"if true; then echo a; fi\n"[..]),
+            ("style.css", b"a { color: red }\n"),
+            ("index.html", b"<p>hola</p>\n"),
+            ("Dockerfile", b"FROM scratch\n"),
+            ("Makefile", b"all:\n\techo a\n"),
+        ] {
+            assert_eq!(
+                structure_of(&process(&dir, name, content)),
+                &Some(Structure::Unavailable(ApproxReason::NoGrammar)),
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    #[cfg(not(feature = "python"))]
+    fn req_10_a_disabled_grammar_is_reported_as_such_for_its_files_only() {
+        let dir = TempDir::new().unwrap();
+        assert_eq!(
+            structure_of(&process(&dir, "a.py", b"if x:\n    pass\n")),
+            &Some(Structure::Unavailable(ApproxReason::FeatureDisabled))
+        );
+        // El shell no tiene gramática en ningún caso: no es un «desactivada».
+        assert_eq!(
+            structure_of(&process(&dir, "a.sh", b"echo a\n")),
+            &Some(Structure::Unavailable(ApproxReason::NoGrammar))
+        );
+    }
+
+    #[test]
+    #[cfg(all(feature = "rust", not(feature = "python")))]
+    fn req_10_disabling_one_grammar_does_not_affect_the_others() {
+        let dir = TempDir::new().unwrap();
+        let outcome = process(&dir, "a.rs", b"fn a(c: bool) { if c { } }\n");
+        assert!(matches!(structure_of(&outcome), Some(Structure::Parsed(_))));
+    }
+
+    #[test]
+    #[cfg(not(feature = "rust"))]
+    fn req_10_without_the_rust_feature_rust_files_are_feature_disabled() {
+        let dir = TempDir::new().unwrap();
+        assert_eq!(
+            structure_of(&process(&dir, "a.rs", b"fn a() {}\n")),
+            &Some(Structure::Unavailable(ApproxReason::FeatureDisabled))
+        );
+    }
+
+    #[test]
+    fn req_18_files_that_are_not_read_never_reach_the_engine() {
+        let dir = TempDir::new().unwrap();
+        for outcome in [
+            process(&dir, "bin.rs", b"fn a() {}\0"),
+            process(&dir, "latin1.rs", &[b'a', 0xff]),
+            process(&dir, "big.rs", "a".repeat(LIMIT as usize + 1).as_bytes()),
+        ] {
+            assert!(matches!(outcome, FileOutcome::Skipped(_)), "{outcome:?}");
+        }
     }
 }
