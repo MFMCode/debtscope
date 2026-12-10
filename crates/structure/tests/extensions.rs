@@ -12,7 +12,7 @@ const WITHOUT_GRAMMAR: &[&str] = &["Shell", "Dockerfile", "Makefile", "HTML", "C
 
 /// Extensiones con gramática que `core` aún no reconoce como lenguaje. Se
 /// retiran de la lista al darlas de alta (hitos 3.2: Kotlin y Swift).
-const PENDING_IN_CORE: &[&str] = &["swift"];
+const PENDING_IN_CORE: &[&str] = &[];
 
 /// Todas las extensiones con gramática.
 const GRAMMAR_EXTENSIONS: &[&str] = &[
@@ -90,6 +90,7 @@ fn req_10_each_code_language_maps_to_the_grammar_family_of_its_own_language() {
         ("JavaScript", &[Grammar::JavaScript]),
         ("Java", &[Grammar::Java]),
         ("Kotlin", &[Grammar::Kotlin]),
+        ("Swift", &[Grammar::Swift]),
     ];
     for spec in LANGUAGES.iter().filter(|s| s.kind == LanguageKind::Code) {
         let Some((_, allowed)) = families.iter().find(|(name, _)| *name == spec.name) else {

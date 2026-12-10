@@ -45,31 +45,31 @@ const fn entry(
 const EXPECTED: &[(&str, &[&str])] = &[
     (
         "getWords",
-        &["rust", "python", "typescript", "java", "kotlin"],
+        &["rust", "python", "typescript", "java", "kotlin", "swift"],
     ),
     (
         "sumOfPrimes",
-        &["rust", "python", "typescript", "java", "kotlin"],
+        &["rust", "python", "typescript", "java", "kotlin", "swift"],
     ),
     (
         "myMethod",
-        &["rust", "python", "typescript", "java", "kotlin"],
+        &["rust", "python", "typescript", "java", "kotlin", "swift"],
     ),
     (
         "myMethod2",
-        &["rust", "python", "typescript", "java", "kotlin"],
+        &["rust", "python", "typescript", "java", "kotlin", "swift"],
     ),
     (
         "myMethod2 dentro de #if",
-        &["rust", "python", "typescript", "java", "kotlin"],
+        &["rust", "python", "typescript", "java", "kotlin", "swift"],
     ),
     (
         "secuencia de cuatro",
-        &["rust", "python", "typescript", "java", "kotlin"],
+        &["rust", "python", "typescript", "java", "kotlin", "swift"],
     ),
     (
         "secuencia de tres",
-        &["rust", "python", "typescript", "java", "kotlin"],
+        &["rust", "python", "typescript", "java", "kotlin", "swift"],
     ),
     (
         "overriddenSymbolFrom",
@@ -225,6 +225,31 @@ const PUBLISHED: &[Entry] = &[
         "mixed_long",
     ),
     entry("secuencia de tres", 3, "kotlin", "Sequences.kt", "negated"),
+    entry("getWords", 1, "swift", "Switch.swift", "getWords"),
+    entry("sumOfPrimes", 7, "swift", "Labels.swift", "sumOfPrimes"),
+    entry("myMethod", 9, "swift", "Nested.swift", "nested"),
+    entry("myMethod2", 2, "swift", "Closures.swift", "plain"),
+    entry(
+        "myMethod2 dentro de #if",
+        4,
+        "swift",
+        "Closures.swift",
+        "in_if",
+    ),
+    entry(
+        "secuencia de cuatro",
+        4,
+        "swift",
+        "Sequences.swift",
+        "mixed_long",
+    ),
+    entry(
+        "secuencia de tres",
+        3,
+        "swift",
+        "Sequences.swift",
+        "negated",
+    ),
     entry("save", 20, "typescript", "published.ts", "persist"),
     entry("save", 20, "javascript", "published.js", "persist"),
 ];
@@ -343,4 +368,10 @@ fn req_10_java_gives_the_published_totals() {
 #[cfg(feature = "kotlin")]
 fn req_10_kotlin_gives_the_published_totals() {
     check_language("kotlin");
+}
+
+#[test]
+#[cfg(feature = "swift")]
+fn req_10_swift_gives_the_published_totals() {
+    check_language("swift");
 }

@@ -229,3 +229,31 @@ fn req_18_twenty_thousand_nested_kotlin_ifs_add_up_without_overflowing_the_stack
     };
     assert_eq!(result.value, DEPTH * (DEPTH + 1) / 2);
 }
+
+#[test]
+#[cfg(feature = "swift")]
+fn req_18_hostile_swift_files_finish_in_time_without_panicking() {
+    js_like_hostile(Grammar::Swift);
+    assert_survives(
+        Grammar::Swift,
+        "función sin cerrar",
+        format!("func f() {{ {}", "if a { ".repeat(MIB / 7)),
+    );
+}
+
+#[test]
+#[cfg(feature = "swift")]
+fn req_18_twenty_thousand_nested_swift_ifs_add_up_without_overflowing_the_stack() {
+    const DEPTH: u64 = 20_000;
+    let source = format!(
+        "func f(_ a: Bool) {{\n{}{}}}\n",
+        "if a {\n".repeat(DEPTH as usize),
+        "}\n".repeat(DEPTH as usize)
+    );
+    let Structure::Parsed(result) =
+        on_small_stack(move || analyze_grammar(Grammar::Swift, &source, &Limits::default()))
+    else {
+        panic!("no se pudo analizar");
+    };
+    assert_eq!(result.value, DEPTH * (DEPTH + 1) / 2);
+}

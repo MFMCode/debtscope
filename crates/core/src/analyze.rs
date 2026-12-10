@@ -418,6 +418,35 @@ mod tests {
     }
 
     #[test]
+    fn req_02_swift_has_nested_block_comments_and_multiline_strings() {
+        // Los comentarios de bloque se anidan, como en Rust.
+        assert_eq!(counts("a.swift", NESTED_SAMPLE), (0, 4, 0));
+        // Una cadena multilínea ocupa varias líneas y su contenido es código.
+        assert_eq!(
+            counts(
+                "a.swift",
+                "let s = \"\"\"\n// no es comentario\n/* ni este\n\"\"\"\nlet t = 1\n"
+            ),
+            (5, 0, 0)
+        );
+        // Una cadena normal termina con la línea y sus marcadores son código.
+        assert_eq!(counts("a.swift", "let s = \"// no\"\n// si\n"), (1, 1, 0));
+        // Una interpolación con comillas dentro no deja la cadena abierta entre líneas.
+        assert_eq!(
+            counts("a.swift", "let s = \"a \\(b(\"x\")) c\"\n// si\n"),
+            (1, 1, 0)
+        );
+        // Documentación, atributos y `#if`.
+        assert_eq!(
+            counts(
+                "a.swift",
+                "/// Doc\n@available(iOS 15, *)\n#if DEBUG\nlet a = 1\n#endif\n"
+            ),
+            (4, 1, 0)
+        );
+    }
+
+    #[test]
     fn req_02_block_comments_mixed_with_code() {
         assert_eq!(
             counts("a.rs", "/* a */\nlet u = 2; /* t */\n/* a */ let v = 3;\n"),
@@ -620,6 +649,7 @@ mod tests {
         ),
         ("a.md", "# T\n\ntext\n", (0, 2, 1)),
         ("a.kt", "// c\n/* b */\nfun a() {}\n\n", (1, 2, 1)),
+        ("a.swift", "// c\n/* b */\nfunc a() {}\n\n", (1, 2, 1)),
     ];
 
     #[test]

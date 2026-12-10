@@ -344,6 +344,11 @@ fn req_10_the_binary_reports_each_grammar_as_structural_or_disabled_by_its_featu
             "fun a(c: Boolean) {\n    if (c) { }\n}\n",
             cfg!(feature = "kotlin"),
         ),
+        (
+            "a.swift",
+            "func a(_ c: Bool) {\n    if c { }\n}\n",
+            cfg!(feature = "swift"),
+        ),
         ("a.sh", "if true; then :; fi\n", false),
     ];
     for (name, content, _) in cases {

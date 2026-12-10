@@ -319,6 +319,60 @@ fn render_else_kotlin(orelse: &Else, out: &mut String) {
     }
 }
 
+/// Los mismos programas escritos en Swift, una sentencia por línea.
+fn render_swift(nodes: &[Node], out: &mut String) {
+    for node in nodes {
+        match node {
+            Node::Plain => out.push_str("let _p = 1\n"),
+            Node::If(body, orelse) => {
+                out.push_str("if c {\n");
+                render_swift(body, out);
+                out.push('}');
+                render_else_swift(orelse, out);
+                out.push('\n');
+            }
+            Node::Loop(kind, body) => {
+                out.push_str(match kind {
+                    0 => "for _ in xs {\n",
+                    1 => "while c {\n",
+                    _ => "while true {\n",
+                });
+                render_swift(body, out);
+                out.push_str("}\n");
+            }
+            Node::Closure(body) => {
+                out.push_str("let _c = {\n");
+                render_swift(body, out);
+                out.push_str("}\n");
+            }
+            Node::Logical(ops) => {
+                out.push_str("let _l = a");
+                for op in ops {
+                    out.push_str(if *op { " && a" } else { " || a" });
+                }
+                out.push('\n');
+            }
+        }
+    }
+}
+
+fn render_else_swift(orelse: &Else, out: &mut String) {
+    match orelse {
+        Else::None => {}
+        Else::Block(body) => {
+            out.push_str(" else {\n");
+            render_swift(body, out);
+            out.push('}');
+        }
+        Else::If(body, rest) => {
+            out.push_str(" else if c {\n");
+            render_swift(body, out);
+            out.push('}');
+            render_else_swift(rest, out);
+        }
+    }
+}
+
 /// Definición de la spec: `+1 + nivel` por estructura, `+1` por `else if` y
 /// `else`, el cuerpo de un `else` sube el nivel, los cierres lo suben y cada
 /// secuencia de operadores iguales suma 1.
@@ -536,6 +590,36 @@ impl Lang for KotlinLang {
     }
 }
 
+#[cfg(feature = "swift")]
+struct SwiftLang;
+
+#[cfg(feature = "swift")]
+impl Lang for SwiftLang {
+    const GRAMMAR: Grammar = Grammar::Swift;
+    fn program(nodes: &[Node]) -> String {
+        Self::wrapped(nodes, Wrap::Nothing)
+    }
+    fn wrapped(nodes: &[Node], wrap: Wrap) -> String {
+        let mut body = String::new();
+        render_swift(nodes, &mut body);
+        let body = match wrap {
+            Wrap::Nothing => body,
+            Wrap::TrailingIf => format!("{body}if c {{ }}\n"),
+            Wrap::InIf => format!("if c {{\n{body}}}\n"),
+            Wrap::InClosure => format!("let _w = {{\n{body}}}\n"),
+        };
+        format!("func f(_ c: Bool, _ a: Bool, _ xs: [Int]) {{\n{body}}}\n")
+    }
+    fn two_functions(first: &[Node], second: &[Node]) -> String {
+        let (mut a, mut b) = (String::new(), String::new());
+        render_swift(first, &mut a);
+        render_swift(second, &mut b);
+        format!(
+            "func one(_ c: Bool, _ a: Bool, _ xs: [Int]) {{\n{a}}}\nfunc two(_ c: Bool, _ a: Bool, _ xs: [Int]) {{\n{b}}}\n"
+        )
+    }
+}
+
 fn matches_the_reference<L: Lang>(nodes: &[Node]) -> Result<(), TestCaseError> {
     prop_assert_eq!(
         value_of(L::GRAMMAR, &L::program(nodes)),
@@ -611,3 +695,4 @@ language_properties!(tsx_programs, "typescript", TsxLang);
 language_properties!(javascript_programs, "javascript", JavaScriptLang);
 language_properties!(java_programs, "java", JavaLang);
 language_properties!(kotlin_programs, "kotlin", KotlinLang);
+language_properties!(swift_programs, "swift", SwiftLang);

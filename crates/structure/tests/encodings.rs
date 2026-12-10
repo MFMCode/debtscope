@@ -43,6 +43,8 @@ fn samples() -> Vec<(Grammar, &'static str)> {
         ),
         #[cfg(feature = "kotlin")]
         (Grammar::Kotlin, "fun a(c: Boolean) {\n    if (c) { }\n}\n"),
+        #[cfg(feature = "swift")]
+        (Grammar::Swift, "func a(_ c: Bool) {\n    if c { }\n}\n"),
     ];
     samples.to_vec()
 }

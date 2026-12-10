@@ -172,3 +172,11 @@ fn req_10_kotlin_corpus_gives_the_expected_values() {
         check(&path);
     }
 }
+
+#[test]
+#[cfg(feature = "swift")]
+fn req_10_swift_corpus_gives_the_expected_values() {
+    for path in cases("swift") {
+        check(&path);
+    }
+}
