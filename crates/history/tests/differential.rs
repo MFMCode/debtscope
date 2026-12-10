@@ -259,14 +259,10 @@ fn req_06_both_adapters_apply_the_time_bounds_and_the_cap() {
 #[test]
 fn req_06_both_adapters_keep_unusual_paths_intact() {
     let repo = TestRepo::init();
-    let mut names = vec![
-        "with space.rs",
-        "quo\"te.rs",
-        "ünï-cødé.rs",
-        "dir with space/a b.rs",
-    ];
+    let mut names = vec!["with space.rs", "ünï-cødé.rs", "dir with space/a b.rs"];
     if cfg!(unix) {
-        names.extend(["tab\there.rs", "new\nline.rs"]);
+        // Windows no admite comillas, tabuladores ni saltos de línea en los nombres.
+        names.extend(["quo\"te.rs", "tab\there.rs", "new\nline.rs"]);
     }
     for name in &names {
         repo.write(name, "x\n");

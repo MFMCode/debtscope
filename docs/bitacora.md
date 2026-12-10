@@ -201,3 +201,11 @@ El binario pasa de 2,3 a 5,5 MB con `gix`, se añaden 89 crates y unos 85 s de C
 **Limitaciones que se quedan** (documentadas en `verify-report.md`, W-09 a W-11): sin *timeout* en `git`; `mailmap.file` de la configuración del repositorio puede leer un archivo local; los clones parciales no se pueden analizar; la comparación de rutas no distingue mayúsculas y minúsculas en sistemas que las ignoran.
 
 **Mutación tras la revisión.** 4 supervivientes en la primera pasada (dos mutantes equivalentes que se resolvieron reescribiendo, y dos contadores de cuadrante sin prueba), todos corregidos; `history` completo con `gix` y `testing.rs` sin supervivientes.
+
+## CI en Windows tras la fase 2
+
+**Resultado de la primera ejecución con la fase 2** (`92ba210`, ejecución 12): cinco de seis trabajos en verde (formato y clippy, `deny`, cobertura, pruebas en Ubuntu y en macOS). **Falló `Pruebas (windows-latest)`**: `req_06_names_with_spaces_quotes_tabs_and_unicode_arrive_intact` intentaba crear un archivo con comillas en el nombre (`quo"te.rs`), que Windows no admite (`InvalidFilename`, código 123). Era un error de la prueba, no del código: las comillas se movieron al grupo de nombres solo para Unix, junto con el tabulador y el salto de línea (en dos pruebas).
+
+**Lo que no se vio.** `nextest` se detiene en el primer fallo: 229 de 304 pruebas se ejecutaron y 75 no. La CI usa ahora `--no-fail-fast` (y `just check`), para ver todos los fallos de una vez. Además se corrigió por anticipado un fallo seguro en las pruebas de clones superficial y parcial: la URL `file://C:\ruta` no es válida en Windows y se construye ahora como `file:///C:/ruta`.
+
+**Pendiente.** Las 75 pruebas que no corrieron en Windows solo se pueden comprobar con la siguiente ejecución.

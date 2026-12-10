@@ -346,14 +346,10 @@ mod tests {
     #[test]
     fn req_06_names_with_spaces_quotes_tabs_and_unicode_arrive_intact() {
         let repo = TestRepo::init();
-        let mut names = vec![
-            "with space.rs",
-            "quo\"te.rs",
-            "ünï-cødé.rs",
-            "dir with space/a b.rs",
-        ];
+        let mut names = vec!["with space.rs", "ünï-cødé.rs", "dir with space/a b.rs"];
         if cfg!(unix) {
-            names.extend(["tab\there.rs", "new\nline.rs"]);
+            // Windows no admite comillas, tabuladores ni saltos de línea en los nombres.
+            names.extend(["quo\"te.rs", "tab\there.rs", "new\nline.rs"]);
         }
         for name in &names {
             repo.write(name, "x\n");

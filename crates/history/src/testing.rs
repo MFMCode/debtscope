@@ -108,7 +108,7 @@ impl TestRepo {
         let clone = Self {
             dir: TempDir::new().expect("directorio temporal"),
         };
-        let url = format!("file://{}", self.path().display());
+        let url = file_url(self.path());
         let mut command = clone.command(&["clone", "-q"]);
         command.args(options).arg(url).arg(".");
         run(&mut command);
@@ -141,6 +141,16 @@ impl TestRepo {
             .env_remove("GIT_INDEX_FILE")
             .stdin(Stdio::null());
         command
+    }
+}
+
+/// URL `file://` de una carpeta; en Windows, `file:///C:/ruta`.
+fn file_url(path: &Path) -> String {
+    let text = path.to_string_lossy().replace('\\', "/");
+    if text.starts_with('/') {
+        format!("file://{text}")
+    } else {
+        format!("file:///{text}")
     }
 }
 
