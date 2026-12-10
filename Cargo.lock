@@ -437,6 +437,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "debtscope-history"
+version = "0.1.0"
+dependencies = [
+ "debtscope-core",
+ "tempfile",
+]
+
+[[package]]
 name = "debtscope-report"
 version = "0.1.0"
 dependencies = [
