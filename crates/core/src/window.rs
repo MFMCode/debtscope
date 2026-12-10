@@ -105,7 +105,7 @@ fn auto_window<'a>(
 ) -> (Window, Vec<&'a Commit>) {
     let max = params.max_commits;
     let min = params.min_commits.min(max);
-    let start_of_year = newest - TWELVE_MONTHS_SECONDS;
+    let start_of_year = newest.saturating_sub(TWELVE_MONTHS_SECONDS);
     let in_last_year = sorted.partition_point(|commit| commit.time >= start_of_year);
 
     let (since, reason, count) = if in_last_year > max {
@@ -148,7 +148,7 @@ fn range_window<'a>(
     params: &WindowParams,
 ) -> (Window, Vec<&'a Commit>) {
     let until = until.unwrap_or(newest);
-    let since = since.unwrap_or(until - TWELVE_MONTHS_SECONDS);
+    let since = since.unwrap_or(until.saturating_sub(TWELVE_MONTHS_SECONDS));
     let mut inside: Vec<&Commit> = sorted
         .into_iter()
         .filter(|commit| commit.time >= since && commit.time <= until)
@@ -355,6 +355,25 @@ mod tests {
             (window.reason, used.len()),
             (WindowReason::CappedAtMaxCommits, 9)
         );
+    }
+
+    #[test]
+    fn rnf_04_extreme_commit_times_do_not_overflow_the_window() {
+        for time in [i64::MIN, i64::MAX, 0] {
+            let commits = [commit(1, time)];
+            let (window, used) = select_window(&commits, &WindowParams::default()).unwrap();
+            assert_eq!((window.until, used.len()), (time, 1));
+            let params = WindowParams {
+                request: WindowRequest::Range {
+                    since: None,
+                    until: None,
+                },
+                ..WindowParams::default()
+            };
+            let (window, _) = select_window(&commits, &params).unwrap();
+            assert_eq!(window.until, time);
+            assert!(window.since <= window.until);
+        }
     }
 
     #[test]

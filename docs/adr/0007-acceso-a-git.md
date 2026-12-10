@@ -35,7 +35,7 @@ Medido en un Apple M1 Pro, con caché caliente, 5 ejecuciones:
 
 **Positivas**
 - Sin `gix` el binario es pequeño y compila deprisa; con `gix` no hace falta tener `git` instalado.
-- `git` se ejecuta sin shell, con `--no-ext-diff`, `core.fsmonitor=false`, configuración global desactivada y sin pedir el mensaje; hay una prueba con configuración hostil y su control.
+- `git` se ejecuta sin shell, con `--no-ext-diff`, `core.fsmonitor=false`, configuración global desactivada, sin pedir el mensaje y **sin red** (`GIT_NO_LAZY_FETCH`: sin ello, un clon parcial descargaría blobs durante el análisis); hay pruebas con configuración hostil y con clon parcial, cada una con su control.
 
 **Negativas**
 - El adaptador por defecto necesita `git` en el `PATH`; si falta, la historia queda «no disponible».

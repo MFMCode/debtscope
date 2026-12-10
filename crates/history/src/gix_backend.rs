@@ -72,6 +72,15 @@ impl HistorySource for Gix {
         }
         let head_id = repo.head_id().map_err(unusable)?;
 
+        // En un clon superficial (`--depth`), los commits del borde conservan el id de
+        // sus padres, que no están en el repositorio: `git` los trata como raíces.
+        let shallow = repo.shallow_commits().map_err(unusable)?;
+        let is_boundary = |id: &gix::ObjectId| {
+            shallow
+                .as_ref()
+                .is_some_and(|boundary| boundary.iter().any(|known| known == id))
+        };
+
         let mailmap = repo.open_mailmap();
         let sorting = gix::revision::walk::Sorting::ByCommitTime(
             gix::traverse::commit::simple::CommitTimeOrder::NewestFirst,
@@ -89,7 +98,11 @@ impl HistorySource for Gix {
             }
             let info = info.map_err(unusable)?;
             let commit = info.object().map_err(unusable)?;
-            let parents: Vec<_> = commit.parent_ids().collect();
+            let parents: Vec<_> = if is_boundary(&commit.id) {
+                Vec::new()
+            } else {
+                commit.parent_ids().collect()
+            };
             if parents.len() > 1 {
                 continue;
             }

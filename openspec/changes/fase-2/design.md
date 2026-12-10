@@ -160,17 +160,27 @@ coupling: { pairs_total, pairs: [ { a, b, shared, commits_a, commits_b, degree, 
 
 ```
 git -C <ruta> -c core.fsmonitor=false -c core.quotepath=false -c diff.external= \
-    log --no-merges --no-ext-diff --no-textconv --numstat -z -M --relative \
+    -c log.showSignature=false -c diff.renameLimit=1000 \
+    log --no-merges --full-history --no-ext-diff --no-textconv --no-show-signature \
+    --numstat -z -M --relative \
     --format=%x1e%H%x1f%ct%x1f%aN%x1f%aE \
     [--since=<n>] [--until=<n>] [-n <max>] -- .
 ```
 
-- **Sin shell:** `std::process::Command` con argumentos separados. Entorno: `GIT_CONFIG_GLOBAL` y `GIT_CONFIG_SYSTEM` apuntan al dispositivo nulo del sistema, `GIT_PAGER=cat`, `GIT_OPTIONAL_LOCKS=0`, `LC_ALL=C`.
+- **Sin shell:** `std::process::Command` con argumentos separados. Entorno: `GIT_CONFIG_GLOBAL` apunta al dispositivo nulo del sistema, `GIT_CONFIG_NOSYSTEM=1`, `GIT_PAGER=cat`, `GIT_OPTIONAL_LOCKS=0`, `GIT_TERMINAL_PROMPT=0`, `LC_ALL=C`, y se quitan las variables que redirigen `git` a otro repositorio (`GIT_DIR`, `GIT_WORK_TREE`…).
+- **Sin red:** `GIT_NO_LAZY_FETCH=1` (Git 2.44 o posterior) y `GIT_ALLOW_PROTOCOL=none` (versiones anteriores). Sin ellos, `git log --numstat` sobre un clon parcial (`--filter=blob:none`) descarga los blobs que faltan del remoto y escribe paquetes en el repositorio analizado; la historia queda «no disponible».
+- **`--full-history`:** sin él, con una ruta, `git` oculta los commits de ramas cuya fusión descartó el resultado, y `gix` no.
+- **`diff.renameLimit=1000`:** una configuración hostil podría subirlo y volver cuadrática la detección de renombrados de un commit enorme.
+- **Sin límite de tiempo:** un repositorio hostil puede hacer que `git` tarde mucho; el análisis espera. Es una limitación conocida (ver `verify-report.md`).
 - **Sin mensajes:** el formato no incluye `%s` ni `%b`. Las separaciones usan `0x1e` y `0x1f`, que no pueden aparecer en nombres de Git.
 - **Streaming:** la salida se analiza línea a línea con un `BufRead`; un commit con más archivos que el límite conserva el recuento y descarta la lista. La función `parse_log` es pura sobre `impl BufRead` y se prueba con muestras escritas a mano y con salida real.
 - **Errores:** código 128 con «not a git repository» → `NotARepository`; ejecutable ausente → `GitNotFound`; «dubious ownership» u otro fallo → `Unusable(mensaje)`; salida vacía → `NoCommits`. El mensaje de `Unusable` se recorta a una línea y 200 caracteres.
 - **Rutas no UTF-8:** se convierten con pérdida, con la misma limitación que el recorrido (ver `docs/bitacora.md`).
 - **Ayudante de pruebas:** `TestRepo` (módulo `testing`, activado por la *feature* `testing`, usada como dependencia de desarrollo por `cli`) crea un repositorio con `git init`, identidad y fechas fijas por variables de entorno y un método `commit(fecha, autor, cambios)`. Sin reloj ni identidad del usuario.
+
+## 11 bis. Rutas y normalización Unicode
+
+Git guarda los nombres compuestos (NFC) y el sistema de archivos puede devolverlos descompuestos (NFD, por ejemplo en macOS con nombres creados por otras herramientas). `core::history::path_key` normaliza a NFC (con atajo para ASCII) y es la clave con la que `resolve_commits` y `build_history` comparan las rutas de la historia con las del recorrido; el informe siempre muestra el nombre del disco. Sin ello, la historia de `ü.rs` no encontraba el archivo y se perdía en silencio. Obliga a una dependencia nueva en `core` (`unicode-normalization`, MIT o Apache-2.0, pura y sin E/S).
 
 ## 12. Adaptador `gix` (sujeto a punto de decisión)
 
@@ -184,6 +194,7 @@ git -C <ruta> -c core.fsmonitor=false -c core.quotepath=false -c diff.external= 
 debtscope analyze [PATH] [--format terminal|json] [--jobs N] [--max-file-size BYTES] [--hidden]
     [--no-history] [--since AAAA-MM-DD] [--until AAAA-MM-DD] [--max-commits N]
     [--half-life DÍAS] [--max-files-per-commit N] [--hotspot-threshold P] [--anonymize-authors]
+    [--git-backend git|gix]
 ```
 
 - Valores por defecto: ventana `auto`, `--max-commits 5000`, `--half-life 90`, `--max-files-per-commit 50`.

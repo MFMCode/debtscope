@@ -308,20 +308,44 @@ fn req_06_both_adapters_agree_on_symlinks_executable_bits_and_submodule_entries(
 
     std::fs::remove_file(repo.path().join("link")).unwrap();
     std::os::unix::fs::symlink("other", repo.path().join("link")).unwrap();
+    // `commit` hace `git add -A`, que quitaría del índice una entrada que no existe en
+    // disco: el submódulo se añade al índice y se confirma con `commit_index`.
+    repo.git(&["add", "-A"]);
     repo.git(&[
         "update-index",
         "--add",
         "--cacheinfo",
         "160000,1234567890123456789012345678901234567890,vendor/sub",
     ]);
-    repo.commit(1_700_000_200, ANA, "retarget link, add gitlink");
+    let added = repo.commit_index(1_700_000_200, ANA, "retarget link, add gitlink");
+    assert_eq!(added, repo.git(&["rev-parse", "HEAD"]));
     repo.git(&[
         "update-index",
         "--add",
         "--cacheinfo",
         "160000,abcdefabcdefabcdefabcdefabcdefabcdefabcd,vendor/sub",
     ]);
-    repo.commit(1_700_000_300, ANA, "move gitlink");
+    repo.commit_index(1_700_000_300, ANA, "move gitlink");
+
+    let commits = assert_same(&repo, &query());
+    let gitlink = |commit: &Commit| {
+        commit
+            .changes
+            .iter()
+            .find(|c| c.path == "vendor/sub")
+            .cloned()
+    };
+    // Un submódulo nuevo cuenta como una línea añadida; uno que cambia de commit, 1 y 1.
+    let created = gitlink(&commits[1]).expect("el submódulo se añadió en el tercer commit");
+    assert_eq!((created.added, created.deleted), (1, 0));
+    let moved = gitlink(&commits[0]).expect("el submódulo cambió en el cuarto commit");
+    assert_eq!((moved.added, moved.deleted), (1, 1));
+    let link = commits[1]
+        .changes
+        .iter()
+        .find(|c| c.path == "link")
+        .expect("el enlace cambió");
+    assert_eq!((link.added, link.deleted), (1, 1));
     assert_same(&repo, &query());
 }
 
@@ -387,6 +411,26 @@ fn req_06_both_adapters_count_the_same_lines_on_many_kinds_of_edits() {
         repo.commit(1_700_000_000 + round * 1000, ANA, "edit");
     }
     assert_same(&repo, &query());
+}
+
+#[test]
+fn req_06_both_adapters_treat_the_boundary_of_a_shallow_clone_as_the_root() {
+    let repo = TestRepo::init();
+    for index in 0..5 {
+        repo.write("a.rs", format!("line {index}\n"));
+        repo.write(&format!("b{index}.rs"), "x\n");
+        repo.commit(1_700_000_000 + index * 1000, ANA, "c");
+    }
+    for depth in [1, 2, 4] {
+        let clone = repo.shallow_clone(depth);
+        let commits = assert_same(&clone, &query());
+        assert_eq!(commits.len(), depth as usize, "profundidad {depth}");
+        // El commit del borde aparece con todos los archivos añadidos, como una raíz.
+        assert!(
+            commits.last().unwrap().files_changed >= 2,
+            "profundidad {depth}"
+        );
+    }
 }
 
 #[test]

@@ -7,15 +7,17 @@ Fase: historia de Git, hotspots, autores y acoplamiento (REQ-06 a REQ-09, y las 
 | Comprobación | Resultado |
 |---|---|
 | `just check` (formato, `clippy -D warnings` y pruebas, con todas las *features*) | Correcto |
-| Pruebas | **314 ejecutadas, 314 correctas** con todas las *features*; 3 comparaciones en vivo ignoradas (`just oracle`, `just oracle-history`, `just differential`) |
+| Pruebas | **329 ejecutadas, 329 correctas** con todas las *features*, repetidas 5 veces con `nextest` y 3 con 24 hilos de `cargo test` sin ningún fallo; 3 comparaciones en vivo ignoradas (`just oracle`, `just oracle-history`, `just differential`) |
 | `just deny` (con todas las *features*) | Correcto; `uluru` (MPL-2.0, solo con `gix`) como excepción documentada |
-| Cobertura (`cargo llvm-cov`, todas las *features*) | **98,5 % de líneas y de regiones**; los módulos nuevos, entre el 97,2 % y el 100 % |
+| Cobertura (`cargo llvm-cov`, todas las *features*) | **98,6 % de líneas**; los módulos nuevos, entre el 97,2 % y el 100 % |
 | Mutación (`cargo-mutants`) | Sin mutantes supervivientes en los módulos nuevos de `core`, en `history` (con y sin `gix`), en `cli/main.rs`, en `report/terminal.rs` y en `scan/read.rs` |
 | Repositorios reales | `debtscope`, `ripgrep` (2381 commits), `cargo` (24 099) y `rustc-serialize` (dormido) analizados sin fallar; ver `docs/bitacora.md` |
 | Oráculo `git log --name-only` | 10 de 10 en `debtscope` y `ripgrep`; 7 de 10 en `cargo`, y las 3 diferencias son archivos renombrados |
 | Prueba diferencial `git` frente a `gix` | 16 escenarios sintéticos idénticos; informe idéntico byte a byte en `dormant`, `ripgrep` y `cargo` |
 | Determinismo | JSON idéntico con `--jobs 1` y `--jobs 8`, también en `cargo` |
-| CI en tres sistemas | **Pendiente de empujar**: Windows (`GIT_CONFIG_GLOBAL=NUL`, rutas) solo se puede comprobar allí |
+| Revisión de calidad posterior (`docs/bitacora.md`) | 5 defectos corregidos; sin pánicos con fechas extremas, sin carreras, determinista entre `git` y `gix` con `--jobs` aleatorio |
+| Código de producción para Windows | Compila y pasa `clippy -D warnings` con `--target x86_64-pc-windows-msvc` (sin dependencias de desarrollo) |
+| CI en tres sistemas | **Pendiente de empujar**: las pruebas en Windows (`GIT_CONFIG_GLOBAL=NUL`, rutas) solo se pueden ejecutar allí |
 
 ## Matriz de cumplimiento de requisitos
 
@@ -43,6 +45,8 @@ Los criterios son los de [`docs/spec.md`](../../../docs/spec.md), sección 4.3.
 | REQ-09 | 4. El acoplamiento es simétrico | `req_09_the_degree_is_symmetric`, `req_09_the_result_is_symmetric_and_independent_of_the_order_of_files_and_commits` | Cumple |
 | REQ-11 (parcial) | 2. Percentil de complejidad dentro de cada grupo | `req_11_complexity_percentiles_are_computed_inside_each_group` | Cumple; solo existe el grupo `Approximate` hasta la fase 3 |
 | REQ-11 (parcial) | 4. Markdown, JSON, YAML y TOML fuera del ranking | `req_11_only_markdown_json_yaml_and_toml_are_data`, `req_11_data_files_have_history_and_authors_but_no_hotspot` | Cumple |
+| RNF-04 | El repositorio es entrada no confiable: fechas extremas, secuencias de escape, clones parciales, bytes arbitrarios | `rnf_04_any_commit_time_is_handled_without_overflow`, `rnf_04_extreme_commit_times_do_not_overflow_the_age`, `rnf_04_extreme_commit_times_do_not_overflow_the_window`, `rnf_04_control_and_direction_characters_from_the_repository_are_escaped`, `rnf_04_hostile_names_never_reach_the_terminal_raw`, `rnf_04_escape_sequences_in_author_and_file_names_never_reach_the_terminal`, `rnf_04_a_partial_clone_is_never_completed_from_the_remote`, `rnf_04_arbitrary_bytes_never_panic_and_respect_the_file_limit` | Cumple |
+| REQ-06 | Nombres Unicode descompuestos y clones superficiales | `req_06_history_is_kept_for_files_whose_disk_name_is_decomposed_unicode`, `req_06_history_paths_match_files_whose_names_are_stored_decomposed`, `req_06_both_adapters_treat_the_boundary_of_a_shallow_clone_as_the_root` | Cumple |
 | REQ-04 | Salida determinista y esquema con la historia | `req_04_the_report_with_history_is_identical_for_any_number_of_jobs`, `req_06_a_report_with_history_validates_against_the_schema`, `req_04_the_schema_rejects_malformed_history_blocks`, `req_04_the_history_does_not_depend_on_the_order_of_commits_or_files` | Cumple |
 
 ## Matriz de escenarios
@@ -80,6 +84,9 @@ Los criterios son los de [`docs/spec.md`](../../../docs/spec.md), sección 4.3.
 - **W-05. Empates en el tope.** Si el tope de commits corta un grupo con el mismo tiempo, los dos adaptadores pueden elegir un commit distinto del grupo; la prueba en vivo lo tolera y las sintéticas no lo producen.
 - **W-06. Renombrados y oráculo.** `git log --name-only` no sigue renombrados y `--follow` cuenta commits masivos que `debtscope` descarta, así que en archivos renombrados el oráculo no es exacto. Los renombrados los cubren pruebas propias.
 - **W-07. Heurísticas.** Un cambio en el mismo archivo a la vez por un renombrado y por el nombre antiguo se agrupa por commit; un archivo borrado y recreado en la misma ruta se atribuye a la nueva. Ver `design.md`, sección 6.
+- **W-09. Sin límite de tiempo en `git`.** Un repositorio hostil puede hacer que `git log` tarde mucho (por ejemplo, un commit con millones de archivos); el análisis espera. Se acota `diff.renameLimit` pero no hay *timeout*.
+- **W-10. `mailmap.file` de la configuración del repositorio.** Un repositorio hostil puede apuntar `mailmap.file` a un archivo local cualquiera y sus líneas con formato de *mailmap* sustituirían nombres de autor. Es una fuga mínima (solo líneas `Nombre <email> <email>`); `.mailmap` como enlace simbólico sí lo rechazan `git` y `gix`.
+- **W-11. Clones parciales.** Con `--filter=blob:none` la historia queda «no disponible» (a propósito: no se descarga nada). Los clones superficiales (`--depth`) sí funcionan, con el commit del borde como raíz.
 - **W-08. `--since` de `git`.** Git detiene el recorrido heurísticamente con relojes desordenados; `gix` filtra commit a commit. No se ha observado ninguna diferencia.
 
 ## Cumplimiento de la arquitectura
@@ -96,6 +103,9 @@ Los criterios son los de [`docs/spec.md`](../../../docs/spec.md), sección 4.3.
 |---|---|---|---|---|---|
 | `core`: `window`, `churn`, `hotspot`, `authors`, `coupling`, `exclude`, `history`, `history_report` (primera pasada: 8 supervivientes) | 205 | 181 | 1 | 15 | 8 |
 | `core`: `window` y `hotspot`, tras corregirlos | 69 | 55 | 6 | 8 | 0 |
+| Revisión posterior: `history`, `churn`, `history_report`, `window` (primera pasada: 4 supervivientes, corregidos) | 110 | 93 | 0 | 13 | 4 → 0 |
+| Revisión posterior: `terminal.rs` (1 superviviente, corregido) y `history_report.rs` otra vez | 49 + 19 | 49 + 16 | 0 | 0 + 3 | 0 |
+| Revisión posterior: `history` completo con `gix` y `testing.rs` | 120 + 67 | 98 + 55 | 1 | 19 + 12 | 0 |
 | `core`: `time` | 189 | 188 | 0 | 1 | 0 |
 | `history` (sin `gix`) | 70 | 58 | 1 | 11 | 0 |
 | `history`: `gix_backend` | 44 | 39 | 0 | 5 | 0 |

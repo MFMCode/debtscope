@@ -499,6 +499,7 @@ dependencies = [
  "proptest",
  "serde",
  "thiserror",
+ "unicode-normalization",
 ]
 
 [[package]]
@@ -507,6 +508,7 @@ version = "0.1.0"
 dependencies = [
  "debtscope-core",
  "gix",
+ "proptest",
  "tempfile",
 ]
 

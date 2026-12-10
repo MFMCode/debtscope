@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 
 use thiserror::Error;
 
-use crate::history::Commit;
+use crate::history::{Commit, path_key};
 use crate::time::SECONDS_PER_DAY;
 
 /// Límite de archivos por commit a partir del cual un commit se descarta.
@@ -48,7 +48,8 @@ impl Default for HalfLife {
     }
 }
 
-/// Cambio de un archivo en un commit, con la ruta ya resuelta a su nombre actual.
+/// Cambio de un archivo en un commit, con la ruta ya resuelta a su nombre actual
+/// y normalizada con [`path_key`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedChange {
     pub path: String,
@@ -73,7 +74,8 @@ pub struct Resolved<'a> {
 
 /// Descarta los commits con más de `max_files` archivos, atribuye los cambios
 /// anteriores a un renombrado al nombre actual y conserva solo los archivos para
-/// los que `is_tracked` devuelve `true`.
+/// los que `is_tracked` devuelve `true`. Las rutas se normalizan con [`path_key`]
+/// antes de compararlas y `is_tracked` las recibe ya normalizadas.
 ///
 /// Un commit masivo no aporta cambios ni renombrados. Los cambios de un mismo
 /// archivo dentro de un commit se agrupan. El resultado no depende del orden de
@@ -86,7 +88,7 @@ pub fn resolve_commits<'a>(
     let mut sorted = commits.to_vec();
     sorted.sort_by(|a, b| b.time.cmp(&a.time).then_with(|| a.id.cmp(&b.id)));
 
-    let mut alias: BTreeMap<&str, &str> = BTreeMap::new();
+    let mut alias: BTreeMap<String, String> = BTreeMap::new();
     let mut resolved = Vec::new();
     let mut discarded_too_large = 0;
 
@@ -95,16 +97,14 @@ pub fn resolve_commits<'a>(
             discarded_too_large += 1;
             continue;
         }
-        let mut by_path: BTreeMap<&str, (u64, u64)> = BTreeMap::new();
+        let mut by_path: BTreeMap<String, (u64, u64)> = BTreeMap::new();
         for change in &commit.changes {
-            let current = alias
-                .get(change.path.as_str())
-                .copied()
-                .unwrap_or(change.path.as_str());
+            let path = path_key(&change.path);
+            let current = alias.get(&path).cloned().unwrap_or(path);
             if let Some(previous) = &change.previous_path {
-                alias.insert(previous.as_str(), current);
+                alias.insert(path_key(previous), current.clone());
             }
-            if is_tracked(current) {
+            if is_tracked(&current) {
                 let entry = by_path.entry(current).or_default();
                 entry.0 += change.added;
                 entry.1 += change.deleted;
@@ -115,7 +115,7 @@ pub fn resolve_commits<'a>(
             changes: by_path
                 .into_iter()
                 .map(|(path, (added, deleted))| ResolvedChange {
-                    path: path.to_string(),
+                    path,
                     added,
                     deleted,
                 })
@@ -150,7 +150,8 @@ pub fn churn_by_file(
 ) -> BTreeMap<String, FileChurn> {
     let mut files: BTreeMap<String, FileChurn> = BTreeMap::new();
     for resolved in commits {
-        let age_days = (until - resolved.commit.time).max(0) as f64 / SECONDS_PER_DAY as f64;
+        let age_days =
+            until.saturating_sub(resolved.commit.time).max(0) as f64 / SECONDS_PER_DAY as f64;
         let weight = (-(age_days / half_life.days())).exp2();
         for change in &resolved.changes {
             let entry = files.entry(change.path.clone()).or_insert(FileChurn {
@@ -309,6 +310,21 @@ mod tests {
         assert!(round_significant(f64::NAN).is_nan());
         assert_eq!(round_significant(f64::INFINITY), f64::INFINITY);
         assert_eq!(round_significant(1e-320), 1e-320);
+    }
+
+    #[test]
+    fn rnf_04_extreme_commit_times_do_not_overflow_the_age() {
+        let commits = [
+            commit("min", i64::MIN, vec![change("a.rs", 5, 0)]),
+            commit("max", i64::MAX, vec![change("b.rs", 5, 0)]),
+        ];
+        let refs: Vec<&Commit> = commits.iter().collect();
+        let resolved = resolve_commits(&refs, 50, &all);
+        let churn = churn_by_file(&resolved.commits, i64::MAX, HalfLife::default());
+        assert_eq!(churn["a.rs"].weighted, 0.0);
+        assert_eq!(churn["b.rs"].weighted, 5.0);
+        let reversed = churn_by_file(&resolved.commits, i64::MIN, HalfLife::default());
+        assert_eq!(reversed["a.rs"].weighted, 5.0);
     }
 
     #[test]

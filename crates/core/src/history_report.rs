@@ -9,9 +9,9 @@ use crate::authors::{AuthorTotals, FileAuthors, compute_ownership};
 use crate::churn::{
     DEFAULT_MAX_FILES_PER_COMMIT, FileChurn, HalfLife, churn_by_file, resolve_commits,
 };
-use crate::coupling::{Coupling, CouplingParams, compute_coupling};
+use crate::coupling::{CoupledPair, Coupling, CouplingParams, compute_coupling};
 use crate::exclude::is_excluded_path;
-use crate::history::{Commit, HistoryError};
+use crate::history::{Commit, HistoryError, path_key};
 use crate::hotspot::{Complexity, DEFAULT_THRESHOLD, HotspotScore, Quadrant, score_files};
 use crate::language::{LanguageKind, language_kind};
 use crate::report::FileMetrics;
@@ -134,6 +134,40 @@ impl Default for HistoryOptions {
     }
 }
 
+/// Nombre que el archivo tiene en disco para una clave de ruta.
+fn display_path(known: &BTreeMap<String, &FileMetrics>, key: &str) -> String {
+    known
+        .get(key)
+        .map_or_else(|| key.to_string(), |file| file.path.clone())
+}
+
+/// Parejas con los nombres del disco, otra vez con `a < b` y en el orden del informe.
+fn display_pairs(
+    known: &BTreeMap<String, &FileMetrics>,
+    pairs: Vec<CoupledPair>,
+) -> Vec<CoupledPair> {
+    let mut shown: Vec<CoupledPair> = pairs
+        .into_iter()
+        .map(|mut pair| {
+            pair.a = display_path(known, &pair.a);
+            pair.b = display_path(known, &pair.b);
+            if pair.a.cmp(&pair.b) == std::cmp::Ordering::Greater {
+                std::mem::swap(&mut pair.a, &mut pair.b);
+                std::mem::swap(&mut pair.commits_a, &mut pair.commits_b);
+            }
+            pair
+        })
+        .collect();
+    shown.sort_by(|x, y| {
+        y.degree
+            .total_cmp(&x.degree)
+            .then_with(|| y.shared.cmp(&x.shared))
+            .then_with(|| x.a.cmp(&y.a))
+            .then_with(|| x.b.cmp(&y.b))
+    });
+    shown
+}
+
 /// Calcula el bloque de historia. No depende del orden de `commits` ni de `files`.
 pub fn build_history(
     files: &[FileMetrics],
@@ -146,29 +180,33 @@ pub fn build_history(
         };
     };
 
-    let known: BTreeMap<&str, &FileMetrics> = files
+    // Las rutas de la historia y las del recorrido se comparan por su clave
+    // normalizada; el informe usa siempre el nombre que tiene el archivo en disco.
+    let mut known: BTreeMap<String, &FileMetrics> = BTreeMap::new();
+    for file in files
         .iter()
         .filter(|file| !file.generated && !is_excluded_path(&file.path))
-        .map(|file| (file.path.as_str(), file))
-        .collect();
-    let resolved = resolve_commits(&used, options.max_files_per_commit, &|path| {
-        known.contains_key(path)
+    {
+        known.entry(path_key(&file.path)).or_insert(file);
+    }
+    let resolved = resolve_commits(&used, options.max_files_per_commit, &|key| {
+        known.contains_key(key)
     });
 
     let churn = churn_by_file(&resolved.commits, window.until, options.half_life);
     let ownership = compute_ownership(&resolved.commits, options.anonymize_authors);
     let coupling = compute_coupling(&resolved.commits, &options.coupling);
 
-    let eligible: Vec<&FileMetrics> = known
-        .values()
-        .copied()
-        .filter(|file| language_kind(&file.language) == Some(LanguageKind::Code))
+    let eligible: Vec<(&String, &FileMetrics)> = known
+        .iter()
+        .map(|(key, file)| (key, *file))
+        .filter(|(_, file)| language_kind(&file.language) == Some(LanguageKind::Code))
         .collect();
     let inputs: Vec<(f64, Complexity)> = eligible
         .iter()
-        .map(|file| {
+        .map(|(key, file)| {
             (
-                churn.get(&file.path).map_or(0.0, |entry| entry.weighted),
+                churn.get(*key).map_or(0.0, |entry| entry.weighted),
                 Complexity::Approximate(file.counts.code),
             )
         })
@@ -177,21 +215,21 @@ pub fn build_history(
 
     let mut quadrants = QuadrantCounts::default();
     let mut hotspots: BTreeMap<&str, HotspotScore> = BTreeMap::new();
-    for (file, score) in eligible.iter().zip(scores) {
+    for ((key, _), score) in eligible.iter().zip(scores) {
         match score.quadrant {
             Quadrant::Hotspot => quadrants.hotspot += 1,
             Quadrant::ActiveSimple => quadrants.active_simple += 1,
             Quadrant::ComplexStable => quadrants.complex_stable += 1,
             Quadrant::Stable => quadrants.stable += 1,
         }
-        hotspots.insert(file.path.as_str(), score);
+        hotspots.insert(key.as_str(), score);
     }
 
     let mut entries: Vec<FileHistory> = churn
         .into_iter()
         .map(
             |(
-                path,
+                key,
                 FileChurn {
                     commits,
                     added,
@@ -199,10 +237,10 @@ pub fn build_history(
                     weighted,
                 },
             )| {
-                let hotspot = hotspots.remove(path.as_str());
+                let hotspot = hotspots.remove(key.as_str());
                 FileHistory {
-                    authors: ownership.files.get(&path).cloned(),
-                    path,
+                    authors: ownership.files.get(&key).cloned(),
+                    path: display_path(&known, &key),
                     commits,
                     added,
                     deleted,
@@ -220,6 +258,11 @@ pub fn build_history(
             .then_with(|| b.churn.total_cmp(&a.churn))
             .then_with(|| a.path.cmp(&b.path))
     });
+
+    let coupling = Coupling {
+        pairs_total: coupling.pairs_total,
+        pairs: display_pairs(&known, coupling.pairs),
+    };
 
     let total_authors = ownership.authors.len() as u64;
     let mut top_authors = ownership.authors;
@@ -271,9 +314,13 @@ mod tests {
     }
 
     fn commit(id: usize, age_days: i64, author: (&str, &str), paths: &[&str]) -> Commit {
+        commit_at(id, END - age_days * DAY, author, paths)
+    }
+
+    fn commit_at(id: usize, time: i64, author: (&str, &str), paths: &[&str]) -> Commit {
         Commit {
             id: format!("{id:05}"),
-            time: END - age_days * DAY,
+            time,
             author: Author {
                 name: author.0.to_string(),
                 email: author.1.to_string(),
@@ -307,6 +354,85 @@ mod tests {
 
     fn paths(report: &HistoryReport) -> Vec<&str> {
         report.files.iter().map(|f| f.path.as_str()).collect()
+    }
+
+    proptest::proptest! {
+        /// Un repositorio hostil puede declarar cualquier fecha: nunca debe haber desbordes.
+        #[test]
+        fn rnf_04_any_commit_time_is_handled_without_overflow(
+            times in proptest::collection::vec(proptest::prelude::any::<i64>(), 1..12),
+            half_life in 0.000_001f64..1e9,
+            manual in proptest::prelude::any::<bool>(),
+        ) {
+            let files = [file("a.rs", "Rust", 10)];
+            let commits: Vec<Commit> = times
+                .iter()
+                .enumerate()
+                .map(|(index, time)| commit_at(index, *time, ANA, &["a.rs"]))
+                .collect();
+            let mut options = HistoryOptions {
+                half_life: HalfLife::new(half_life).unwrap(),
+                ..HistoryOptions::default()
+            };
+            if manual {
+                options.window.request = crate::window::WindowRequest::Range {
+                    since: Some(times[0]),
+                    until: times.get(1).copied(),
+                };
+            }
+            match build_history(&files, &commits, &options) {
+                History::Available(report) => {
+                    proptest::prop_assert!(report.files.iter().all(|f| f.churn.is_finite() && f.churn >= 0.0));
+                }
+                History::Unavailable { .. } => {}
+            }
+        }
+    }
+
+    #[test]
+    fn req_06_history_paths_match_files_whose_names_are_stored_decomposed() {
+        // El recorrido devuelve `ü.rs` descompuesto (macOS) y Git lo guarda compuesto.
+        let on_disk = "dir/u\u{308}.rs";
+        let in_git = "dir/\u{fc}.rs";
+        let files = [file(on_disk, "Rust", 10), file("dir/b.rs", "Rust", 10)];
+        let commits: Vec<Commit> = (0..6)
+            .map(|i| commit(i, i as i64, ANA, &[in_git, "dir/b.rs"]))
+            .collect();
+        let report = build(&files, &commits);
+        let paths: Vec<&str> = report.files.iter().map(|f| f.path.as_str()).collect();
+        assert!(
+            paths.contains(&on_disk) && !paths.contains(&in_git),
+            "{paths:?}"
+        );
+        assert_eq!(
+            report
+                .files
+                .iter()
+                .find(|f| f.path == on_disk)
+                .unwrap()
+                .commits,
+            6
+        );
+        let pair = &report.coupling.pairs[0];
+        assert!(
+            [&pair.a, &pair.b].contains(&&on_disk.to_string()),
+            "{pair:?}"
+        );
+        assert!(pair.a < pair.b);
+    }
+
+    #[test]
+    fn req_09_coupled_pairs_keep_a_before_b_after_mapping_to_disk_names() {
+        // Compuesta, `ü` va después de `z`; descompuesta (`u` + acento), antes.
+        let on_disk = "u\u{308}.rs";
+        let files = [file(on_disk, "Rust", 10), file("z.rs", "Rust", 10)];
+        let mut commits: Vec<Commit> = (0..5)
+            .map(|i| commit(i, i as i64, ANA, &["\u{fc}.rs", "z.rs"]))
+            .collect();
+        commits.extend((5..7).map(|i| commit(i, i as i64, ANA, &["z.rs"])));
+        let pair = &build(&files, &commits).coupling.pairs[0];
+        assert_eq!((pair.a.as_str(), pair.b.as_str()), (on_disk, "z.rs"));
+        assert_eq!((pair.commits_a, pair.commits_b), (5, 7));
     }
 
     #[test]
@@ -473,6 +599,47 @@ mod tests {
         ];
         let report = build(&files, &commits);
         assert_eq!(paths(&report), ["big.rs", "small.rs", "notes.md"]);
+    }
+
+    #[test]
+    fn req_07_the_four_quadrants_are_counted_separately() {
+        // (rango de churn, rango de complejidad) de ocho archivos, como en `hotspot.rs`.
+        let ranks = [
+            (7, 7),
+            (6, 0),
+            (0, 6),
+            (1, 1),
+            (2, 2),
+            (3, 3),
+            (4, 4),
+            (5, 5),
+        ];
+        let names: Vec<String> = (0..8).map(|i| format!("f{i}.rs")).collect();
+        let files: Vec<FileMetrics> = names
+            .iter()
+            .zip(ranks)
+            .map(|(name, (_, complexity))| file(name, "Rust", (complexity as u64 + 1) * 10))
+            .collect();
+        let mut commits = Vec::new();
+        for (name, (churn, _)) in names.iter().zip(ranks) {
+            for round in 0..=churn {
+                commits.push(commit(commits.len(), 1 + round as i64 % 2, ANA, &[name]));
+            }
+        }
+        let options = HistoryOptions {
+            hotspot_threshold: 0.75,
+            ..HistoryOptions::default()
+        };
+        let report = available(build_history(&files, &commits, &options));
+        assert_eq!(
+            report.quadrants,
+            QuadrantCounts {
+                hotspot: 1,
+                active_simple: 1,
+                complex_stable: 1,
+                stable: 5
+            }
+        );
     }
 
     #[test]

@@ -93,6 +93,28 @@ impl TestRepo {
         self.git(&["rev-parse", "HEAD"])
     }
 
+    /// Clon superficial (`--depth`) de este repositorio, en otro directorio temporal.
+    pub fn shallow_clone(&self, depth: u32) -> Self {
+        self.clone_with(&["--depth", &depth.to_string()])
+    }
+
+    /// Clon parcial sin blobs (`--filter=blob:none`) ni árbol de trabajo. Este
+    /// repositorio debe permitir filtros: `uploadpack.allowFilter`.
+    pub fn partial_clone(&self) -> Self {
+        self.clone_with(&["--no-checkout", "--filter=blob:none"])
+    }
+
+    fn clone_with(&self, options: &[&str]) -> Self {
+        let clone = Self {
+            dir: TempDir::new().expect("directorio temporal"),
+        };
+        let url = format!("file://{}", self.path().display());
+        let mut command = clone.command(&["clone", "-q"]);
+        command.args(options).arg(url).arg(".");
+        run(&mut command);
+        clone
+    }
+
     /// Ejecuta `git` y devuelve su salida sin el salto de línea final.
     pub fn git(&self, args: &[&str]) -> String {
         let output = run(&mut self.command(args));

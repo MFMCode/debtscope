@@ -355,6 +355,38 @@ mod tests {
         );
     }
 
+    proptest::proptest! {
+        /// La salida lleva nombres y rutas de un repositorio no confiable: cualquier
+        /// secuencia de bytes debe terminar con un resultado, nunca con un pánico.
+        #[test]
+        fn rnf_04_arbitrary_bytes_never_panic_and_respect_the_file_limit(
+            bytes in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..400),
+            limit in 0usize..5,
+        ) {
+            if let Ok(commits) = parse(&bytes, limit) {
+                for commit in commits {
+                    proptest::prop_assert!(commit.changes.len() <= limit.min(commit.files_changed));
+                    proptest::prop_assert!(commit.changes.is_empty() || commit.changes.len() == commit.files_changed);
+                }
+            }
+        }
+
+        #[test]
+        fn rnf_04_structured_but_hostile_tokens_never_panic(
+            tokens in proptest::collection::vec(
+                proptest::prop_oneof![
+                    proptest::strategy::Just("\u{1e}abc\u{1f}10\u{1f}A\u{1f}a@x".to_string()),
+                    proptest::strategy::Just("\n1\t0\t".to_string()),
+                    "[\u{1e}\u{1f}\\t\\n0-9a-z/-]{0,12}",
+                ],
+                0..12,
+            ),
+        ) {
+            let text: String = tokens.iter().map(|t| format!("{t}\0")).collect();
+            let _ = parse(text.as_bytes(), 3);
+        }
+    }
+
     #[test]
     fn req_06_malformed_output_is_an_unusable_history_and_never_a_panic() {
         let malformed_inputs: [&[u8]; 7] = [

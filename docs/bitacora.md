@@ -151,7 +151,7 @@ Registro por ciclo: qué se pidió al agente, qué se verificó, qué salió mal
 
 **Hallazgos de la comparación.**
 1. **`git log -- ruta` oculta commits.** Con una ruta, `git` simplifica la historia y no muestra los commits de ramas cuyo resultado la fusión descartó (en `cargo`, 7 de 16 361). `gix` no simplifica. Se añadió `--full-history` para que ambos coincidan.
-2. **Una prueba vacía.** El caso de submódulos pasaba sin probar nada: `git add -A` borraba del índice la entrada creada con `update-index`, porque no existe en disco. Lo descubrió un mutante superviviente (`mode.is_commit()` → `false`), no la prueba. Se añadió `TestRepo::commit_index`.
+2. **Una prueba vacía.** El caso de submódulos pasaba sin probar nada: `git add -A` borraba del índice la entrada creada con `update-index`, porque no existe en disco. Lo descubrió un mutante superviviente (`mode.is_commit()` → `false`). La corrección anotada aquí no llegó a aplicarse; ver la revisión posterior.
 3. **Empates en el tope.** Si el tope de 5000 corta un grupo de commits con el mismo tiempo, los adaptadores pueden elegir uno distinto. El contrato solo promete «los más recientes»; la comparación en vivo lo tolera y se documenta.
 
 **Medición (T-16)** (M1 Pro, 5 ejecuciones, caché caliente; informe idéntico byte a byte):
@@ -176,3 +176,28 @@ El binario pasa de 2,3 a 5,5 MB con `gix`, se añaden 89 crates y unos 85 s de C
 
 - **Umbral de hotspot: 0,90 por defecto**, con `--hotspot-threshold` (valor entre 0 y 1, sin incluirlos). La spec decía 0,75. Calibración en tres repositorios reales (`cargo`, `ripgrep`, `tokio`): con 0,75 salían como hotspot entre el 15 % y el 19 % de los archivos; con 0,90, entre el 4 % y el 7 %. La razón estructural es que el percentil de churn incluye los archivos sin cambios, de modo que «churn alto» abarcaba casi tres de cada cuatro de los que habían cambiado. Es provisional: se **recalibra al cerrar la fase 3**, con la complejidad cognitiva (las líneas de código correlacionan con el churn y inflan los hotspots conjuntos). Se actualizaron spec, ADR-0006, README y verificación.
 - **`gix` se mantiene** como adaptador opcional (`--git-backend gix`); `git` sigue por defecto y como requisito documentado para leer la historia. La velocidad no es el argumento: es un empate técnico (+10 % para `git` en repositorios grandes, a favor de `gix` en el pequeño). Se descartó hacer `git` obligatorio para ejecutar: sin él el análisis de líneas funciona y la historia queda «no disponible».
+
+## Revisión de calidad de la fase 2: carreras, errores y comentarios
+
+**Alcance.** La misma revisión que tras la fase 1, aplicada al código nuevo (`core`, `history`, `report`, `cli`) y con un enfoque añadido: el repositorio analizado es entrada hostil.
+
+**Qué se comprobó sin encontrar problemas.**
+- **Estado compartido:** ningún `unsafe`, `static mut`, `Mutex`, atómico ni `set_var` en el código nuevo. Un único hilo auxiliar (el que drena la salida de error de `git`), sin estado compartido. Ningún `unwrap`, `expect` ni `panic` fuera de las pruebas.
+- **Carreras y determinismo:** 20 ejecuciones sobre `ripgrep` con `--jobs` aleatorio (1 a 16) y los dos adaptadores dan el mismo hash. 52 análisis mientras otro proceso hacía 564 operaciones sobre el repositorio (`commit`, `gc`, `repack`, `reset`, `checkout`, `--amend`, vaciar el índice): 0 fallos y 0 pánicos. Las 322 pruebas pasaron 5 veces con `nextest` y 3 con 24 hilos.
+- **Comentarios:** todos en español; los únicos en inglés son la ayuda de `clap` (decisión 15) y los datos del corpus del oráculo.
+- **Documentación y Windows:** `cargo doc` sin avisos; el código de producción compila y pasa `clippy` para `x86_64-pc-windows-msvc`.
+
+**Defectos encontrados y corregidos.**
+1. **Desbordamiento con fechas hostiles.** Un repositorio puede declarar cualquier fecha de commit. Una propiedad con todo el rango de `i64` hizo entrar en pánico `until - tiempo` en `churn` (y, en *release*, habría dado resultados basura sin avisar). Se usa aritmética saturada y hay una prueba de propiedad y otras deterministas.
+2. **Inyección de secuencias de escape en la terminal.** Un nombre de autor o de archivo con `ESC[2J` o `ESC]0;...` llegaba tal cual a la terminal (comprobado con un repositorio real). Ahora los caracteres de control y los de dirección de texto se escriben como `\x1b` o `\u{202e}`. El JSON ya los escapaba.
+3. **Historia perdida con nombres Unicode descompuestos (macOS).** Git guarda `ü.rs` compuesto (NFC) y el sistema de archivos puede devolverlo descompuesto (NFD): los dos nombres no coincidían y el archivo perdía toda su historia sin ningún aviso. Las rutas se comparan ahora por su forma NFC (`path_key`, con la dependencia nueva `unicode-normalization` en `core`) y el informe muestra el nombre del disco. Una prueba de extremo a extremo falla sin la corrección.
+4. **El adaptador `git` descargaba de la red en clones parciales.** Con `--filter=blob:none`, `git log --numstat` obtenía del remoto los blobs que faltaban y escribía paquetes en el repositorio analizado (de 1 a 5 paquetes en la comprobación): contra «sin red por defecto». Se añaden `GIT_NO_LAZY_FETCH=1` y `GIT_ALLOW_PROTOCOL=none`; la historia queda «no disponible». La prueba incluye un control que demuestra que sin la defensa sí se descarga.
+5. **`gix` fallaba en clones superficiales** (`--depth`, el valor por defecto de `actions/checkout`): el commit del borde conserva el id de sus padres, que no están. `git` lo trata como raíz y ahora `gix` también, con una prueba diferencial.
+
+**Dos correcciones menores.** `diff.renameLimit=1000` explícito en `git` (una configuración hostil podría subirlo y hacer cuadrática la detección de renombrados), y una propiedad que alimenta el analizador de `git log` con bytes arbitrarios (nunca entra en pánico).
+
+**Una corrección a lo que escribí antes.** La entrada del cierre de la fase 2 decía que la prueba de submódulos vacía «se corrigió con `TestRepo::commit_index`». **No era cierto**: la edición no se aplicó (`rustfmt` había cambiado el formato de la llamada y el reemplazo no encontró el texto) y la prueba siguió siendo vacía; `commit_index` no se usaba en ninguna parte. La mutación lo delató de nuevo al revisar. Ahora la prueba comprueba que los cambios del submódulo y del enlace simbólico existen, con sus recuentos, en las dos listas. Lección de proceso: comprobar que una edición se aplicó (`grep`) antes de darla por hecha, y que los reemplazos automáticos fallen en voz alta.
+
+**Limitaciones que se quedan** (documentadas en `verify-report.md`, W-09 a W-11): sin *timeout* en `git`; `mailmap.file` de la configuración del repositorio puede leer un archivo local; los clones parciales no se pueden analizar; la comparación de rutas no distingue mayúsculas y minúsculas en sistemas que las ignoran.
+
+**Mutación tras la revisión.** 4 supervivientes en la primera pasada (dos mutantes equivalentes que se resolvieron reescribiendo, y dos contadores de cuadrante sin prueba), todos corregidos; `history` completo con `gix` y `testing.rs` sin supervivientes.

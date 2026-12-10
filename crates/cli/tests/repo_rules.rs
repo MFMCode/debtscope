@@ -14,7 +14,7 @@ use std::process::Command;
 use serde_json::{Value, json};
 
 const CORE_PACKAGE: &str = "debtscope-core";
-const CORE_ALLOWED_DEPENDENCIES: &[&str] = &["serde", "thiserror"];
+const CORE_ALLOWED_DEPENDENCIES: &[&str] = &["serde", "thiserror", "unicode-normalization"];
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))

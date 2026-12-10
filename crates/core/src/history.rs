@@ -18,6 +18,7 @@
 //! 6. Si no hay historia utilizable, devuelve un [`HistoryError`].
 
 use thiserror::Error;
+use unicode_normalization::UnicodeNormalization;
 
 /// Autor de un commit, tras aplicar `.mailmap`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,6 +47,20 @@ pub struct Commit {
     /// Archivos que toca el commit, estén o no en `changes`.
     pub files_changed: usize,
     pub changes: Vec<FileChange>,
+}
+
+/// Clave con la que se comparan las rutas del recorrido y las de la historia.
+///
+/// Git guarda los nombres con la normalización Unicode NFC (en macOS, con
+/// `core.precomposeunicode`), pero el sistema de archivos puede devolverlos
+/// descompuestos (NFD): sin normalizar, la historia de `ü.rs` no encontraría el
+/// archivo `ü.rs` del recorrido.
+pub fn path_key(path: &str) -> String {
+    if path.is_ascii() {
+        path.to_string()
+    } else {
+        path.nfc().collect()
+    }
 }
 
 /// Qué historia se pide a un adaptador.
@@ -115,6 +130,17 @@ impl HistorySource for InMemoryHistory {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn req_06_paths_that_differ_only_in_unicode_normalization_share_a_key() {
+        let composed = "\u{fc}ber/\u{e9}.rs";
+        let decomposed = "u\u{308}ber/e\u{301}.rs";
+        assert_ne!(composed, decomposed);
+        assert_eq!(path_key(composed), path_key(decomposed));
+        assert_eq!(path_key(decomposed), composed);
+        assert_eq!(path_key("plain/ascii.rs"), "plain/ascii.rs");
+        assert_ne!(path_key("a.rs"), path_key("b.rs"));
+    }
 
     fn commit(id: &str, time: i64, files: usize) -> Commit {
         Commit {

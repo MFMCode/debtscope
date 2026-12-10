@@ -154,7 +154,12 @@ fn skipped_section(report: &Report) -> String {
         by_reason.join(", ")
     );
     for file in report.skipped.iter().take(MAX_LISTED_SKIPPED) {
-        let _ = writeln!(out, "  {} ({})", file.path, reason_label(file.reason));
+        let _ = writeln!(
+            out,
+            "  {} ({})",
+            printable(&file.path),
+            reason_label(file.reason)
+        );
     }
     let hidden = report.skipped.len().saturating_sub(MAX_LISTED_SKIPPED);
     if hidden > 0 {
@@ -232,7 +237,7 @@ fn hotspot_table(history: &HistoryReport) -> String {
                 Complexity::Approximate(value) => format!("{value} loc"),
             };
             vec![
-                file.path.clone(),
+                printable(&file.path),
                 format!("{:.3}", hotspot.score),
                 format_churn(file.churn),
                 file.commits.to_string(),
@@ -262,6 +267,26 @@ fn hotspot_table(history: &HistoryReport) -> String {
         "\nTop hotspots by score\n{}",
         table(&header, &rows, &[0, 7])
     )
+}
+
+/// Texto del repositorio apto para la terminal. Los nombres de archivo y de autor
+/// son datos no confiables: un carácter de control (como `ESC`) podría mover el
+/// cursor, borrar la pantalla o cambiar el título de la ventana, y los de
+/// dirección de texto pueden disfrazar un nombre. Se escriben como `\xNN` o `\u{N}`.
+fn printable(text: &str) -> String {
+    let mut clean = String::with_capacity(text.len());
+    for c in text.chars() {
+        let unsafe_char = c.is_control()
+            || matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
+        if !unsafe_char {
+            clean.push(c);
+        } else if let Ok(byte) = u8::try_from(c) {
+            let _ = write!(clean, "\\x{byte:02x}");
+        } else {
+            let _ = write!(clean, "\\u{{{:x}}}", c as u32);
+        }
+    }
+    clean
 }
 
 /// Churn con una cifra decimal; los valores muy pequeños (cambios de hace años)
@@ -318,7 +343,9 @@ fn authors_list(history: &HistoryReport) -> String {
         let _ = writeln!(
             out,
             "  {}: {} commits, {} files",
-            author.name, author.commits, author.files
+            printable(&author.name),
+            author.commits,
+            author.files
         );
     }
     out
@@ -343,7 +370,10 @@ fn coupling_list(history: &HistoryReport) -> String {
         let _ = writeln!(
             out,
             "  {} <-> {}  degree {:.2} ({} shared commits)",
-            pair.a, pair.b, pair.degree, pair.shared
+            printable(&pair.a),
+            printable(&pair.b),
+            pair.degree,
+            pair.shared
         );
     }
     out
@@ -586,6 +616,37 @@ Unrecognized files: 0
         assert_eq!(format_churn(0.1), "0.1");
         assert_eq!(format_churn(0.000_234), "2.3e-4");
         assert_eq!(format_churn(6.4e-13), "6.4e-13");
+    }
+
+    #[test]
+    fn rnf_04_control_and_direction_characters_from_the_repository_are_escaped() {
+        assert_eq!(printable("plain/ünï.rs"), "plain/ünï.rs");
+        assert_eq!(printable("a\u{1b}[31mb"), "a\\x1b[31mb");
+        assert_eq!(printable("t\tn\nr\r"), "t\\x09n\\x0ar\\x0d");
+        assert_eq!(printable("\u{7f}\u{9b}"), "\\x7f\\x9b");
+        assert_eq!(printable("a\u{202e}b"), "a\\u{202e}b");
+        assert_eq!(printable("\u{200e}\u{2066}"), "\\u{200e}\\u{2066}");
+    }
+
+    #[test]
+    fn rnf_04_hostile_names_never_reach_the_terminal_raw() {
+        let mut report = sample_with_history();
+        report.skipped.push(debtscope_core::SkippedFile {
+            path: "bad\u{1b}]0;title\u{7}.rs".to_string(),
+            reason: SkipReason::Binary,
+        });
+        if let History::Available(history) = &mut report.history {
+            history.files[0].path = "src\u{1b}[2Jmain.rs".to_string();
+            history.authors.top[0].name = "Eve\u{1b}[31m".to_string();
+            history.coupling.pairs[0].a = "x\u{202e}y".to_string();
+        }
+        let text = render(&report);
+        assert!(
+            !text.chars().any(|c| c.is_control() && c != '\n'),
+            "{text:?}"
+        );
+        assert!(text.contains("src\\x1b[2Jmain.rs") && text.contains("Eve\\x1b[31m"));
+        assert!(text.contains("bad\\x1b]0;title\\x07.rs"));
     }
 
     #[test]

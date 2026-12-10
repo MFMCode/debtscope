@@ -83,6 +83,10 @@ impl GitCli {
                 "diff.external=",
                 "-c",
                 "log.showSignature=false",
+                // Una configuración hostil podría subir el límite y volver cuadrática la
+                // detección de renombrados de un commit enorme.
+                "-c",
+                "diff.renameLimit=1000",
             ])
             .args(log_arguments(query))
             .env("GIT_CONFIG_GLOBAL", NULL_DEVICE)
@@ -90,6 +94,12 @@ impl GitCli {
             .env("GIT_PAGER", "cat")
             .env("GIT_OPTIONAL_LOCKS", "0")
             .env("GIT_TERMINAL_PROMPT", "0")
+            // Un clon parcial (`--filter=blob:none`) descargaría los blobs que faltan del
+            // remoto durante el análisis: sin red por defecto, y sin escribir en el
+            // repositorio analizado. `GIT_NO_LAZY_FETCH` lo impide desde Git 2.44;
+            // `GIT_ALLOW_PROTOCOL` (ningún protocolo permitido) cubre las versiones anteriores.
+            .env("GIT_NO_LAZY_FETCH", "1")
+            .env("GIT_ALLOW_PROTOCOL", "none")
             .env("LC_ALL", "C")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -427,6 +437,49 @@ mod tests {
         );
     }
 
+    fn packs_of(repo: &TestRepo) -> String {
+        let counts = repo.git(&["count-objects", "-v"]);
+        counts
+            .lines()
+            .filter(|line| line.starts_with("packs:") || line.starts_with("in-pack:"))
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    #[test]
+    fn rnf_04_a_partial_clone_is_never_completed_from_the_remote() {
+        let source = TestRepo::init();
+        source.git(&["config", "uploadpack.allowFilter", "true"]);
+        source.git(&["config", "uploadpack.allowAnySHA1InWant", "true"]);
+        for index in 0..3 {
+            source.write("a.rs", format!("line {index}\n"));
+            source.commit(1_700_000_000 + index, ANA, "c");
+        }
+
+        // Control: sin la defensa, `git log --numstat` sí descarga los blobs que faltan.
+        let control = source.partial_clone();
+        let before = packs_of(&control);
+        control.git_unchecked(&["log", "--numstat", "--format=%h"]);
+        assert_ne!(
+            packs_of(&control),
+            before,
+            "la prueba no es válida: el control no descargó nada"
+        );
+
+        let clone = source.partial_clone();
+        let before = packs_of(&clone);
+        let result = GitCli::new(clone.path()).commits(&query());
+        assert!(
+            matches!(result, Err(HistoryError::Unusable(_))),
+            "{result:?}"
+        );
+        assert_eq!(
+            packs_of(&clone),
+            before,
+            "el análisis modificó el repositorio"
+        );
+    }
+
     #[test]
     fn req_06_error_messages_are_one_short_line() {
         assert_eq!(one_line("\n  \nfatal: first\nsecond\n"), "fatal: first");
@@ -539,6 +592,7 @@ mod tests {
             "core.fsmonitor=false",
             "diff.external=",
             "log.showSignature=false",
+            "diff.renameLimit=1000",
             "--no-ext-diff",
             "--no-textconv",
             "--no-merges",
@@ -559,6 +613,8 @@ mod tests {
         assert_eq!(envs["GIT_CONFIG_GLOBAL"].as_deref(), Some(NULL_DEVICE));
         assert_eq!(envs["GIT_CONFIG_NOSYSTEM"].as_deref(), Some("1"));
         assert_eq!(envs["LC_ALL"].as_deref(), Some("C"));
+        assert_eq!(envs["GIT_NO_LAZY_FETCH"].as_deref(), Some("1"));
+        assert_eq!(envs["GIT_ALLOW_PROTOCOL"].as_deref(), Some("none"));
         for variable in REDIRECTING_VARIABLES {
             assert_eq!(envs[*variable], None, "{variable} debería quitarse");
         }

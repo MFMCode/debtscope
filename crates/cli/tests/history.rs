@@ -390,3 +390,54 @@ fn req_07_the_hotspot_threshold_is_ninety_percent_by_default_and_can_be_changed(
     assert_eq!(lowered["files"][0]["path"], "src/lib.rs");
     assert_eq!(lowered["files"][0]["hotspot"]["quadrant"], "hotspot");
 }
+
+#[test]
+fn rnf_04_escape_sequences_in_author_and_file_names_never_reach_the_terminal() {
+    let repo = TestRepo::init();
+    let weird = if cfg!(unix) {
+        "we\u{1b}[31mird.rs"
+    } else {
+        "weird.rs"
+    };
+    repo.write(weird, "fn a() {}\n");
+    repo.commit(
+        day("2025-01-01"),
+        ("Eve\u{1b}[2J", "eve@example.com"),
+        "hostile names",
+    );
+
+    let terminal = run(&["analyze", path_of(&repo)], None);
+    assert_eq!(terminal.code, 0, "{}", terminal.stderr);
+    assert!(!terminal.stdout.contains('\u{1b}'), "{:?}", terminal.stdout);
+    assert!(terminal.stdout.contains("Eve\\x1b[2J"));
+
+    // En JSON, `serde_json` ya escapa los caracteres de control.
+    let json = run(&["analyze", path_of(&repo), "-f", "json"], None);
+    assert!(!json.stdout.contains('\u{1b}'));
+    let report: Value = serde_json::from_str(&json.stdout).unwrap();
+    assert_eq!(
+        report["history"]["authors"]["top"][0]["name"],
+        "Eve\u{1b}[2J"
+    );
+}
+
+#[test]
+fn req_06_history_is_kept_for_files_whose_disk_name_is_decomposed_unicode() {
+    let repo = TestRepo::init();
+    let composed = "\u{fc}ber.rs";
+    let decomposed = "u\u{308}ber.rs";
+    repo.write(composed, "fn a() {}\n");
+    repo.commit(day("2025-01-01"), ANA, "add");
+    repo.write(composed, "fn b() {}\n");
+    repo.commit(day("2025-01-02"), ANA, "edit");
+    // En disco el archivo queda con otra normalización que en Git (como un zip o
+    // un clon hecho en otro sistema); un sistema que la normaliza lo dejaría igual.
+    std::fs::rename(repo.path().join(composed), repo.path().join(decomposed)).unwrap();
+
+    let report = analyze_json(&["analyze", path_of(&repo), "-f", "json", "--no-history"]);
+    let on_disk = report["files"][0]["path"].as_str().unwrap().to_string();
+    let history = analyze_json(&["analyze", path_of(&repo), "-f", "json"])["history"].clone();
+    assert_eq!(history["files"].as_array().unwrap().len(), 1, "{history}");
+    assert_eq!(history["files"][0]["path"], on_disk.as_str());
+    assert_eq!(history["files"][0]["commits"], 2);
+}
