@@ -209,3 +209,26 @@ El binario pasa de 2,3 a 5,5 MB con `gix`, se añaden 89 crates y unos 85 s de C
 **Lo que no se vio.** `nextest` se detiene en el primer fallo: 229 de 304 pruebas se ejecutaron y 75 no. La CI usa ahora `--no-fail-fast` (y `just check`), para ver todos los fallos de una vez. Además se corrigió por anticipado un fallo seguro en las pruebas de clones superficial y parcial: la URL `file://C:\ruta` no es válida en Windows y se construye ahora como `file:///C:/ruta`.
 
 **Pendiente.** Las 75 pruebas que no corrieron en Windows solo se pueden comprobar con la siguiente ejecución.
+
+## Mejoras de la lectura de historia (fase 2.1)
+
+**Pedido.** Aplicar los tres pendientes no bloqueantes de la fase 2: leer solo la historia necesaria, endurecer `mailmap` y poner un límite de tiempo. Ciclo SDD breve en `openspec/changes/fase-2-mejoras/` (propuesta, spec con 14 escenarios, diseño y verificación) y ADR-0008. Decisión del autor: al agotarse el tiempo, la historia queda «no disponible» con el motivo `timed_out` y no se usa lo leído.
+
+**Resultado.**
+1. **Lectura acotada** (`core::fetch_commits`): un commit de apoyo, los de los 12 meses anteriores y, solo si son menos del mínimo, los más recientes sin fecha. Una propiedad con 5000 casos (relojes desordenados y empates incluidos) exige la misma ventana y los mismos commits que la lectura completa. Medido: `ripgrep` 0,57 → 0,11 s, `tokio` 1,38 → 0,27 s, `cargo` 2,80 → 1,39 s, con el informe idéntico byte a byte. De 36 combinaciones de opciones en tres repositorios, 34 coinciden con el binario anterior (`git` y `gix`).
+2. **`mailmap`:** `git` con `-c mailmap.file= -c mailmap.blob=` y `gix` leyendo solo el `.mailmap` del árbol de trabajo, sin seguir enlaces simbólicos. La prueba incluye el control: sin la defensa, `git log` sí aplica el archivo externo y el blob.
+3. **Plazo:** `--git-timeout` (120 s; 0 lo desactiva). En `git`, un hilo lector y `recv_timeout` en el principal (sin `Mutex`), que mata el proceso al vencer. En `gix`, comprobación entre commits. Estrés: 12 plazos vencidos sobre `cargo` con cada adaptador, sin pánicos ni procesos huérfanos.
+
+**Lo que encontraron las pruebas y las mediciones.**
+- **La propiedad halló una diferencia de comportamiento** que ninguna prueba escrita a mano había visto: con `--until` sin `--since` y sin commits en los 12 meses anteriores, la lectura completa daba una historia «disponible» con 0 commits, y cualquier otro intervalo vacío daba `no_commits`. La lectura acotada lo unifica en `no_commits`. Es la única diferencia observable y quedó documentada.
+- **Un defecto previo, en el mismo código:** con una salida ilegible de `git` se mataba el proceso y el error final salía del `stderr` del proceso muerto («unknown error»), no del analizador. Corregido con una prueba que falla con el orden anterior.
+- **Una prueba intermitente que escribí yo.** Con 24 y 32 hilos fallaba (9 de 10 ejecuciones a 32 hilos): el `sh` de mentira tardaba más de 500 ms en arrancar y el plazo vencía antes de que escribiera su PID. La comprobación de la muerte del proceso no necesita el PID (sin `kill`, la cota de tiempo falla porque el ámbito de hilos esperaría a `sleep 30`), así que el PID pasó a comprobación opcional y el plazo a 1 s. **Tras la corrección, 0 fallos en 18 ejecuciones con 32 hilos.** Lo vi solo porque repetí la suite con alta paralelización; una sola ejecución lo habría pasado.
+- **Mi sustitución automática falló en silencio otra vez** al arreglarlo: `rustfmt` había cambiado el formato y el script de reemplazo no encontró el texto. Repetí la prueba, vi que seguía fallando, y edité a mano con la herramienta de edición. Lección ya anotada en la revisión de la fase 2 y que repito: tras un reemplazo automático, comprobar con `grep` que se aplicó.
+- **La memoria de `cargo` apenas bajó** (185 → 155 MB). La domina el propio proceso `git`, no las rutas de `debtscope`, así que internar rutas queda descartado con datos (lo había estimado «proporcional» sin medir).
+- **Aviso solo de Windows** al compilar las pruebas (una importación sin usar en una prueba exclusiva de Unix), previo a este cambio.
+
+**Calidad.** 362 pruebas, cobertura del 98,6 %, `deny` correcto, mutación sin supervivientes en los módulos tocados (dos mutantes aritméticos sobre una constante se resolvieron escribiéndola como literal). Clippy para `x86_64-pc-windows-msvc` correcto, también en pruebas.
+
+**Una nota de proceso.** El ADR-0007 ya se había publicado cuando lo edité en la revisión de la fase 2 (apartado de red). Los ADR no se reescriben: esta vez las novedades van en un ADR nuevo (0008) que complementa el 0007.
+
+**Pendiente.** CI de los tres sistemas con este cambio (empujar); las pruebas con un `git` de mentira solo se ejecutan en Unix. Siguiente: fase 3 (complejidad cognitiva con `tree-sitter`).

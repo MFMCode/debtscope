@@ -20,7 +20,7 @@ Herramienta de línea de comandos, escrita en Rust, que analiza un repositorio y
 - **Hotspots** con churn ponderado por edad (vida media de 90 días), percentiles, `score` y cuadrantes (`hotspot`, `active_simple`, `complex_stable`, `stable`; umbral 0,90), cada uno con su motivo en texto. En esta fase la complejidad es aproximada (líneas de código); la fase 3 añadirá la estructural.
 - **Autores:** número de autores, proporción del principal y *bus factor* por archivo; respeta `.mailmap`, excluye bots y puede anonimizar nombres. Los emails nunca salen en el informe.
 - **Acoplamiento temporal:** archivos que cambian juntos, con las parejas de carpetas distintas destacadas.
-- Se ignoran merges, commits que tocan más de 50 archivos, lockfiles, carpetas vendorizadas y archivos generados. Sin historia (no es un repositorio, falta `git`...) el análisis sigue y lo indica.
+- Se ignoran merges, commits que tocan más de 50 archivos, lockfiles, carpetas vendorizadas y archivos generados. Sin historia (no es un repositorio, falta `git`, se agotó el plazo...) el análisis sigue y lo indica.
 - Dos adaptadores intercambiables: el programa `git` (por defecto) y la biblioteca `gix` (opcional), con una prueba que exige el mismo resultado ([ADR-0007](docs/adr/0007-acceso-a-git.md)).
 
 **Previstas (fases 3 a 5)**
@@ -34,7 +34,7 @@ Herramienta de línea de comandos, escrita en Rust, que analiza un repositorio y
 debtscope analyze [RUTA] [--format terminal|json] [--jobs N] [--max-file-size BYTES] [--hidden]
                   [--no-history] [--since AAAA-MM-DD] [--until AAAA-MM-DD] [--max-commits N]
                   [--half-life DÍAS] [--max-files-per-commit N] [--hotspot-threshold P]
-                  [--anonymize-authors]
+                  [--anonymize-authors] [--git-timeout SEGUNDOS]
                   [--git-backend git|gix]
 ```
 
@@ -51,6 +51,7 @@ debtscope analyze [RUTA] [--format terminal|json] [--jobs N] [--max-file-size BY
 | `--half-life` | Días tras los cuales un cambio pesa la mitad; por defecto, 90 |
 | `--max-files-per-commit` | Se ignoran los commits que tocan más archivos; por defecto, 50 |
 | `--hotspot-threshold` | Percentil desde el que churn y complejidad son «altos» (0 a 1, sin incluirlos); por defecto, 0,90 |
+| `--git-timeout` | Segundos que se espera a la lectura de la historia antes de darla por «no disponible» (`timed_out`); por defecto, 120; 0 lo desactiva |
 | `--anonymize-authors` | Sustituye los nombres por `author-1`, `author-2`… |
 | `--git-backend` | `git` (por defecto) o `gix`, si se compiló con `--features gix` |
 
@@ -157,7 +158,7 @@ Los demás crates (`structure`, `deps`, `secrets`, `registry`) se crean cuando e
 - Frente a `tokei`, en un árbol real el conteo de JavaScript queda un 3 % por debajo en líneas de código, por errores de `tokei` en *bundles* grandes; el análisis y el método están documentados.
 - El rendimiento se midió en una sola máquina y con la caché del sistema caliente.
 - El umbral de hotspot por defecto es el percentil 0,90 (entre el 4 % y el 7 % de los archivos en `cargo`, `ripgrep` y `tokio`); se cambia con `--hotspot-threshold` y se recalibrará con la complejidad de la fase 3 ([ADR-0006](docs/adr/0006-definicion-de-hotspot.md)).
-- En la fase 2 la complejidad es aproximada (líneas de código). Con historias de 5000 commits, la lectura de `git` domina el tiempo y se usan unos 190 MB.
+- En la fase 2 la complejidad es aproximada (líneas de código). La lectura de `git` domina el tiempo (en `cargo`, 1,4 s de 24 000 commits) y solo se leen los commits de la ventana ([ADR-0008](docs/adr/0008-lectura-acotada-y-plazo-de-la-historia.md)).
 - Los commits que comparten el tiempo del último del tope pueden elegirse de forma distinta según el adaptador.
 
 ## Documentación
@@ -170,9 +171,10 @@ Los demás crates (`structure`, `deps`, `secrets`, `registry`) se crean cuando e
 - [ADR-0005: recorrido secuencial y análisis en paralelo](docs/adr/0005-recorrido-secuencial-y-analisis-paralelo.md)
 - [ADR-0006: definición de hotspot](docs/adr/0006-definicion-de-hotspot.md)
 - [ADR-0007: acceso a Git](docs/adr/0007-acceso-a-git.md)
+- [ADR-0008: lectura acotada de la historia y plazo](docs/adr/0008-lectura-acotada-y-plazo-de-la-historia.md)
 - [Esquema del informe JSON](docs/report-schema.json)
 - [Verificación de la fase 1](openspec/changes/fase-1/verify-report.md)
-- [Verificación de la fase 2](openspec/changes/fase-2/verify-report.md)
+- [Verificación de la fase 2](openspec/changes/fase-2/verify-report.md) y de sus [mejoras](openspec/changes/fase-2-mejoras/verify-report.md)
 - [Bitácora del trabajo con agentes de IA](docs/bitacora.md)
 - [Reglas para agentes](AGENTS.md)
 

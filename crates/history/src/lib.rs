@@ -651,7 +651,7 @@ mod tests {
             dir.path(),
             &format!("echo $$ > '{}'\nexec sleep 30", pid_file.display()),
         );
-        let limit = Duration::from_millis(500);
+        let limit = Duration::from_secs(1);
         let git = GitCli::new(dir.path())
             .with_program(script)
             .with_timeout(Some(limit));
@@ -661,12 +661,16 @@ mod tests {
         let elapsed = started.elapsed();
 
         assert_eq!(result, Err(HistoryError::TimedOut(limit)));
+        // Sin `kill`, el ámbito de hilos esperaría a que `sleep 30` terminara.
         assert!(
             elapsed >= limit && elapsed < Duration::from_secs(10),
             "{elapsed:?}"
         );
-        let pid = std::fs::read_to_string(&pid_file).unwrap();
-        assert!(!is_running(pid.trim()), "el proceso {pid} sigue vivo");
+        // Con la máquina muy cargada el `sh` puede morir antes de escribir su PID: solo
+        // entonces no hay nada que comprobar, porque un proceso muerto no puede escribir.
+        if let Ok(pid) = std::fs::read_to_string(&pid_file) {
+            assert!(!is_running(pid.trim()), "el proceso {pid} sigue vivo");
+        }
     }
 
     #[cfg(unix)]
@@ -678,7 +682,7 @@ mod tests {
             dir.path(),
             "printf '\\036abc\\0371700000000\\037Ana\\037ana@example.com\\000\\n1\\t0\\ta.rs\\000'\nexec sleep 30",
         );
-        let limit = Duration::from_millis(500);
+        let limit = Duration::from_secs(1);
         let git = GitCli::new(dir.path())
             .with_program(script)
             .with_timeout(Some(limit));

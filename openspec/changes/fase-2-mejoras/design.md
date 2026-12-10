@@ -22,6 +22,8 @@ Sustituye a `AnalyzeArgs::history_query` de la CLI. Pide al puerto el **mínimo 
 
 **`WindowRequest::Range { since, until }`:** `since` y `until` se pasan al puerto como antes. Si falta `since`, se usa `until − 365 d`, que es lo que hace `range_window`; si faltan los dos, se usa el instante de apoyo en lugar de `until`.
 
+**Diferencia deliberada.** Con `Range { since: None, until: Some(u) }` y sin commits en `[u − 365 d, u]`, la lectura completa devolvía los commits anteriores y `range_window` los descartaba: historia «disponible» con 0 commits. La lectura acotada recibe `NoCommits` del adaptador, como con cualquier intervalo vacío. La propiedad trata «ventana sin commits» como `NoCommits` en los dos lados.
+
 **Verificación.** Una propiedad (`proptest`) construye historias aleatorias y compara `select_window(todos)` con `select_window(fetch_commits(InMemoryHistory))` para cualquier `min`, `max` y solicitud: la ventana y los identificadores de los commits en orden deben coincidir. Una segunda prueba cuenta las consultas y sus parámetros en los escenarios F2M-SC-01 a 05.
 
 ## 2. `mailmap`

@@ -130,6 +130,8 @@ Prioridad: **M** = obligatorio del MVP; **D** = deseable (se recorta antes que l
 4. EL Usuario PODRÁ anularla con `--since`, `--until`, `--max-commits` y `--half-life`.
 5. SI el directorio no es un repositorio Git, ENTONCES EL Sistema DEBERÁ omitir los bloques de historia e indicarlo, sin fallar.
 6. LOS dos adaptadores DEBERÁN producir el mismo resultado sobre el mismo repositorio (test diferencial).
+7. EL Sistema DEBERÁ leer solo los commits que la ventana necesita, con el mismo resultado que la lectura completa (propiedad verificable).
+8. SI la lectura de la historia supera el plazo (`--git-timeout`, 120 s por defecto; 0 lo desactiva), ENTONCES EL Sistema DEBERÁ marcarla como no disponible (`timed_out`), sin usar lo leído hasta entonces, y continuar con el resto del análisis.
 
 #### REQ-07 Churn y hotspots (M)
 1. EL Sistema DEBERÁ ignorar merges, commits que tocan más de N archivos (por defecto 50), lockfiles y archivos generados o vendorizados.
@@ -461,6 +463,7 @@ Los ADR son inmutables: se reemplazan, no se borran, y se numeran por **orden de
 5. Recorrido secuencial y análisis en paralelo con un pool propio (fase 1).
 6. Definición de hotspot: percentiles, decaimiento y cuadrantes (fase 2).
 7. Acceso a Git: `git` CLI por defecto y `gix` opcional, con prueba diferencial (fase 2).
+8. Lectura acotada de la historia y plazo de lectura (fase 2).
 
 **Previstos**, que se escriben con las mediciones de su fase:
 

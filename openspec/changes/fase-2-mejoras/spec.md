@@ -39,7 +39,8 @@
 **Dado** `--until 2025-06-30` sin `--since`
 **Cuando** se ejecuta `analyze`
 **Entonces** DEBE pedir solo los 365 días anteriores a esa fecha
-**Y** el resultado DEBE ser idéntico al de la lectura completa.
+**Y** el resultado DEBE ser idéntico al de la lectura completa
+**Y** si no hay ningún commit en ese año, la historia DEBE ser `no_commits` (la lectura completa daba una historia «disponible» con 0 commits, a diferencia de cualquier otro intervalo vacío; es la única diferencia observable).
 
 ## F2M-SC-06: Equivalencia con la lectura completa (REQ-06, propiedad)
 

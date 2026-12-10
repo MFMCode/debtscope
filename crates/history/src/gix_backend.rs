@@ -15,7 +15,7 @@ use gix::object::tree::EntryMode;
 use gix::object::tree::diff::ChangeDetached;
 
 /// Tamaño máximo del `.mailmap` que se lee; uno mayor se ignora entero.
-const MAX_MAILMAP_BYTES: u64 = 4 * 1024 * 1024;
+const MAX_MAILMAP_BYTES: u64 = 4_194_304;
 
 /// Bytes iniciales que se examinan para decidir si un archivo es binario (igual que `git`).
 const BINARY_SNIFF_BYTES: usize = 8000;

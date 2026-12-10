@@ -171,7 +171,7 @@ git -C <ruta> -c core.fsmonitor=false -c core.quotepath=false -c diff.external= 
 - **Sin red:** `GIT_NO_LAZY_FETCH=1` (Git 2.44 o posterior) y `GIT_ALLOW_PROTOCOL=none` (versiones anteriores). Sin ellos, `git log --numstat` sobre un clon parcial (`--filter=blob:none`) descarga los blobs que faltan del remoto y escribe paquetes en el repositorio analizado; la historia queda «no disponible».
 - **`--full-history`:** sin él, con una ruta, `git` oculta los commits de ramas cuya fusión descartó el resultado, y `gix` no.
 - **`diff.renameLimit=1000`:** una configuración hostil podría subirlo y volver cuadrática la detección de renombrados de un commit enorme.
-- **Sin límite de tiempo:** un repositorio hostil puede hacer que `git` tarde mucho; el análisis espera. Es una limitación conocida (ver `verify-report.md`).
+- **Plazo, `mailmap` y lectura acotada:** añadidos en `fase-2-mejoras` (`-c mailmap.file= -c mailmap.blob=`, `--git-timeout`, `fetch_commits`); ver ADR-0008.
 - **Sin mensajes:** el formato no incluye `%s` ni `%b`. Las separaciones usan `0x1e` y `0x1f`, que no pueden aparecer en nombres de Git.
 - **Streaming:** la salida se analiza línea a línea con un `BufRead`; un commit con más archivos que el límite conserva el recuento y descarta la lista. La función `parse_log` es pura sobre `impl BufRead` y se prueba con muestras escritas a mano y con salida real.
 - **Errores:** código 128 con «not a git repository» → `NotARepository`; ejecutable ausente → `GitNotFound`; «dubious ownership» u otro fallo → `Unusable(mensaje)`; salida vacía → `NoCommits`. El mensaje de `Unusable` se recorta a una línea y 200 caracteres.

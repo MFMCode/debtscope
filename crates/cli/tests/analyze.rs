@@ -5,7 +5,9 @@ mod common;
 use std::fs;
 use std::path::Path;
 
-use common::{VERSION, run, run_with_env};
+#[cfg(unix)]
+use common::run_with_env;
+use common::{VERSION, run};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
