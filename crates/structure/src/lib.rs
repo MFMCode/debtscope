@@ -6,6 +6,7 @@
 //! gramática y convierte en un vector indexado por identificador de nodo.
 
 pub mod compile;
+pub mod engine;
 pub mod grammar;
 pub mod table;
 pub mod tables;

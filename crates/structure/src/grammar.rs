@@ -28,6 +28,32 @@ impl Grammar {
         Grammar::Swift,
     ];
 
+    /// Posición en [`Grammar::ALL`].
+    pub(crate) fn slot(self) -> usize {
+        self as usize
+    }
+
+    /// La gramática que corresponde a la extensión de `path`, sin distinguir
+    /// mayúsculas. Es independiente de las *features*: sirve para distinguir
+    /// «sin gramática» de «gramática no compilada».
+    pub fn for_path(path: &str) -> Option<Grammar> {
+        let extension = std::path::Path::new(path)
+            .extension()?
+            .to_str()?
+            .to_ascii_lowercase();
+        Some(match extension.as_str() {
+            "rs" => Grammar::Rust,
+            "py" | "pyi" => Grammar::Python,
+            "ts" | "mts" | "cts" => Grammar::TypeScript,
+            "tsx" => Grammar::Tsx,
+            "js" | "mjs" | "cjs" | "jsx" => Grammar::JavaScript,
+            "java" => Grammar::Java,
+            "kt" | "kts" => Grammar::Kotlin,
+            "swift" => Grammar::Swift,
+            _ => return None,
+        })
+    }
+
     /// La gramática de `tree-sitter`, o `None` si no se compiló.
     pub fn language(self) -> Option<Language> {
         match self {
@@ -109,9 +135,56 @@ mod tests {
     }
 
     #[test]
+    fn req_10_the_slot_of_a_grammar_is_its_position_in_the_all_list() {
+        for (i, grammar) in Grammar::ALL.iter().enumerate() {
+            assert_eq!(grammar.slot(), i);
+        }
+    }
+
+    #[test]
     fn req_10_the_all_list_has_no_repeated_grammar() {
         for (i, a) in Grammar::ALL.iter().enumerate() {
             assert!(!Grammar::ALL[i + 1..].contains(a), "{a:?}");
         }
+    }
+
+    #[test]
+    fn req_10_extensions_choose_the_grammar_of_the_spec() {
+        let cases = [
+            ("a.rs", Some(Grammar::Rust)),
+            ("a.py", Some(Grammar::Python)),
+            ("a.pyi", Some(Grammar::Python)),
+            ("a.ts", Some(Grammar::TypeScript)),
+            ("a.mts", Some(Grammar::TypeScript)),
+            ("a.cts", Some(Grammar::TypeScript)),
+            ("a.tsx", Some(Grammar::Tsx)),
+            ("a.js", Some(Grammar::JavaScript)),
+            ("a.mjs", Some(Grammar::JavaScript)),
+            ("a.cjs", Some(Grammar::JavaScript)),
+            ("a.jsx", Some(Grammar::JavaScript)),
+            ("a.java", Some(Grammar::Java)),
+            ("a.kt", Some(Grammar::Kotlin)),
+            ("a.kts", Some(Grammar::Kotlin)),
+            ("a.swift", Some(Grammar::Swift)),
+            ("src/deep/dir.v2/Main.RS", Some(Grammar::Rust)),
+            ("script.sh", None),
+            ("Makefile", None),
+            ("rs", None),
+            (".rs", None),
+            ("dir.rs/file", None),
+            ("", None),
+        ];
+        for (path, expected) in cases {
+            assert_eq!(Grammar::for_path(path), expected, "{path}");
+        }
+    }
+
+    #[test]
+    fn req_10_every_grammar_is_chosen_by_some_extension() {
+        let all: Vec<Grammar> = ["rs", "py", "ts", "tsx", "js", "java", "kt", "swift"]
+            .iter()
+            .filter_map(|e| Grammar::for_path(&format!("f.{e}")))
+            .collect();
+        assert_eq!(all, Grammar::ALL);
     }
 }
