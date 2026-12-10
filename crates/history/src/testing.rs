@@ -61,6 +61,15 @@ impl TestRepo {
         self.commit_with_dates(time, time, who, message)
     }
 
+    /// Confirma lo que ya está en el índice, sin añadir el árbol de trabajo. Sirve para
+    /// entradas que no existen en disco, como un submódulo.
+    pub fn commit_index(&self, time: i64, who: Who, message: &str) -> String {
+        let mut command = self.command(&["commit", "-q", "--allow-empty", "-m", message]);
+        set_identity(&mut command, who, time, time);
+        run(&mut command);
+        self.git(&["rev-parse", "HEAD"])
+    }
+
     /// Como [`commit`](Self::commit) con fechas de autor y de commit distintas.
     pub fn commit_with_dates(
         &self,

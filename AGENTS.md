@@ -37,11 +37,13 @@ Reglas para agentes de IA y personas que trabajen en este repositorio.
 
 | Tarea | `just` | Equivalente |
 |---|---|---|
-| Formato, clippy y pruebas | `just check` | `cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo nextest run --workspace` |
+| Formato, clippy y pruebas (todas las *features*) | `just check` | `cargo fmt --all -- --check && cargo clippy --workspace --all-targets --all-features -- -D warnings && cargo nextest run --workspace --all-features` |
 | Pruebas | `just test` | `cargo nextest run --workspace` |
 | Licencias y avisos | `just deny` | `cargo deny check` |
 | Cobertura | `just coverage` | `cargo llvm-cov nextest --workspace` |
-| Benchmark | `just bench` | `cargo bench -p debtscope-scan` |
+| Benchmark | `just bench` | `cargo bench -p debtscope-scan` y `cargo bench -p debtscope-core --bench history` |
+| Comparar la historia con `git log --name-only` | `just oracle-history <ruta>` | `ORACLE_PATH=<ruta> cargo test -p debtscope-cli --test history_oracle live_history_comparison -- --ignored --nocapture` |
+| Comparar los adaptadores `git` y `gix` | `just differential <ruta>` | `ORACLE_PATH=<ruta> cargo test -p debtscope-history --features gix,testing --test differential live_differential_comparison --release -- --ignored --nocapture` |
 | Comparar con `tokei` | `just oracle <ruta>` | `ORACLE_PATH=<ruta> cargo test -p debtscope-scan --test oracle live_comparison_with_tokei -- --ignored --nocapture` |
 | Regenerar la referencia de `tokei` | `just oracle-refresh` | `tokei crates/scan/tests/oracle/corpus --output json > crates/scan/tests/oracle/tokei.json` |
 | Ejecutar | `just run -- <args>` | `cargo run -p debtscope-cli -- <args>` |

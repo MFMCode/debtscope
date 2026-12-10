@@ -266,7 +266,7 @@ fn req_08_names_are_shown_without_emails_and_can_be_anonymized() {
 }
 
 #[test]
-fn req_17_author_names_and_messages_with_instructions_are_only_data() {
+fn rnf_04_author_names_and_messages_with_instructions_are_only_data() {
     let repo = TestRepo::init();
     repo.write("a.rs", "fn a() {}\n");
     repo.commit(

@@ -91,7 +91,7 @@ Puntos que podían interpretarse de varias formas y que quedan fijados. Todos lo
 5. **Commit masivo:** el que modifica más de 50 archivos (REQ-07, REQ-09).
 6. **Tamaño máximo de archivo analizado:** 1 MiB. Los mayores se omiten y se registran (REQ-01).
 7. **Mínimos de acoplamiento temporal:** 5 commits compartidos y grado ≥ 0,30 (REQ-09).
-8. **Calibración:** estos valores se validan sobre repositorios reales durante las fases 2 y 3. Si una medición aconseja cambiarlos, el cambio se registra en el ADR correspondiente (sección 10).
+8. **Calibración:** estos valores se validan sobre repositorios reales durante las fases 2 y 3. Si una medición aconseja cambiarlos, el cambio se registra en el ADR correspondiente (sección 10). La calibración de la fase 2 está en el ADR-0006.
 
 ### 4.3 Requisitos funcionales
 
@@ -293,7 +293,7 @@ Prioridad: **M** = obligatorio del MVP; **D** = deseable (se recorta antes que l
 6. **Mapeo por lenguaje y ecosistema como datos.** Añadir un lenguaje o un ecosistema no debe tocar el motor (medido en el ADR).
 7. **Offline por defecto.**
 8. **Fases con criterio de salida y orden de recorte** (sección 11).
-9. **Acceso a Git:** `git` CLI como adaptador por defecto y `gix` como segundo adaptador, con test diferencial entre ambos. El adaptador por defecto solo cambia si el benchmark lo justifica (ADR 3).
+9. **Acceso a Git:** `git` CLI como adaptador por defecto y `gix` como segundo adaptador, con test diferencial entre ambos. El adaptador por defecto solo cambia si el benchmark lo justifica (ADR-0007: sigue siendo `git` CLI).
 10. **Plantillas del informe:** `askama` (plantillas tipadas y comprobadas al compilar).
 11. **Gramática de Kotlin:** `tree-sitter-kotlin-ng`. Si no compila contra la versión de `tree-sitter` elegida, Kotlin pasa al orden de recorte.
 12. **Tolerancia frente a `tokei`:** ±2 % de líneas de código por lenguaje en los lenguajes sin contenido incrustado. Markdown y HTML se comparan por total de líneas por archivo, porque `tokei` atribuye su contenido incrustado a otros lenguajes. Las diferencias sistemáticas se documentan (ver `openspec/changes/fase-1/design.md`, sección 3.1).
@@ -459,11 +459,11 @@ Los ADR son inmutables: se reemplazan, no se borran, y se numeran por **orden de
 3. Cómo se cuenta una línea y cómo se valida el contador (fase 1).
 4. El informe JSON como contrato versionado (fase 1).
 5. Recorrido secuencial y análisis en paralelo con un pool propio (fase 1).
+6. Definición de hotspot: percentiles, decaimiento y cuadrantes (fase 2).
+7. Acceso a Git: `git` CLI por defecto y `gix` opcional, con prueba diferencial (fase 2).
 
 **Previstos**, que se escriben con las mediciones de su fase:
 
-- Acceso a Git: `git` CLI frente a `gix` frente a `git2` (fase 2).
-- Definición de hotspot: percentiles, decaimiento y cuadrantes frente al producto clásico (fase 2).
 - Complejidad cognitiva y mapeo por lenguaje como datos, con las líneas del motor tocadas al añadir lenguajes (fase 3).
 - Estructural frente a aproximado y percentiles por grupo (fase 3).
 - Offline por defecto y diseño de `--online` (fase 4).

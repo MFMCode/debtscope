@@ -157,6 +157,47 @@ fn req_07_both_adapters_agree_on_renames_exact_edited_and_too_different() {
 }
 
 #[test]
+fn req_06_both_adapters_agree_when_whole_directories_are_moved_and_removed() {
+    let repo = TestRepo::init();
+    for file in ["olddir/a.rs", "olddir/sub/b.rs", "gone/c.rs", "gone/d.rs"] {
+        repo.write(file, format!("contents of {file}\n"));
+    }
+    repo.commit(1_700_000_000, ANA, "add");
+    repo.rename("olddir/a.rs", "newdir/a.rs");
+    repo.rename("olddir/sub/b.rs", "newdir/sub/b.rs");
+    repo.commit(1_700_000_100, ANA, "move directory");
+    repo.remove("gone/c.rs");
+    repo.remove("gone/d.rs");
+    repo.commit(1_700_000_200, ANA, "remove directory");
+    let commits = assert_same(&repo, &query());
+    assert_eq!((commits[0].files_changed, commits[1].files_changed), (2, 2));
+}
+
+#[test]
+fn req_07_both_adapters_treat_exactly_the_limit_and_one_more_the_same_way() {
+    let repo = TestRepo::init();
+    for index in 0..51 {
+        repo.write(&format!("f{index:02}.rs"), "x\n");
+    }
+    repo.commit(1_700_000_000, ANA, "fifty-one");
+    repo.git(&["rm", "-q", "f50.rs"]);
+    repo.commit(1_700_000_100, ANA, "fifty-one again");
+    for index in 0..50 {
+        repo.write(&format!("f{index:02}.rs"), "y\n");
+    }
+    repo.commit(1_700_000_200, ANA, "fifty");
+    let commits = assert_same(&repo, &query());
+    assert_eq!(
+        (commits[0].files_changed, commits[0].changes.len()),
+        (50, 50)
+    );
+    assert_eq!(
+        (commits[2].files_changed, commits[2].changes.len()),
+        (51, 0)
+    );
+}
+
+#[test]
 fn req_08_both_adapters_apply_the_mailmap() {
     let repo = TestRepo::init();
     repo.write(
@@ -383,7 +424,7 @@ fn req_06_both_adapters_report_the_same_errors() {
 
 #[cfg(unix)]
 #[test]
-fn req_17_gix_does_not_run_programs_from_a_hostile_repository_configuration() {
+fn rnf_04_gix_does_not_run_programs_from_a_hostile_repository_configuration() {
     use std::os::unix::fs::PermissionsExt;
 
     let repo = TestRepo::init();

@@ -45,8 +45,10 @@ fn unusable(error: impl std::fmt::Display) -> HistoryError {
 
 fn discover_error(error: impl std::fmt::Display) -> HistoryError {
     let message = error.to_string();
-    let lowercase = message.to_lowercase();
-    if lowercase.contains("git repository") && lowercase.contains("parent") {
+    if message
+        .to_lowercase()
+        .contains("could not find a git repository")
+    {
         HistoryError::NotARepository
     } else {
         unusable(message)
@@ -285,4 +287,51 @@ fn content(repo: &gix::Repository, side: Side) -> Result<Vec<u8>, HistoryError> 
 
 fn is_binary(data: &[u8]) -> bool {
     data.iter().take(BINARY_SNIFF_BYTES).any(|byte| *byte == 0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn req_06_only_a_missing_repository_is_reported_as_not_a_repository() {
+        assert_eq!(
+            discover_error("Could not find a git repository in \"/x\" or in any of its parents"),
+            HistoryError::NotARepository
+        );
+        for other in [
+            "The git repository at \"/x\" is owned by someone else",
+            "Failed to access a directory, or path is not a directory: \"/x\"",
+            "not a git repository, but with a parent",
+        ] {
+            assert_eq!(
+                discover_error(other),
+                HistoryError::Unusable(other.to_string()),
+                "{other}"
+            );
+        }
+    }
+
+    #[test]
+    fn req_06_a_submodule_entry_reads_as_the_line_git_shows_for_it() {
+        let repo = crate::testing::TestRepo::init();
+        let opened = gix::open(repo.path()).unwrap();
+        let id = gix::ObjectId::from_hex(b"1234567890123456789012345678901234567890").unwrap();
+        let submodule = EntryMode::from(gix::object::tree::EntryKind::Commit);
+        assert_eq!(
+            content(&opened, Some((submodule, id))).unwrap(),
+            b"Subproject commit 1234567890123456789012345678901234567890\n"
+        );
+        assert_eq!(content(&opened, None).unwrap(), b"");
+        let blob = EntryMode::from(gix::object::tree::EntryKind::Blob);
+        assert!(content(&opened, Some((blob, id))).is_err());
+    }
+
+    #[test]
+    fn req_06_a_message_from_gix_is_cut_to_one_short_line() {
+        match unusable(format!("first line\n{}", "x".repeat(400))) {
+            HistoryError::Unusable(message) => assert_eq!(message, "first line"),
+            other => panic!("{other:?}"),
+        }
+    }
 }

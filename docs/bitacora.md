@@ -144,3 +144,30 @@ Registro por ciclo: qué se pidió al agente, qué se verificó, qué salió mal
 **Calibración del umbral (sección 4.2, punto 8).** Con el umbral 0,75 por eje, **`cargo` tiene el 19,2 % de sus archivos elegibles clasificados como hotspot** (268 de 1397). Con 0,80 serían el 14,4 %; con 0,85, el 9,7 %; con 0,90, el 6,0 %; con 0,95, el 2,6 %. El valor de la spec es defendible (ejes independientes darían el 6,25 %; la correlación entre tamaño y cambio lo triplica), pero es una lista larga para una persona. Decisión pendiente del autor, para el ADR de la definición de hotspot.
 
 **Pendiente de la fase 2.** Punto de decisión de `gix` (T-14), y el cierre (T-17): ADR-0006 y ADR-0007, trazabilidad de REQ-06 a REQ-09, `verify-report.md`, README y la CI en verde en los tres sistemas (la parte de Windows, `GIT_CONFIG_GLOBAL=NUL` y las rutas, solo se puede comprobar con el empuje).
+
+## Ciclo 2: `gix`, prueba diferencial y cierre de la fase 2 (T-14 a T-17)
+
+**Punto de decisión (T-14).** Un *spike* fuera del repositorio reprodujo `GitCli` con `gix` 0.91. Criterio de continuar: mismo resultado en el repositorio sintético. **Se continuó**: en cuatro repositorios reales salió idéntico tras tres ajustes que solo la comparación podía revelar: los enlaces simbólicos y los submódulos cuentan como archivos (Git los muestra como la línea `Subproject commit <id>`), los archivos vacíos deben participar en la detección de renombrados (`track_empty`), y el recorrido debe ordenarse por fecha de commit y detenerse al llegar al tope (sin eso tardaba 13,7 s en `cargo` en lugar de 4 s).
+
+**Hallazgos de la comparación.**
+1. **`git log -- ruta` oculta commits.** Con una ruta, `git` simplifica la historia y no muestra los commits de ramas cuyo resultado la fusión descartó (en `cargo`, 7 de 16 361). `gix` no simplifica. Se añadió `--full-history` para que ambos coincidan.
+2. **Una prueba vacía.** El caso de submódulos pasaba sin probar nada: `git add -A` borraba del índice la entrada creada con `update-index`, porque no existe en disco. Lo descubrió un mutante superviviente (`mode.is_commit()` → `false`), no la prueba. Se añadió `TestRepo::commit_index`.
+3. **Empates en el tope.** Si el tope de 5000 corta un grupo de commits con el mismo tiempo, los adaptadores pueden elegir uno distinto. El contrato solo promete «los más recientes»; la comparación en vivo lo tolera y se documenta.
+
+**Medición (T-16)** (M1 Pro, 5 ejecuciones, caché caliente; informe idéntico byte a byte):
+
+| Repositorio | `git` CLI | `gix` |
+|---|---|---|
+| `cargo` (5000 commits) | 2,82 s · 183 MB | 3,10 s · 88 MB |
+| `ripgrep` (2315) | 0,56 s · 89 MB | 0,62 s · 34 MB |
+| `rustc-serialize` (231) | 0,08 s | 0,06 s |
+
+El binario pasa de 2,3 a 5,5 MB con `gix`, se añaden 89 crates y unos 85 s de CPU de compilación, y entra `uluru` con licencia MPL-2.0 (excepción en `deny.toml`). La memoria de `git` incluye el proceso hijo, así que la comparación es orientativa. **Decisión:** `git` CLI sigue por defecto; `gix` queda tras la *feature* `gix` y `--git-backend gix`. Detalle en ADR-0007.
+
+**Consecuencias en el proyecto.** La CI y `just check` usan `--all-features`; `deny.toml` comprueba también las dependencias opcionales. 16 pruebas diferenciales (incluida una de configuración hostil con su control) y mutación sin supervivientes en `gix_backend.rs`.
+
+**Cierre.** ADR-0006 (hotspot) y ADR-0007 (acceso a Git), REQ-06 a REQ-09 en `docs/implemented-requirements.txt`, `verify-report.md` con 89 nombres de prueba comprobados uno a uno contra el código, README y spec actualizados. Dos pruebas se renombraron porque su prefijo no coincidía con el requisito que cubren (`req_17_*` → `rnf_04_*` y `req_12_*` → `req_11_*`).
+
+**Lo que salió bien.** Los repositorios reales encontraron dos defectos de diseño que ninguna prueba sintética habría encontrado (el decaimiento en repositorios dormidos y el tope no detectable). Los mutantes supervivientes encontraron una prueba vacía. Una comparación independiente (`git log --name-only`, el otro adaptador) fue más útil que cualquier prueba escrita desde el propio diseño.
+
+**Lo que queda.** CI en los tres sistemas (al empujar), la decisión sobre el umbral de hotspot y las dos mejoras de rendimiento medidas (`--since` tras la fecha del último commit, e internar rutas). Siguiente: fase 3 (complejidad cognitiva con `tree-sitter`).

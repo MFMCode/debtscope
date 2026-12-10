@@ -301,7 +301,7 @@ mod tests {
     }
 
     #[test]
-    fn req_12_complexity_percentiles_are_computed_inside_each_group() {
+    fn req_11_complexity_percentiles_are_computed_inside_each_group() {
         let files = [
             (1.0, Complexity::Approximate(10)),
             (2.0, Complexity::Approximate(20)),
