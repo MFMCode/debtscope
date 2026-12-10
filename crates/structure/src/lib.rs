@@ -11,4 +11,5 @@ pub mod grammar;
 pub mod table;
 pub mod tables;
 
+pub use engine::{Limits, analyze};
 pub use grammar::Grammar;

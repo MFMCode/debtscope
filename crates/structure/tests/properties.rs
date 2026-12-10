@@ -7,7 +7,7 @@
 
 use debtscope_core::Structure;
 use debtscope_structure::Grammar;
-use debtscope_structure::engine::analyze_grammar;
+use debtscope_structure::engine::{Limits, analyze_grammar};
 use proptest::prelude::*;
 
 #[derive(Debug, Clone)]
@@ -135,7 +135,7 @@ fn function(body: &str) -> String {
 }
 
 fn value_of(source: &str) -> u64 {
-    match analyze_grammar(Grammar::Rust, source) {
+    match analyze_grammar(Grammar::Rust, source, &Limits::default()) {
         Structure::Parsed(s) => {
             assert!(!s.partial, "el programa generado no es válido:\n{source}");
             s.value

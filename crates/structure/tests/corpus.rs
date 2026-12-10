@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 
 use debtscope_core::Structure;
 use debtscope_structure::Grammar;
-use debtscope_structure::engine::analyze_grammar;
+use debtscope_structure::engine::{Limits, analyze_grammar};
 
 /// Reglas de la sección 1 de la spec y marcas auxiliares.
 const RULES: &[&str] = &[
@@ -106,7 +106,7 @@ fn check(path: &Path) {
     let (case, source) = read_case(path);
     let grammar = Grammar::for_path(&path.to_string_lossy())
         .unwrap_or_else(|| panic!("{}: extensión sin gramática", case.path.display()));
-    let Structure::Parsed(result) = analyze_grammar(grammar, &source) else {
+    let Structure::Parsed(result) = analyze_grammar(grammar, &source, &Limits::default()) else {
         panic!("{}: no se pudo analizar", case.path.display());
     };
     let name = case.path.display();

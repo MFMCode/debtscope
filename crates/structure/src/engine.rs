@@ -4,12 +4,14 @@
 //! miles de niveles de anidamiento no puede desbordar la pila del hilo. Qué es
 //! una función o una estructura lo dice la tabla compilada del lenguaje.
 
+use std::ops::ControlFlow;
 use std::sync::OnceLock;
+use std::time::{Duration, Instant};
 
 use debtscope_core::{
     ApproxReason, FileStructure, FunctionComplexity, MODULE_NAME, Structure, Unit, UnitKind,
 };
-use tree_sitter::{Language, Node, Parser, TreeCursor};
+use tree_sitter::{Language, Node, ParseOptions, ParseState, Parser, TreeCursor};
 
 use crate::Grammar;
 use crate::compile::{Compiled, Jump, Label, NameFrom, compile};
@@ -17,6 +19,12 @@ use crate::tables::table_for;
 
 /// Longitud máxima, en caracteres, del nombre de una función en el informe.
 pub const MAX_NAME_CHARS: usize = 100;
+
+/// Plazo por defecto para analizar un archivo.
+pub const DEFAULT_FILE_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Cada cuántos nodos recorridos se mira el reloj.
+const CHECK_EVERY: usize = 4096;
 
 const ANONYMOUS: &str = "<anonymous>";
 
@@ -37,15 +45,42 @@ fn compiled(grammar: Grammar) -> Option<&'static Compiled> {
         .as_ref()
 }
 
+/// Límites del análisis de un archivo.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Limits {
+    /// Tiempo máximo para analizar y recorrer un archivo. Al agotarse, el
+    /// archivo se descarta entero (un valor a medias engañaría).
+    pub per_file: Duration,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        Self {
+            per_file: DEFAULT_FILE_TIMEOUT,
+        }
+    }
+}
+
+/// Complejidad cognitiva de `source`, con la gramática que corresponde a `path`.
+pub fn analyze(path: &str, source: &str, limits: &Limits) -> Structure {
+    match Grammar::for_path(path) {
+        Some(grammar) => analyze_grammar(grammar, source, limits),
+        None => Structure::Unavailable(ApproxReason::NoGrammar),
+    }
+}
+
 /// Complejidad cognitiva de `source` según `grammar`.
-pub fn analyze_grammar(grammar: Grammar, source: &str) -> Structure {
+pub fn analyze_grammar(grammar: Grammar, source: &str, limits: &Limits) -> Structure {
     let Some(language) = grammar.language() else {
         return Structure::Unavailable(ApproxReason::FeatureDisabled);
     };
     let Some(compiled) = compiled(grammar) else {
         return Structure::Unavailable(ApproxReason::NoGrammar);
     };
-    analyze_with(&language, compiled, source)
+    // Un plazo tan grande que no cabe en un `Instant` equivale a no tenerlo.
+    let deadline = Instant::now().checked_add(limits.per_file);
+    let mut expired = |_: Phase| deadline.is_some_and(|deadline| Instant::now() >= deadline);
+    analyze_with(&language, compiled, source, &mut expired)
 }
 
 struct Frame<'t> {
@@ -153,14 +188,48 @@ fn add(unit: &mut Accumulator, amount: u64) {
     unit.function.value = unit.function.value.saturating_add(amount);
 }
 
-fn analyze_with(language: &Language, compiled: &Compiled, source: &str) -> Structure {
+/// Momento en el que se consulta el reloj.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    /// Durante el análisis sintáctico.
+    Parsing,
+    /// Justo al terminar el análisis.
+    Parsed,
+    /// Cada [`CHECK_EVERY`] nodos del recorrido.
+    Walking,
+}
+
+/// `expired` dice si se agotó el tiempo.
+fn analyze_with(
+    language: &Language,
+    compiled: &Compiled,
+    source: &str,
+    expired: &mut dyn FnMut(Phase) -> bool,
+) -> Structure {
+    let timeout = Structure::Unavailable(ApproxReason::Timeout);
     let mut parser = Parser::new();
     if parser.set_language(language).is_err() {
         return Structure::Unavailable(ApproxReason::NoGrammar);
     }
-    let Some(tree) = parser.parse(source, None) else {
-        return Structure::Unavailable(ApproxReason::Timeout);
+    let bytes = source.as_bytes();
+    let mut progress = |_: &ParseState| {
+        if expired(Phase::Parsing) {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
+        }
     };
+    let tree = parser.parse_with_options(
+        &mut |offset, _| bytes.get(offset..).unwrap_or_default(),
+        None,
+        Some(ParseOptions::new().progress_callback(&mut progress)),
+    );
+    let Some(tree) = tree else {
+        return timeout;
+    };
+    if expired(Phase::Parsed) {
+        return timeout;
+    }
     let root = tree.root_node();
 
     let mut units = vec![Accumulator {
@@ -180,6 +249,7 @@ fn analyze_with(language: &Language, compiled: &Compiled, source: &str) -> Struc
     }];
     let mut cursor = root.walk();
     let (mut pending, mut operands) = (Vec::new(), Vec::new());
+    let mut visited = 0usize;
 
     while let Some(Frame {
         node,
@@ -189,6 +259,10 @@ fn analyze_with(language: &Language, compiled: &Compiled, source: &str) -> Struc
         after_else,
     }) = stack.pop()
     {
+        visited += 1;
+        if visited.is_multiple_of(CHECK_EVERY) && expired(Phase::Walking) {
+            return timeout;
+        }
         let role = compiled.role(node.kind_id());
         if role.opaque {
             continue;
@@ -288,7 +362,7 @@ mod tests {
     }
 
     fn rust(source: &str) -> FileStructure {
-        parsed(analyze_grammar(Grammar::Rust, source))
+        parsed(analyze_grammar(Grammar::Rust, source, &Limits::default()))
     }
 
     /// Descripción de las unidades: (nombre, línea, valor).
@@ -335,7 +409,7 @@ mod tests {
     #[test]
     fn req_10_all_grammars_without_a_table_or_a_feature_are_reported_as_unavailable() {
         for grammar in Grammar::ALL {
-            let result = analyze_grammar(grammar, "");
+            let result = analyze_grammar(grammar, "", &Limits::default());
             let expected = if grammar.language().is_none() {
                 Some(ApproxReason::FeatureDisabled)
             } else if crate::tables::table_for(grammar).is_none() {
@@ -390,7 +464,7 @@ mod tests {
     fn with_table(table: &Table, source: &str) -> FileStructure {
         let language = Grammar::Rust.language().unwrap();
         let compiled = crate::compile::compile(&language, table).unwrap();
-        parsed(analyze_with(&language, &compiled, source))
+        parsed(analyze_with(&language, &compiled, source, &mut |_| false))
     }
 
     #[test]
@@ -492,5 +566,158 @@ mod tests {
             .join()
             .unwrap();
         assert_eq!(s.value, 1);
+    }
+
+    /// Reloj de prueba: cuenta las consultas de cada fase y vence en la
+    /// consulta `expire_at` de la fase indicada.
+    #[derive(Default)]
+    struct Calls {
+        parsing: usize,
+        parsed: usize,
+        walking: usize,
+    }
+
+    fn clock(
+        expire_in: Option<(Phase, usize)>,
+    ) -> (
+        impl FnMut(Phase) -> bool,
+        std::rc::Rc<std::cell::RefCell<Calls>>,
+    ) {
+        let calls = std::rc::Rc::new(std::cell::RefCell::new(Calls::default()));
+        let seen = calls.clone();
+        (
+            move |phase| {
+                let mut calls = seen.borrow_mut();
+                let count = match phase {
+                    Phase::Parsing => &mut calls.parsing,
+                    Phase::Parsed => &mut calls.parsed,
+                    Phase::Walking => &mut calls.walking,
+                };
+                *count += 1;
+                expire_in == Some((phase, *count))
+            },
+            calls,
+        )
+    }
+
+    fn run_with(source: &str, expired: &mut dyn FnMut(Phase) -> bool) -> Structure {
+        let language = Grammar::Rust.language().unwrap();
+        let compiled = compiled(Grammar::Rust).unwrap();
+        analyze_with(&language, compiled, source, expired)
+    }
+
+    fn node_count(source: &str) -> usize {
+        let language = Grammar::Rust.language().unwrap();
+        let mut parser = tree_sitter::Parser::new();
+        parser.set_language(&language).unwrap();
+        let tree = parser.parse(source, None).unwrap();
+        let mut cursor = tree.walk();
+        let mut stack = vec![tree.root_node()];
+        let mut count = 0;
+        while let Some(node) = stack.pop() {
+            count += 1;
+            stack.extend(node.children(&mut cursor));
+        }
+        count
+    }
+
+    #[test]
+    fn req_18_an_expired_limit_after_parsing_gives_timeout_even_for_a_tiny_file() {
+        let (mut expiring, calls) = clock(Some((Phase::Parsed, 1)));
+        assert_eq!(
+            run_with("fn f() {}", &mut expiring),
+            Structure::Unavailable(ApproxReason::Timeout)
+        );
+        assert_eq!(calls.borrow().walking, 0);
+    }
+
+    #[test]
+    fn req_18_an_expired_limit_while_parsing_gives_timeout() {
+        let source = "fn f(c: bool) { if c { } }\n".repeat(2_000);
+        let (mut expiring, calls) = clock(Some((Phase::Parsing, 1)));
+        assert_eq!(
+            run_with(&source, &mut expiring),
+            Structure::Unavailable(ApproxReason::Timeout)
+        );
+        assert_eq!(calls.borrow().parsed, 0);
+    }
+
+    #[test]
+    fn req_18_the_clock_is_read_after_parsing_and_then_every_4096_nodes() {
+        let (mut never, calls) = clock(None);
+        let small = "fn f(c: bool) { if c { } }";
+        assert!(node_count(small) < CHECK_EVERY);
+        assert!(matches!(run_with(small, &mut never), Structure::Parsed(_)));
+        assert_eq!((calls.borrow().parsed, calls.borrow().walking), (1, 0));
+
+        let source = "fn f(c: bool) { if c { } }\n".repeat(2_000);
+        let nodes = node_count(&source);
+        assert!(nodes > 3 * CHECK_EVERY, "{nodes}");
+        let (mut never, calls) = clock(None);
+        assert!(matches!(
+            run_with(&source, &mut never),
+            Structure::Parsed(_)
+        ));
+        assert_eq!(calls.borrow().parsed, 1);
+        assert_eq!(calls.borrow().walking, nodes / CHECK_EVERY);
+    }
+
+    #[test]
+    fn req_18_the_traversal_gives_timeout_when_the_clock_expires_midway() {
+        let source = "fn f(c: bool) { if c { } }\n".repeat(2_000);
+        let (mut expiring, calls) = clock(Some((Phase::Walking, 2)));
+        assert_eq!(
+            run_with(&source, &mut expiring),
+            Structure::Unavailable(ApproxReason::Timeout)
+        );
+        assert_eq!(calls.borrow().walking, 2);
+    }
+
+    #[test]
+    fn req_10_a_file_with_syntax_errors_is_partial_and_keeps_what_it_understood() {
+        let s = rust("fn good(c: bool) { if c { } }\n\nfn bad(c: bool) {\n    if c {\n");
+        assert!(s.partial);
+        assert!(s.value >= 1);
+        assert_eq!(
+            s.top.iter().find(|f| f.name == "good").map(|f| f.value),
+            Some(1)
+        );
+        assert!(!rust("fn ok(c: bool) { if c { } }").partial);
+    }
+
+    #[test]
+    fn req_10_prose_and_control_characters_with_a_code_extension_do_not_panic() {
+        for text in [
+            "This is not code. It was a dark and stormy night; the rain fell.",
+            "\u{0}\u{1}\u{2}\u{7f}\u{feff}\u{0}",
+            "\u{1f600}\u{1f600} fn \u{202e}",
+            "))))))]]]]}}}}",
+        ] {
+            let s = rust(text);
+            assert!(s.partial, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn req_10_analyze_chooses_the_grammar_by_path_and_reports_unknown_ones() {
+        let limits = Limits::default();
+        let rust_file = analyze("src/lib.rs", "fn f(c: bool) { if c { } }", &limits);
+        assert_eq!(parsed(rust_file).value, 1);
+        assert_eq!(
+            analyze("script.sh", "if true; then :; fi", &limits),
+            Structure::Unavailable(ApproxReason::NoGrammar)
+        );
+        assert_eq!(
+            analyze("Makefile", "all:", &limits),
+            Structure::Unavailable(ApproxReason::NoGrammar)
+        );
+    }
+
+    #[test]
+    fn req_18_the_default_limit_is_five_seconds() {
+        assert_eq!(
+            Limits::default().per_file,
+            std::time::Duration::from_secs(5)
+        );
     }
 }
