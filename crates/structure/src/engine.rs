@@ -9,10 +9,10 @@ use std::sync::OnceLock;
 use debtscope_core::{
     ApproxReason, FileStructure, FunctionComplexity, MODULE_NAME, Structure, Unit, UnitKind,
 };
-use tree_sitter::{Language, Node, Parser};
+use tree_sitter::{Language, Node, Parser, TreeCursor};
 
 use crate::Grammar;
-use crate::compile::{Compiled, NameFrom, compile};
+use crate::compile::{Compiled, Jump, Label, NameFrom, compile};
 use crate::tables::table_for;
 
 /// Longitud máxima, en caracteres, del nombre de una función en el informe.
@@ -52,6 +52,11 @@ struct Frame<'t> {
     node: Node<'t>,
     level: u64,
     unit: usize,
+    /// El padre admite `else` (es un condicional).
+    in_if: bool,
+    /// El nodo es directamente la rama de un `else`: un condicional aquí es
+    /// un `else if` y no suma ni sube el nivel por su cuenta.
+    after_else: bool,
 }
 
 struct Accumulator {
@@ -84,6 +89,70 @@ fn name_of(node: Node<'_>, names: &[NameFrom], source: &str) -> String {
     ANONYMOUS.to_string()
 }
 
+/// Si el salto lleva etiqueta (y, si la tabla lo pide, empieza por una de sus palabras).
+fn has_label<'t>(node: Node<'t>, jump: &Jump, cursor: &mut TreeCursor<'t>) -> bool {
+    if !jump.keywords.is_empty()
+        && !node
+            .child(0)
+            .is_some_and(|first| jump.keywords.contains(&first.kind_id()))
+    {
+        return false;
+    }
+    match &jump.label {
+        Label::Field(field) => node.child_by_field_id(field.get()).is_some(),
+        Label::Child(kinds) => node
+            .children(cursor)
+            .any(|child| kinds.contains(&child.kind_id())),
+    }
+}
+
+/// Si el nodo es una operación binaria con un operador lógico.
+fn is_logical<'t>(node: Node<'t>, compiled: &Compiled, cursor: &mut TreeCursor<'t>) -> bool {
+    compiled.role(node.kind_id()).logical
+        && node
+            .children(cursor)
+            .any(|child| !child.is_named() && compiled.role(child.kind_id()).logical_op)
+}
+
+/// Recorre en orden de código la cadena de operadores lógicos que empieza en
+/// `start`, atravesando los paréntesis. Devuelve cuántas secuencias hay (una
+/// por el primer operador y otra por cada cambio) y deja en `operands` lo que
+/// la cadena no consume: llamadas, negaciones y demás cortan la secuencia.
+fn sequences<'t>(
+    start: Node<'t>,
+    compiled: &Compiled,
+    cursor: &mut TreeCursor<'t>,
+    pending: &mut Vec<Node<'t>>,
+    operands: &mut Vec<Node<'t>>,
+) -> u64 {
+    pending.clear();
+    operands.clear();
+    pending.push(start);
+    let mut count = 0u64;
+    let mut last = None;
+    while let Some(node) = pending.pop() {
+        if !node.is_named() {
+            if compiled.role(node.kind_id()).logical_op && last != Some(node.kind_id()) {
+                count = count.saturating_add(1);
+                last = Some(node.kind_id());
+            }
+            continue;
+        }
+        if compiled.role(node.kind_id()).transparent || is_logical(node, compiled, cursor) {
+            let first = pending.len();
+            pending.extend(node.children(cursor));
+            pending[first..].reverse();
+        } else {
+            operands.push(node);
+        }
+    }
+    count
+}
+
+fn add(unit: &mut Accumulator, amount: u64) {
+    unit.function.value = unit.function.value.saturating_add(amount);
+}
+
 fn analyze_with(language: &Language, compiled: &Compiled, source: &str) -> Structure {
     let mut parser = Parser::new();
     if parser.set_language(language).is_err() {
@@ -106,16 +175,27 @@ fn analyze_with(language: &Language, compiled: &Compiled, source: &str) -> Struc
         node: root,
         level: 0,
         unit: MODULE,
+        in_if: false,
+        after_else: false,
     }];
     let mut cursor = root.walk();
+    let (mut pending, mut operands) = (Vec::new(), Vec::new());
 
-    while let Some(Frame { node, level, unit }) = stack.pop() {
+    while let Some(Frame {
+        node,
+        level,
+        unit,
+        in_if,
+        after_else,
+    }) = stack.pop()
+    {
         let role = compiled.role(node.kind_id());
         if role.opaque {
             continue;
         }
         let mut child_level = level;
         let mut child_unit = unit;
+        let mut counted_else = false;
         if let Some(function) = &role.function {
             if unit == MODULE {
                 units.push(Accumulator {
@@ -135,23 +215,48 @@ fn analyze_with(language: &Language, compiled: &Compiled, source: &str) -> Struc
             let applies = structural
                 .requires_field
                 .is_none_or(|field| node.child_by_field_id(field.get()).is_some());
-            if applies {
-                let value = &mut units[unit].function.value;
-                *value = value.saturating_add(level.saturating_add(1));
+            if applies && role.if_like && after_else {
+                // `else if`: ya lo cuenta el `else`, y el nivel es el del `if` inicial.
+                child_level = level;
+            } else if applies {
+                add(&mut units[unit], level.saturating_add(1));
                 child_level = level.saturating_add(1);
             }
+        } else if role.hybrid && in_if {
+            add(&mut units[unit], 1);
+            counted_else = true;
+        } else if let Some(jump) = &role.jump {
+            if has_label(node, jump, &mut cursor) {
+                add(&mut units[unit], 1);
+            }
+        } else if role.logical && is_logical(node, compiled, &mut cursor) {
+            let count = sequences(node, compiled, &mut cursor, &mut pending, &mut operands);
+            add(&mut units[unit], count);
+            stack.extend(operands.iter().rev().map(|operand| Frame {
+                node: *operand,
+                level,
+                unit,
+                in_if: false,
+                after_else: false,
+            }));
+            continue;
         }
 
         // Los hijos se apilan al revés para desapilarlos en orden de código.
         let first = stack.len();
         cursor.reset(node);
         if cursor.goto_first_child() {
+            let mut previous_else = false;
             loop {
+                let child = cursor.node();
                 stack.push(Frame {
-                    node: cursor.node(),
+                    node: child,
                     level: child_level,
                     unit: child_unit,
+                    in_if: role.if_like,
+                    after_else: counted_else || previous_else,
                 });
+                previous_else = role.if_like && compiled.role(child.kind_id()).hybrid;
                 if !cursor.goto_next_sibling() {
                     break;
                 }
@@ -172,7 +277,7 @@ fn analyze_with(language: &Language, compiled: &Compiled, source: &str) -> Struc
 #[cfg(all(test, feature = "rust"))]
 mod tests {
     use super::*;
-    use crate::table::{FnRule, NameSource, StructRule, Table};
+    use crate::table::{FnRule, JumpRule, LabelRule, NameSource, StructRule, Table};
     use debtscope_core::{FileStructure, MODULE_NAME};
 
     fn parsed(structure: Structure) -> FileStructure {
@@ -299,5 +404,93 @@ mod tests {
             [("g".to_string(), 2, 1), ("<anonymous>".to_string(), 3, 1)]
         );
         assert_eq!(s.functions, 2);
+    }
+
+    const NOTHING: Table = Table {
+        functions: &[],
+        structural: &[],
+        if_like: &[],
+        hybrid: &[],
+        jumps: &[],
+        logical: &[],
+        logical_ops: &[],
+        transparent: &[],
+        opaque: &[],
+    };
+
+    #[test]
+    fn req_10_a_jump_with_a_label_field_counts_only_when_the_field_is_present() {
+        // `if_expression` hace de salto y su `alternative` de etiqueta.
+        let table = Table {
+            jumps: &[JumpRule {
+                kind: "if_expression",
+                keywords: &[],
+                label: LabelRule::Field("alternative"),
+            }],
+            ..NOTHING
+        };
+        let s = with_table(&table, "fn f(c: bool) { if c { } else { } if c { } }");
+        assert_eq!(s.value, 1);
+    }
+
+    macro_rules! break_table {
+        ($keywords:expr) => {
+            Table {
+                jumps: &[JumpRule {
+                    kind: "break_expression",
+                    keywords: $keywords,
+                    label: LabelRule::ChildKind("label"),
+                }],
+                ..NOTHING
+            }
+        };
+    }
+
+    #[test]
+    fn req_10_a_jump_only_counts_when_it_starts_with_one_of_its_keywords() {
+        const ANY: Table = break_table!(&[]);
+        const BREAK: Table = break_table!(&["break"]);
+        const CONTINUE: Table = break_table!(&["continue"]);
+        let source = "fn f() { 'a: loop { break 'a; } }";
+        assert_eq!(with_table(&ANY, source).value, 1);
+        assert_eq!(with_table(&BREAK, source).value, 1);
+        assert_eq!(with_table(&CONTINUE, source).value, 0);
+    }
+
+    #[test]
+    fn req_10_a_jump_without_a_label_does_not_count() {
+        let table = Table {
+            jumps: &[JumpRule {
+                kind: "break_expression",
+                keywords: &[],
+                label: LabelRule::ChildKind("label"),
+            }],
+            ..NOTHING
+        };
+        assert_eq!(with_table(&table, "fn f() { loop { break; } }").value, 0);
+    }
+
+    #[test]
+    fn req_10_operators_that_are_not_logical_do_not_form_a_sequence() {
+        let s = rust("fn f(a: i32, b: i32, c: i32) -> i32 { a + b * c }");
+        assert_eq!(s.value, 0);
+        let s = rust("fn f(a: i32, b: i32) -> bool { a < b }");
+        assert_eq!(s.value, 0);
+    }
+
+    #[test]
+    fn req_18_a_very_long_logical_chain_is_walked_without_recursion() {
+        const TERMS: usize = 20_000;
+        let source = format!(
+            "fn f(a: bool) -> bool {{ {} }}",
+            vec!["a"; TERMS].join(" && ")
+        );
+        let s = std::thread::Builder::new()
+            .stack_size(256 * 1024)
+            .spawn(move || rust(&source))
+            .unwrap()
+            .join()
+            .unwrap();
+        assert_eq!(s.value, 1);
     }
 }
