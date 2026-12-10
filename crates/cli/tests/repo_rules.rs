@@ -6,7 +6,7 @@
 //! empiezan la línea con `fn`, así que los textos de ejemplo de este archivo
 //! (entre comillas) no cuentan como pruebas.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -160,6 +160,181 @@ fn rnf_05_core_depends_only_on_allowed_crates() {
         forbidden.is_empty(),
         "{CORE_PACKAGE} depende de crates no permitidos: {forbidden:?}"
     );
+}
+
+/// Las *features* de un paquete según `cargo metadata`, con lo que activa cada una.
+fn features_of(metadata: &Value, package: &str) -> Result<BTreeMap<String, Vec<String>>, String> {
+    let package = metadata["packages"]
+        .as_array()
+        .and_then(|packages| packages.iter().find(|p| p["name"] == package))
+        .ok_or_else(|| format!("el paquete {package} no existe en el workspace"))?;
+    Ok(package["features"]
+        .as_object()
+        .into_iter()
+        .flatten()
+        .map(|(name, enables)| {
+            let enables = enables
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|item| item.as_str().map(String::from))
+                .collect();
+            (name.clone(), enables)
+        })
+        .collect())
+}
+
+/// Una *feature* por gramática: todas las de `debtscope-structure` salvo `default`.
+fn grammar_features(metadata: &Value) -> Result<BTreeSet<String>, String> {
+    Ok(features_of(metadata, "debtscope-structure")?
+        .into_keys()
+        .filter(|name| name != "default")
+        .collect())
+}
+
+/// Errores de un paquete que debe ofrecer cada gramática y reenviarla a `target`.
+fn forwarding_errors(
+    features: &BTreeMap<String, Vec<String>>,
+    package: &str,
+    target: &str,
+    grammars: &BTreeSet<String>,
+) -> Vec<String> {
+    let mut errors = Vec::new();
+    let default: BTreeSet<&str> = features
+        .get("default")
+        .into_iter()
+        .flatten()
+        .map(String::as_str)
+        .collect();
+    for grammar in grammars {
+        match features.get(grammar) {
+            None => errors.push(format!("{package} no ofrece la feature `{grammar}`")),
+            Some(enables) if !enables.contains(&format!("{target}/{grammar}")) => errors.push(
+                format!("{package}: la feature `{grammar}` no activa `{target}/{grammar}`"),
+            ),
+            Some(_) => {}
+        }
+        if !default.contains(grammar.as_str()) {
+            errors.push(format!(
+                "{package}: `{grammar}` no está en las features por defecto"
+            ));
+        }
+    }
+    errors
+}
+
+/// Los valores de la matriz `feature: [...]` del trabajo de gramáticas de la CI.
+fn ci_grammar_matrix(workflow: &str) -> BTreeSet<String> {
+    workflow
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("feature: ["))
+        .filter_map(|rest| rest.strip_suffix(']'))
+        .flat_map(|list| list.split(','))
+        .map(|item| item.trim().to_string())
+        .filter(|item| !item.is_empty())
+        .collect()
+}
+
+/// La CI debe probar cada gramática sola y ninguna (`none`), ni más ni menos.
+fn ci_errors(workflow: &str, grammars: &BTreeSet<String>) -> Vec<String> {
+    let matrix = ci_grammar_matrix(workflow);
+    let mut expected = grammars.clone();
+    expected.insert("none".to_string());
+    let mut errors = Vec::new();
+    for missing in expected.difference(&matrix) {
+        errors.push(format!(
+            "la matriz de gramáticas de la CI no incluye `{missing}`"
+        ));
+    }
+    for extra in matrix.difference(&expected) {
+        errors.push(format!(
+            "la matriz de gramáticas de la CI incluye `{extra}`, que no existe"
+        ));
+    }
+    errors
+}
+
+fn workspace_metadata() -> Value {
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let output = Command::new(cargo)
+        .args([
+            "metadata",
+            "--format-version",
+            "1",
+            "--no-deps",
+            "--manifest-path",
+        ])
+        .arg(workspace_root().join("Cargo.toml"))
+        .output()
+        .expect("no se pudo ejecutar cargo metadata");
+    assert!(output.status.success(), "cargo metadata falló");
+    serde_json::from_slice(&output.stdout).expect("JSON de cargo metadata")
+}
+
+#[test]
+fn req_10_every_grammar_feature_is_offered_and_forwarded_down_to_the_engine() {
+    let metadata = workspace_metadata();
+    let grammars = grammar_features(&metadata).unwrap();
+    assert!(grammars.len() >= 7, "{grammars:?}");
+    // El motor ofrece las gramáticas por defecto; `scan` y la CLI las reenvían.
+    let structure = features_of(&metadata, "debtscope-structure").unwrap();
+    for grammar in &grammars {
+        assert!(
+            structure["default"].contains(grammar),
+            "structure: {grammar} no está por defecto"
+        );
+    }
+    for (package, target) in [
+        ("debtscope-scan", "debtscope-structure"),
+        ("debtscope-cli", "debtscope-scan"),
+    ] {
+        let features = features_of(&metadata, package).unwrap();
+        let errors = forwarding_errors(&features, package, target, &grammars);
+        assert!(errors.is_empty(), "{errors:#?}");
+    }
+}
+
+#[test]
+fn req_10_the_ci_tests_each_grammar_feature_alone_and_none() {
+    let metadata = workspace_metadata();
+    let grammars = grammar_features(&metadata).unwrap();
+    let workflow = read(&workspace_root().join(".github/workflows/ci.yml"));
+    let errors = ci_errors(&workflow, &grammars);
+    assert!(errors.is_empty(), "{errors:#?}");
+}
+
+#[test]
+fn req_10_the_feature_checks_detect_missing_forwarding_and_missing_ci_entries() {
+    let grammars = set(&["rust", "python"]);
+    let mut features: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    features.insert("default".into(), vec!["rust".into(), "python".into()]);
+    features.insert("rust".into(), vec!["debtscope-structure/rust".into()]);
+    assert_eq!(
+        forwarding_errors(&features, "pkg", "debtscope-structure", &grammars),
+        ["pkg no ofrece la feature `python`"]
+    );
+    features.insert("python".into(), vec!["otra/python".into()]);
+    assert_eq!(
+        forwarding_errors(&features, "pkg", "debtscope-structure", &grammars),
+        ["pkg: la feature `python` no activa `debtscope-structure/python`"]
+    );
+    features.insert("python".into(), vec!["debtscope-structure/python".into()]);
+    features.insert("default".into(), vec!["rust".into()]);
+    assert_eq!(
+        forwarding_errors(&features, "pkg", "debtscope-structure", &grammars),
+        ["pkg: `python` no está en las features por defecto"]
+    );
+
+    let workflow = "      matrix:\n        feature: [none, rust, swift]\n";
+    assert_eq!(
+        ci_errors(workflow, &grammars),
+        [
+            "la matriz de gramáticas de la CI no incluye `python`",
+            "la matriz de gramáticas de la CI incluye `swift`, que no existe",
+        ]
+    );
+    assert!(ci_errors("        feature: [none, rust, python]", &grammars).is_empty());
+    assert_eq!(ci_grammar_matrix("sin matriz"), BTreeSet::new());
 }
 
 #[test]

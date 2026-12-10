@@ -51,6 +51,30 @@ jobs:
       - run: cargo nextest run --workspace --all-features --no-fail-fast
       - run: cargo test --workspace --doc
 
+  grammars:
+    name: Gramática (${{ matrix.feature }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # Cada gramática sola y ninguna. Una prueba comprueba que la lista está completa.
+        feature: [none, rust, python, typescript, javascript, java, kotlin, swift]
+    env:
+      GRAMMARS: ${{ matrix.feature == 'none' && '' || matrix.feature }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Instalar toolchain fijado
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+      - name: Clippy con solo esta gramática
+        run: cargo clippy --all-targets -p debtscope-structure -p debtscope-scan -p debtscope-cli --no-default-features --features "$GRAMMARS" -- -D warnings
+      - name: Pruebas con solo esta gramática
+        run: cargo nextest run --no-fail-fast -p debtscope-structure -p debtscope-scan -p debtscope-cli --no-default-features --features "$GRAMMARS"
+
   deny:
     name: Licencias y avisos de seguridad
     runs-on: ubuntu-latest

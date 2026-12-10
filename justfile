@@ -56,6 +56,16 @@ doctor:
 oracle-history path:
     ORACLE_PATH="{{path}}" cargo test -p debtscope-cli --test history_oracle live_history_comparison -- --ignored --nocapture
 
+# Repite la matriz de gramáticas de la CI: cada una sola y ninguna (clippy y pruebas)
+[unix]
+grammars:
+    for f in none rust python typescript javascript java kotlin swift; do \
+      g=$([ "$f" = none ] && echo "" || echo "$f"); \
+      echo "== $f"; \
+      cargo clippy --all-targets -p debtscope-structure -p debtscope-scan -p debtscope-cli --no-default-features --features "$g" -- -D warnings || exit 1; \
+      cargo nextest run --no-fail-fast -p debtscope-structure -p debtscope-scan -p debtscope-cli --no-default-features --features "$g" || exit 1; \
+    done
+
 # Compara los adaptadores git y gix sobre un repositorio: just differential <ruta>
 differential path:
     ORACLE_PATH="{{path}}" cargo test -p debtscope-history --features gix,testing --test differential live_differential_comparison --release -- --ignored --nocapture

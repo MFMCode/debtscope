@@ -373,7 +373,9 @@ fn req_06_the_gix_backend_is_a_usage_error_when_it_is_not_built() {
     assert!(result.stderr.contains("--git-backend"), "{}", result.stderr);
 }
 
+// El repositorio sintético tiene Rust y JavaScript.
 #[test]
+#[cfg(all(feature = "rust", feature = "javascript"))]
 fn req_07_the_hotspot_threshold_is_ninety_percent_by_default_and_can_be_changed() {
     let repo = synthetic_repo();
     let quadrants = |extra: &[&str]| {

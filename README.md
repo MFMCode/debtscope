@@ -120,12 +120,24 @@ Herramientas opcionales para desarrollar: [`just`](https://github.com/casey/just
 
 Sin `cargo-nextest` se pueden ejecutar las pruebas con `cargo test --workspace`.
 
+### Compilar con menos gramáticas
+
+La complejidad cognitiva usa una gramática de `tree-sitter` por lenguaje, y cada una pesa entre 0,5 y 4,3 MB en el binario. Todas están activas por defecto; se puede elegir cuáles compilar con una *feature* de Cargo por gramática (`rust`, `python`, `typescript`, `javascript`, `java`, `kotlin` y `swift`; `typescript` incluye también TSX):
+
+```sh
+# solo Rust y Python
+cargo build --release -p debtscope-cli --no-default-features --features rust,python
+```
+
+Los archivos de un lenguaje cuya gramática no se compiló no se pierden: se cuentan igual y su complejidad pasa a ser aproximada, con el motivo `feature_disabled` en el informe. La CI prueba cada gramática sola y ninguna; en local, `just grammars` repite esa matriz.
+
 ## Estructura
 
 ```
 crates/
   core/    Dominio puro (debtscope-core): lenguajes, contador, informe, ventana, churn, hotspots, autores y acoplamiento
   scan/    Recorrido, lectura con límites y paralelismo (debtscope-scan); oráculo y benchmark
+  structure/ Complejidad cognitiva con `tree-sitter`, dirigida por tablas por lenguaje (debtscope-structure)
   history/ Adaptadores de historia de Git: `git` CLI y `gix` opcional (debtscope-history)
   report/  Salidas en terminal y JSON (debtscope-report)
   cli/     Binario `debtscope`; contiene también las pruebas de reglas del repositorio
@@ -139,7 +151,7 @@ openspec/changes/               Propuesta, especificación, diseño, tareas y ve
 .github/workflows/              CI (Ubuntu, macOS y Windows) y mutación
 ```
 
-Los demás crates (`structure`, `deps`, `secrets`, `registry`) se crean cuando empieza su fase.
+Los demás crates (`deps`, `secrets`, `registry`) se crean cuando empieza su fase.
 
 ## Calidad
 

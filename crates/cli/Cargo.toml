@@ -16,8 +16,17 @@ path = "src/main.rs"
 workspace = true
 
 [features]
+default = ["rust", "python", "typescript", "javascript", "java", "kotlin", "swift"]
 # Permite elegir el adaptador `gix` con `--git-backend gix`.
 gix = ["debtscope-history/gix"]
+# Una por gramática de complejidad cognitiva; se reenvían hasta el motor.
+rust = ["debtscope-scan/rust"]
+python = ["debtscope-scan/python"]
+typescript = ["debtscope-scan/typescript"]
+javascript = ["debtscope-scan/javascript"]
+java = ["debtscope-scan/java"]
+kotlin = ["debtscope-scan/kotlin"]
+swift = ["debtscope-scan/swift"]
 
 [dependencies]
 anyhow = "1.0.105"
@@ -25,7 +34,7 @@ clap = { version = "4.6.10", features = ["derive"] }
 debtscope-core = { version = "0.1.0", path = "../core" }
 debtscope-history = { version = "0.1.0", path = "../history" }
 debtscope-report = { version = "0.1.0", path = "../report" }
-debtscope-scan = { version = "0.1.0", path = "../scan" }
+debtscope-scan = { version = "0.1.0", path = "../scan", default-features = false }
 
 [dev-dependencies]
 debtscope-history = { version = "0.1.0", path = "../history", features = ["testing"] }

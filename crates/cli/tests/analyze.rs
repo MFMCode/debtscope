@@ -5,9 +5,11 @@ mod common;
 use std::fs;
 use std::path::Path;
 
+#[cfg(all(feature = "rust", feature = "python"))]
+use common::VERSION;
+use common::run;
 #[cfg(unix)]
 use common::run_with_env;
-use common::{VERSION, run};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -32,7 +34,9 @@ fn path_of(dir: &TempDir) -> &str {
     dir.path().to_str().unwrap()
 }
 
+// Usa archivos de Rust y de Python: solo vale con esas gramáticas compiladas.
 #[test]
+#[cfg(all(feature = "rust", feature = "python"))]
 fn req_04_analyze_prints_the_json_report_of_a_directory() {
     let dir = small_tree();
     let result = run(&["analyze", path_of(&dir), "--format", "json"], None);
@@ -112,6 +116,7 @@ fn req_01_the_global_gitignore_of_the_user_is_respected() {
 }
 
 #[test]
+#[cfg(all(feature = "rust", feature = "python"))]
 fn req_04_the_default_format_is_the_terminal_table() {
     let dir = small_tree();
     let result = run(&["analyze", path_of(&dir)], None);
@@ -190,6 +195,12 @@ fn req_05_the_report_is_identical_for_any_number_of_jobs() {
 }
 
 #[test]
+#[cfg(all(
+    feature = "rust",
+    feature = "python",
+    feature = "typescript",
+    feature = "javascript"
+))]
 fn req_11_the_complexity_in_the_output_follows_the_schema_and_ignores_the_number_of_jobs() {
     let dir = TempDir::new().unwrap();
     // 40 archivos por lenguaje con grammar, 20 scripts de shell y 10 documentos.
@@ -290,6 +301,70 @@ fn req_11_the_complexity_in_the_output_follows_the_schema_and_ignores_the_number
         top.iter()
             .all(|f| f["value"] == json!(3) && f["path"].as_str().unwrap().starts_with("r/f"))
     );
+}
+
+/// Vale con cualquier combinación de gramáticas: cada archivo sale `structural`
+/// si su gramática está compilada y `approximate` con `feature_disabled` si no.
+#[test]
+fn req_10_the_binary_reports_each_grammar_as_structural_or_disabled_by_its_feature() {
+    let dir = TempDir::new().unwrap();
+    let cases = [
+        (
+            "a.rs",
+            "fn a(c: bool) { if c { } }\n",
+            cfg!(feature = "rust"),
+        ),
+        (
+            "a.py",
+            "def a(c):\n    if c:\n        pass\n",
+            cfg!(feature = "python"),
+        ),
+        (
+            "a.ts",
+            "function a(c: boolean) { if (c) { } }\n",
+            cfg!(feature = "typescript"),
+        ),
+        (
+            "a.tsx",
+            "function a(c: boolean) { if (c) { } }\n",
+            cfg!(feature = "typescript"),
+        ),
+        (
+            "a.js",
+            "function a(c) { if (c) { } }\n",
+            cfg!(feature = "javascript"),
+        ),
+        ("a.sh", "if true; then :; fi\n", false),
+    ];
+    for (name, content, _) in cases {
+        write(dir.path(), name, content);
+    }
+    let result = run(
+        &["analyze", path_of(&dir), "-f", "json", "--no-history"],
+        None,
+    );
+    assert_eq!(result.code, 0, "{}", result.stderr);
+    let report: Value = serde_json::from_str(&result.stdout).unwrap();
+    for (name, _, enabled) in cases {
+        let file = report["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["path"] == name)
+            .unwrap();
+        let complexity = &file["complexity"];
+        match (name, enabled) {
+            ("a.sh", _) => assert_eq!(complexity["reason"], json!("no_grammar"), "{name}"),
+            (_, true) => {
+                assert_eq!(complexity["kind"], json!("structural"), "{name}");
+                assert_eq!(complexity["value"], json!(1), "{name}");
+            }
+            (_, false) => {
+                assert_eq!(complexity["kind"], json!("approximate"), "{name}");
+                assert_eq!(complexity["reason"], json!("feature_disabled"), "{name}");
+            }
+        }
+    }
 }
 
 #[test]
