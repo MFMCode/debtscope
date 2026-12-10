@@ -434,6 +434,23 @@ mod tests {
     }
 
     #[test]
+    fn req_06_a_single_date_is_enough_to_make_the_window_manual() {
+        let dir = tree();
+        for (since, until) in [(Some(1_699_000_000), None), (None, Some(1_701_000_000))] {
+            let source = InMemoryHistory::new(vec![commit("one", 1_700_000_000)]);
+            let mut args = args_for(&dir);
+            args.since = since;
+            args.until = until;
+            let (out, _) = analyze_with(&args, &source);
+            let report: serde_json::Value = serde_json::from_str(&out).unwrap();
+            assert_eq!(
+                report["history"]["window"]["reason"], "user_range",
+                "{since:?} {until:?}"
+            );
+        }
+    }
+
+    #[test]
     fn req_06_without_dates_the_query_has_no_time_bounds_and_the_window_is_automatic() {
         let dir = tree();
         let spy = Spy(

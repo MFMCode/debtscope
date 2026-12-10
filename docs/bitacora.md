@@ -113,3 +113,34 @@ Registro por ciclo: qué se pidió al agente, qué se verificó, qué salió mal
 **Limitaciones conocidas, de bajo riesgo y sin corregir.**
 - **Enlace simbólico intercambiado entre el listado y la lectura:** `File::open` sigue enlaces y la biblioteca estándar no ofrece `O_NOFOLLOW` sin `unsafe`. Solo afectaría a los recuentos de un archivo y exige a un atacante con escritura en el árbol analizado. No se lee nada fuera del límite de tamaño.
 - **Nombres de archivo que no son UTF-8 (Linux):** se convierten con pérdida para el informe, y esa ruta ya no coincide con el archivo real, así que se informaría como no legible. No se ha probado, porque macOS no permite crear esos nombres.
+
+## Ciclo 2 (parcial): historia de Git, hotspots, autores y acoplamiento (T-01 a T-13)
+
+**Pedido.** Cerrar los hitos 2.1 a 2.3 de la fase 2 con el adaptador `git` CLI. `gix` queda en el punto de decisión T-14.
+
+**Qué se hizo.** Núcleo puro (fechas, ventana, churn, percentiles y cuadrantes, autores, acoplamiento, exclusiones) probado sin Git; crate `history` con `GitCli`, un analizador de `git log --numstat -z` y `TestRepo` para repositorios sintéticos; opciones en la CLI; JSON versión 2 con su esquema; terminal con las secciones nuevas. 281 pruebas, cobertura del 98,6 % de líneas (los módulos nuevos, entre 98 % y 100 %) y **cero mutantes supervivientes** en los módulos nuevos de `core`, en `history`, en `cli/main.rs`, en `terminal.rs` y en `read.rs`.
+
+**Defectos que encontraron las pruebas y las mediciones** (ninguno lo había previsto el diseño):
+1. **El tope de commits no se podía detectar.** La CLI pedía al adaptador `max_commits` commits y la ventana decidía si se había superado el tope. Con exactamente el tope, nunca lo estaba, y `--max-commits 2` salía como «últimos 12 meses». Lo detectó la prueba de extremo a extremo. Corrección: se piden `max_commits + 1` (documentado en `design.md`, sección 13).
+2. **El decaimiento convertía en cero los repositorios dormidos.** Con la vida media de 90 días y redondeo a 6 decimales, un cambio de hace dos años pesa menos de 1e-6. En `rustc-serialize` (último commit hace 3 años, ventana ampliada hasta 100 commits desde 2015) casi todos los archivos tenían churn 0 y empataban. Corrección: redondeo a **9 cifras significativas** en lugar de decimales fijos, que conserva el orden entre archivos antiguos; en la terminal, el churn pequeño se muestra en notación científica.
+3. **Un control de la prueba de seguridad no controlaba nada.** La prueba de configuración hostil usaba `git status` para comprobar que el programa externo se ejecutaría sin la defensa, pero `core.fsmonitor` no se activa en ese caso. Se cambió por `git diff` con `diff.external`, que sí lo ejecuta. Lección: toda prueba «no ocurre X» necesita un control que demuestre que X ocurre sin la defensa.
+4. **Un mutante equivalente se resolvió simplificando.** Dos mutantes de `percentile_ranks` y `score_files` eran equivalentes; se reescribió el código (`partition`, comienzo de la ventana igual a `start`) en lugar de ignorarlos.
+
+**Validación sobre repositorios reales** (Apple M1 Pro, 8 núcleos, caché caliente):
+
+| Repositorio | Commits | Ventana | Tiempo total | Memoria máxima |
+|---|---|---|---|---|
+| `debtscope` | 38 | todo el historial | < 1 s | — |
+| `ripgrep` | 2381 | últimos 12 meses (174 commits) | 1,2 s | 94 MB |
+| `cargo` | 24 099 | últimos 12 meses (1987 commits, 15 masivos descartados) | 2,8 s | 195 MB (7,8 MB con `--no-history`) |
+| `rustc-serialize` (dormido) | 300 | ampliada a 100 commits, hasta 2015 | < 1 s | — |
+
+- **Oráculo `git log --name-only`:** los 10 archivos con más commits coinciden **10 de 10** en `debtscope` y `ripgrep`, y en un repositorio sintético con binario, borrado, merge y commit masivo. En `cargo`, 7 de 10 coinciden exactamente y 3 difieren por ser archivos renombrados: el oráculo no sigue renombrados (`git log --follow` tampoco sirve de referencia exacta porque cuenta commits masivos que `debtscope` descarta a propósito). Los renombrados los cubre una prueba propia con un caso construido a mano.
+- **Resultado idéntico con `--jobs 1` y `--jobs 8`** en `cargo`, byte a byte.
+- **Cuello de botella: `git`.** De los 2,8 s de `cargo`, 2,6 s son `git log --numstat` con 5001 commits, aunque la ventana de 12 meses solo necesita 1987. Paralelizar la historia con el recorrido ahorraría como mucho 0,2 s (el recorrido tarda 0,19 s), así que **no se hace**. La mejora medida es pedir primero la fecha del último commit y limitar `--since` a 12 meses; queda para el ADR de acceso a Git.
+- **Memoria:** unos 190 MB con 5001 commits de hasta 50 archivos (250 000 cambios con su ruta como `String`). Es el coste de guardar las rutas repetidas; internarlas lo reduciría. Aceptable para el MVP; se anota como limitación.
+- **`build_history`:** 157 ms con 5000 commits y 3000 archivos sintéticos (`criterion`), frente a los 2,6 s de `git`.
+
+**Calibración del umbral (sección 4.2, punto 8).** Con el umbral 0,75 por eje, **`cargo` tiene el 19,2 % de sus archivos elegibles clasificados como hotspot** (268 de 1397). Con 0,80 serían el 14,4 %; con 0,85, el 9,7 %; con 0,90, el 6,0 %; con 0,95, el 2,6 %. El valor de la spec es defendible (ejes independientes darían el 6,25 %; la correlación entre tamaño y cambio lo triplica), pero es una lista larga para una persona. Decisión pendiente del autor, para el ADR de la definición de hotspot.
+
+**Pendiente de la fase 2.** Punto de decisión de `gix` (T-14), y el cierre (T-17): ADR-0006 y ADR-0007, trazabilidad de REQ-06 a REQ-09, `verify-report.md`, README y la CI en verde en los tres sistemas (la parte de Windows, `GIT_CONFIG_GLOBAL=NUL` y las rutas, solo se puede comprobar con el empuje).

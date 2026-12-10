@@ -332,6 +332,21 @@ mod tests {
     }
 
     #[test]
+    fn req_06_the_newline_after_a_header_is_optional_and_only_skipped_there() {
+        let without = format!("{}1\t0\ta.rs\0", header("x", 1, "A", "a@x"));
+        assert_eq!(
+            parse(without.as_bytes(), 50).unwrap()[0].changes,
+            [change("a.rs", 1, 0)]
+        );
+
+        let stray = format!("{}\n1\t0\ta.rs\0\n2\t0\tb.rs\0", header("x", 1, "A", "a@x"));
+        assert!(matches!(
+            parse(stray.as_bytes(), 50),
+            Err(HistoryError::Unusable(_))
+        ));
+    }
+
+    #[test]
     fn req_06_the_last_token_may_lack_its_terminator() {
         let text = format!("{}\n1\t0\ta.rs", header("x", 1, "A", "a@x"));
         assert_eq!(

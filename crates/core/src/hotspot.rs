@@ -76,7 +76,7 @@ pub fn percentile_ranks(values: &[f64]) -> Vec<f64> {
     let mut ranks = vec![0.0; rounded.len()];
     let mut start = 0;
     while start < order.len() {
-        let mut end = start + 1;
+        let mut end = start;
         while end < order.len() && rounded[order[end]] == rounded[order[start]] {
             end += 1;
         }
@@ -111,10 +111,9 @@ pub fn score_files(files: &[(f64, Complexity)], threshold: f64) -> Vec<HotspotSc
     let churn_ranks = percentile_ranks(&files.iter().map(|file| file.0).collect::<Vec<_>>());
 
     let mut complexity_ranks = vec![0.0; files.len()];
-    for structural in [true, false] {
-        let members: Vec<usize> = (0..files.len())
-            .filter(|index| files[*index].1.is_structural() == structural)
-            .collect();
+    let (structural, approximate): (Vec<usize>, Vec<usize>) =
+        (0..files.len()).partition(|index| files[*index].1.is_structural());
+    for members in [structural, approximate] {
         let values: Vec<f64> = members
             .iter()
             .map(|index| files[*index].1.value() as f64)
@@ -316,6 +315,14 @@ mod tests {
         assert_eq!(scores[2].complexity, Complexity::Structural(1));
         assert!(scores[2].reason.ends_with("(cognitive complexity)"));
         assert!(scores[0].reason.ends_with("(lines of code, approximate)"));
+    }
+
+    #[test]
+    fn req_07_quadrants_have_the_published_names() {
+        assert_eq!(Quadrant::Hotspot.as_str(), "hotspot");
+        assert_eq!(Quadrant::ActiveSimple.as_str(), "active_simple");
+        assert_eq!(Quadrant::ComplexStable.as_str(), "complex_stable");
+        assert_eq!(Quadrant::Stable.as_str(), "stable");
     }
 
     #[test]

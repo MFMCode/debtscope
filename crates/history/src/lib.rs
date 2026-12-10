@@ -37,7 +37,7 @@ const REDIRECTING_VARIABLES: &[&str] = &[
 ];
 
 /// Bytes de la salida de error de `git` que se conservan.
-const MAX_STDERR_BYTES: u64 = 64 * 1024;
+const MAX_STDERR_BYTES: u64 = 65_536;
 
 /// Longitud máxima del mensaje de un error de `git`.
 const MAX_MESSAGE_CHARS: usize = 200;
@@ -417,6 +417,56 @@ mod tests {
         assert_eq!(
             GitCli::new(dir.path()).commits(&query()),
             Err(HistoryError::NotARepository)
+        );
+    }
+
+    #[test]
+    fn req_06_error_messages_are_one_short_line() {
+        assert_eq!(one_line("\n  \nfatal: first\nsecond\n"), "fatal: first");
+        assert_eq!(one_line("   padded   \nnext"), "padded");
+        assert_eq!(one_line(""), "unknown error");
+        assert_eq!(one_line(" \n \n"), "unknown error");
+        let long = "x".repeat(500);
+        assert_eq!(one_line(&long).chars().count(), 200);
+    }
+
+    #[test]
+    fn req_06_git_errors_are_mapped_by_their_message() {
+        assert_eq!(
+            error_from_stderr(
+                "fatal: not a git repository (or any of the parent directories): .git"
+            ),
+            HistoryError::NotARepository
+        );
+        assert_eq!(
+            error_from_stderr("fatal: your current branch 'main' does not have any commits yet"),
+            HistoryError::NoCommits
+        );
+        assert_eq!(
+            error_from_stderr(
+                "fatal: detected dubious ownership in repository at '/x'\nTo add an exception..."
+            ),
+            HistoryError::Unusable(
+                "fatal: detected dubious ownership in repository at '/x'".to_string()
+            )
+        );
+        assert_eq!(
+            error_from_stderr("FATAL: Not A Git Repository"),
+            HistoryError::NotARepository
+        );
+    }
+
+    #[test]
+    fn req_06_deleted_files_appear_as_changes_with_only_deleted_lines() {
+        let repo = TestRepo::init();
+        repo.write("gone.rs", "a\nb\nc\n");
+        repo.commit(1_700_000_000, ANA, "add");
+        repo.remove("gone.rs");
+        repo.commit(1_700_000_100, ANA, "remove");
+        let change = &commits(&repo)[0].changes[0];
+        assert_eq!(
+            (change.path.as_str(), change.added, change.deleted),
+            ("gone.rs", 0, 3)
         );
     }
 

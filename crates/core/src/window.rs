@@ -298,6 +298,66 @@ mod tests {
     }
 
     #[test]
+    fn req_06_reasons_have_the_published_names() {
+        assert_eq!(WindowReason::Last12Months.as_str(), "last_12_months");
+        assert_eq!(
+            WindowReason::ExtendedToMinCommits.as_str(),
+            "extended_to_min_commits"
+        );
+        assert_eq!(WindowReason::WholeHistory.as_str(), "whole_history");
+        assert_eq!(
+            WindowReason::CappedAtMaxCommits.as_str(),
+            "capped_at_max_commits"
+        );
+        assert_eq!(WindowReason::UserRange.as_str(), "user_range");
+    }
+
+    #[test]
+    fn req_06_exactly_the_maximum_in_the_last_year_is_not_a_cap() {
+        let commits = spread(0, 10, NOW, 100 * DAY);
+        let params = WindowParams {
+            max_commits: 10,
+            ..WindowParams::default()
+        };
+        let (window, used) = select_window(&commits, &params).unwrap();
+        assert_eq!(
+            (window.reason, used.len()),
+            (WindowReason::Last12Months, 10)
+        );
+        assert_eq!(window.since, NOW - 365 * DAY);
+
+        let one_more = spread(0, 11, NOW, 100 * DAY);
+        let (window, used) = select_window(&one_more, &params).unwrap();
+        assert_eq!(
+            (window.reason, used.len()),
+            (WindowReason::CappedAtMaxCommits, 10)
+        );
+    }
+
+    #[test]
+    fn req_06_exactly_the_maximum_inside_a_user_range_is_not_a_cap() {
+        let commits = spread(0, 10, 10_000, 1000);
+        let range = |max_commits| WindowParams {
+            request: WindowRequest::Range {
+                since: Some(0),
+                until: None,
+            },
+            max_commits,
+            ..WindowParams::default()
+        };
+        let (window, used) = select_window(&commits, &range(10)).unwrap();
+        assert_eq!(
+            (window.reason, used.len(), window.since),
+            (WindowReason::UserRange, 10, 0)
+        );
+        let (window, used) = select_window(&commits, &range(9)).unwrap();
+        assert_eq!(
+            (window.reason, used.len()),
+            (WindowReason::CappedAtMaxCommits, 9)
+        );
+    }
+
+    #[test]
     fn req_06_a_single_commit_is_a_whole_history_window_of_zero_width() {
         let commits = [commit(1, NOW)];
         let (window, used) = auto(&commits);
