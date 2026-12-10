@@ -22,7 +22,7 @@ La complejidad de una **unidad** es la suma de los incrementos de las estructura
 
 **Funciones anidadas.** No suman por sí mismas, pero suben el nivel, y su complejidad se suma a la de la función que las contiene.
 
-**No suman nunca:** `try`, `finally`, la propia función, `return` y salidas tempranas, `break` y `continue` sin etiqueta, las ramas individuales de un `switch`, `match` o `when`, los operadores de coalescencia nula y de propagación (`??`, `?.`, `?` de Rust, `?:` de Kotlin) y `await`.
+**No suman nunca:** la recursión (diferencia conocida D-01 con SonarSource, que suma 1 por cada función de un ciclo de llamadas), `try`, `finally`, la propia función, `return` y salidas tempranas, `break` y `continue` sin etiqueta, las ramas individuales de un `switch`, `match` o `when`, los operadores de coalescencia nula y de propagación (`??`, `?.`, `?` de Rust, `?:` de Kotlin) y `await`.
 
 **Agregación.** El valor de un archivo es la suma de todas sus unidades (`<module>` incluido). La *peor función* es la unidad de mayor valor; si hay empate, la que empieza antes.
 

@@ -39,7 +39,7 @@ Las seis compilan juntas en unos 12 s (28 s de CPU) y todas aceptan su muestra s
 - Recalibración del umbral de hotspot con la complejidad cognitiva (compromiso del ADR-0006).
 
 ### Fuera
-- Recursión (directa e indirecta), excepciones del Apéndice A del documento de SonarSource (funciones «declarativas» de JavaScript y decoradores de Python) y cualquier análisis entre archivos: ver «Diferencias conocidas».
+- Recursión (directa e indirecta; ver D-01), excepciones del Apéndice A del documento de SonarSource (funciones «declarativas» de JavaScript y decoradores de Python) y cualquier análisis entre archivos: ver «Diferencias conocidas».
 - Complejidad ciclomática (REQ-12 la deja para después de longitud y anidamiento).
 - Hotspots por función (exige `git log -L`; trabajo futuro de la spec).
 - Excluir el código de pruebas de la complejidad.
@@ -51,7 +51,7 @@ Las seis compilan juntas en unos 12 s (28 s de CPU) y todas aceptan su muestra s
 | # | Decisión | Alternativa descartada | Motivo |
 |---|---|---|---|
 | 1 | **Unidad = función de nivel superior.** Las funciones anidadas y las expresiones lambda cuentan dentro de la que las contiene y suben el nivel de anidamiento, como en el documento de SonarSource. El código fuera de cualquier función es la unidad `<module>` | Una unidad por cada función anidada | Es la definición publicada y la que reproducen los ejemplos del oráculo |
-| 2 | **Sin recursión** | Detectar llamadas recursivas | Exige resolver nombres y llamadas (`self.f()`, `Self::f()`, métodos con el mismo nombre en otra clase) y daría falsos positivos con solo la sintaxis. Se documenta como diferencia conocida (D-01) |
+| 2 | **Sin recursión, de ninguna clase** | Detectar la recursión directa de funciones sueltas y de métodos con `self` o `this` | La recursión directa de una función suelta es fácil, pero en los métodos exige saber de qué tipo es el receptor (`self.items.len()` delega y `self.left.visit()` recorre un árbol, y son sintácticamente iguales); la indirecta exige un grafo de llamadas entre archivos. Una versión parcial detectaría unos casos y no otros, con resultados difíciles de explicar (RNF-06). Se documenta como diferencia conocida (D-01) y como trabajo futuro |
 | 3 | **Sin las excepciones del Apéndice A** | Implementarlas | Son lógica específica de un lenguaje y el motor no la admite (REQ-10.2). Se documentan (D-02) |
 | 4 | **Los archivos con errores de sintaxis siguen siendo `Structural` con `partial: true`** | Pasarlos a `Approximate` | `tree-sitter` recupera la mayor parte de la estructura; se cuenta lo que se entiende y se avisa. Solo si el análisis agota el tiempo el archivo pasa a `Approximate` |
 | 5 | **Un archivo `Approximate` dice por qué** (`no_grammar`, `feature_disabled`, `timeout`) | Solo la etiqueta | RNF-06: cada número indica su origen |
@@ -64,7 +64,7 @@ Las seis compilan juntas en unos 12 s (28 s de CPU) y todas aceptan su muestra s
 
 ## Diferencias conocidas con SonarSource (se publican en el informe de verificación)
 
-- **D-01.** Sin recursión: una función recursiva puntúa menos que con SonarSource.
+- **D-01.** Sin recursión: una función recursiva, directa o indirecta, puntúa menos que con SonarSource (+1 por función del ciclo). No se detecta ni siquiera la directa, para que el comportamiento sea uniforme en todos los lenguajes. Decisión del autor.
 - **D-02.** Sin las excepciones del Apéndice A: una función de JavaScript que solo declara otras y un decorador de Python puntúan más.
 - **D-03.** El código de pruebas cuenta: en Rust, los módulos de pruebas del mismo archivo elevan la complejidad del archivo.
 - **D-04.** Macros de Rust: la lógica que solo existe dentro de una macro no se cuenta.
