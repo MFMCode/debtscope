@@ -1,0 +1,21 @@
+--- crates/core/src/time.rs
++++ replace + with * in unix_from_civil
+@@ -88,17 +88,17 @@
+     }
+ }
+ 
+ /// Instante Unix de una fecha y hora civiles UTC.
+ pub fn unix_from_civil(civil: Civil) -> i64 {
+     days_from_civil(civil.year, civil.month, civil.day) * SECONDS_PER_DAY
+         + i64::from(civil.hour) * 3600
+         + i64::from(civil.minute) * 60
+-        + i64::from(civil.second)
++        * /* ~ changed by cargo-mutants ~ */ i64::from(civil.second)
+ }
+ 
+ /// Formato `AAAA-MM-DDTHH:MM:SSZ`.
+ pub fn format_rfc3339(timestamp: i64) -> String {
+     let c = civil_from_unix(timestamp);
+     format!(
+         "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
+         c.year, c.month, c.day, c.hour, c.minute, c.second

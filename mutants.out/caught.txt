@@ -1,0 +1,188 @@
+crates/core/src/time.rs:30:5: replace is_leap_year -> bool with true
+crates/core/src/time.rs:30:5: replace is_leap_year -> bool with false
+crates/core/src/time.rs:30:40: replace || with && in is_leap_year
+crates/core/src/time.rs:30:20: replace && with || in is_leap_year
+crates/core/src/time.rs:30:15: replace == with != in is_leap_year
+crates/core/src/time.rs:30:11: replace % with / in is_leap_year
+crates/core/src/time.rs:30:11: replace % with + in is_leap_year
+crates/core/src/time.rs:30:34: replace != with == in is_leap_year
+crates/core/src/time.rs:30:28: replace % with / in is_leap_year
+crates/core/src/time.rs:30:28: replace % with + in is_leap_year
+crates/core/src/time.rs:30:54: replace == with != in is_leap_year
+crates/core/src/time.rs:30:48: replace % with / in is_leap_year
+crates/core/src/time.rs:30:48: replace % with + in is_leap_year
+crates/core/src/time.rs:34:5: replace days_in_month -> u32 with 0
+crates/core/src/time.rs:34:5: replace days_in_month -> u32 with 1
+crates/core/src/time.rs:36:9: delete match arm 2 in days_in_month
+crates/core/src/time.rs:37:9: delete match arm 4 | 6 | 9 | 11 in days_in_month
+crates/core/src/time.rs:35:14: replace match guard is_leap_year(year) with true in days_in_month
+crates/core/src/time.rs:35:14: replace match guard is_leap_year(year) with false in days_in_month
+crates/core/src/time.rs:44:5: replace days_from_civil -> i64 with 0
+crates/core/src/time.rs:44:5: replace days_from_civil -> i64 with 1
+crates/core/src/time.rs:44:5: replace days_from_civil -> i64 with -1
+crates/core/src/time.rs:44:25: replace <= with > in days_from_civil
+crates/core/src/time.rs:44:37: replace - with + in days_from_civil
+crates/core/src/time.rs:44:37: replace - with / in days_from_civil
+crates/core/src/time.rs:46:28: replace - with + in days_from_civil
+crates/core/src/time.rs:46:28: replace - with / in days_from_civil
+crates/core/src/time.rs:46:34: replace * with + in days_from_civil
+crates/core/src/time.rs:46:34: replace * with / in days_from_civil
+crates/core/src/time.rs:47:42: replace > with == in days_from_civil
+crates/core/src/time.rs:47:42: replace > with < in days_from_civil
+crates/core/src/time.rs:47:42: replace > with >= in days_from_civil
+crates/core/src/time.rs:47:54: replace - with + in days_from_civil
+crates/core/src/time.rs:47:54: replace - with / in days_from_civil
+crates/core/src/time.rs:47:73: replace + with - in days_from_civil
+crates/core/src/time.rs:47:73: replace + with * in days_from_civil
+crates/core/src/time.rs:48:68: replace - with + in days_from_civil
+crates/core/src/time.rs:48:68: replace - with / in days_from_civil
+crates/core/src/time.rs:48:51: replace + with - in days_from_civil
+crates/core/src/time.rs:48:51: replace + with * in days_from_civil
+crates/core/src/time.rs:48:47: replace / with % in days_from_civil
+crates/core/src/time.rs:48:47: replace / with * in days_from_civil
+crates/core/src/time.rs:48:42: replace + with - in days_from_civil
+crates/core/src/time.rs:48:42: replace + with * in days_from_civil
+crates/core/src/time.rs:48:28: replace * with + in days_from_civil
+crates/core/src/time.rs:48:28: replace * with / in days_from_civil
+crates/core/src/time.rs:49:78: replace + with - in days_from_civil
+crates/core/src/time.rs:49:78: replace + with * in days_from_civil
+crates/core/src/time.rs:49:58: replace - with + in days_from_civil
+crates/core/src/time.rs:49:58: replace - with / in days_from_civil
+crates/core/src/time.rs:49:40: replace + with - in days_from_civil
+crates/core/src/time.rs:49:40: replace + with * in days_from_civil
+crates/core/src/time.rs:49:34: replace * with + in days_from_civil
+crates/core/src/time.rs:49:34: replace * with / in days_from_civil
+crates/core/src/time.rs:49:54: replace / with % in days_from_civil
+crates/core/src/time.rs:49:54: replace / with * in days_from_civil
+crates/core/src/time.rs:49:72: replace / with % in days_from_civil
+crates/core/src/time.rs:49:72: replace / with * in days_from_civil
+crates/core/src/time.rs:50:32: replace - with + in days_from_civil
+crates/core/src/time.rs:50:32: replace - with / in days_from_civil
+crates/core/src/time.rs:50:19: replace + with - in days_from_civil
+crates/core/src/time.rs:50:19: replace + with * in days_from_civil
+crates/core/src/time.rs:50:9: replace * with + in days_from_civil
+crates/core/src/time.rs:50:9: replace * with / in days_from_civil
+crates/core/src/time.rs:55:5: replace civil_from_days -> (i64, u32, u32) with (0, 0, 0)
+crates/core/src/time.rs:55:5: replace civil_from_days -> (i64, u32, u32) with (0, 0, 1)
+crates/core/src/time.rs:55:5: replace civil_from_days -> (i64, u32, u32) with (0, 1, 0)
+crates/core/src/time.rs:55:5: replace civil_from_days -> (i64, u32, u32) with (0, 1, 1)
+crates/core/src/time.rs:55:5: replace civil_from_days -> (i64, u32, u32) with (1, 0, 0)
+crates/core/src/time.rs:55:5: replace civil_from_days -> (i64, u32, u32) with (1, 0, 1)
+crates/core/src/time.rs:55:5: replace civil_from_days -> (i64, u32, u32) with (1, 1, 0)
+crates/core/src/time.rs:55:5: replace civil_from_days -> (i64, u32, u32) with (1, 1, 1)
+crates/core/src/time.rs:55:5: replace civil_from_days -> (i64, u32, u32) with (-1, 0, 0)
+crates/core/src/time.rs:55:5: replace civil_from_days -> (i64, u32, u32) with (-1, 0, 1)
+crates/core/src/time.rs:55:5: replace civil_from_days -> (i64, u32, u32) with (-1, 1, 0)
+crates/core/src/time.rs:55:5: replace civil_from_days -> (i64, u32, u32) with (-1, 1, 1)
+crates/core/src/time.rs:55:24: replace + with - in civil_from_days
+crates/core/src/time.rs:55:24: replace + with * in civil_from_days
+crates/core/src/time.rs:57:30: replace - with + in civil_from_days
+crates/core/src/time.rs:57:30: replace - with / in civil_from_days
+crates/core/src/time.rs:57:36: replace * with + in civil_from_days
+crates/core/src/time.rs:57:36: replace * with / in civil_from_days
+crates/core/src/time.rs:59:87: replace / with % in civil_from_days
+crates/core/src/time.rs:59:87: replace / with * in civil_from_days
+crates/core/src/time.rs:59:63: replace - with + in civil_from_days
+crates/core/src/time.rs:59:63: replace - with / in civil_from_days
+crates/core/src/time.rs:59:41: replace + with - in civil_from_days
+crates/core/src/time.rs:59:41: replace + with * in civil_from_days
+crates/core/src/time.rs:59:21: replace - with + in civil_from_days
+crates/core/src/time.rs:59:21: replace - with / in civil_from_days
+crates/core/src/time.rs:59:34: replace / with % in civil_from_days
+crates/core/src/time.rs:59:34: replace / with * in civil_from_days
+crates/core/src/time.rs:59:54: replace / with % in civil_from_days
+crates/core/src/time.rs:59:54: replace / with * in civil_from_days
+crates/core/src/time.rs:59:76: replace / with % in civil_from_days
+crates/core/src/time.rs:59:76: replace / with * in civil_from_days
+crates/core/src/time.rs:60:34: replace - with + in civil_from_days
+crates/core/src/time.rs:60:34: replace - with / in civil_from_days
+crates/core/src/time.rs:60:73: replace - with + in civil_from_days
+crates/core/src/time.rs:60:73: replace - with / in civil_from_days
+crates/core/src/time.rs:60:55: replace + with - in civil_from_days
+crates/core/src/time.rs:60:55: replace + with * in civil_from_days
+crates/core/src/time.rs:60:41: replace * with + in civil_from_days
+crates/core/src/time.rs:60:41: replace * with / in civil_from_days
+crates/core/src/time.rs:60:69: replace / with % in civil_from_days
+crates/core/src/time.rs:60:69: replace / with * in civil_from_days
+crates/core/src/time.rs:60:87: replace / with % in civil_from_days
+crates/core/src/time.rs:60:87: replace / with * in civil_from_days
+crates/core/src/time.rs:61:45: replace / with % in civil_from_days
+crates/core/src/time.rs:61:45: replace / with * in civil_from_days
+crates/core/src/time.rs:61:40: replace + with - in civil_from_days
+crates/core/src/time.rs:61:40: replace + with * in civil_from_days
+crates/core/src/time.rs:61:26: replace * with + in civil_from_days
+crates/core/src/time.rs:61:26: replace * with / in civil_from_days
+crates/core/src/time.rs:62:57: replace + with - in civil_from_days
+crates/core/src/time.rs:62:57: replace + with * in civil_from_days
+crates/core/src/time.rs:62:27: replace - with + in civil_from_days
+crates/core/src/time.rs:62:27: replace - with / in civil_from_days
+crates/core/src/time.rs:62:53: replace / with % in civil_from_days
+crates/core/src/time.rs:62:53: replace / with * in civil_from_days
+crates/core/src/time.rs:62:48: replace + with - in civil_from_days
+crates/core/src/time.rs:62:48: replace + with * in civil_from_days
+crates/core/src/time.rs:62:34: replace * with + in civil_from_days
+crates/core/src/time.rs:62:34: replace * with / in civil_from_days
+crates/core/src/time.rs:63:32: replace < with == in civil_from_days
+crates/core/src/time.rs:63:32: replace < with > in civil_from_days
+crates/core/src/time.rs:63:32: replace < with <= in civil_from_days
+crates/core/src/time.rs:64:21: replace + with - in civil_from_days
+crates/core/src/time.rs:64:21: replace + with * in civil_from_days
+crates/core/src/time.rs:66:21: replace - with + in civil_from_days
+crates/core/src/time.rs:66:21: replace - with / in civil_from_days
+crates/core/src/time.rs:68:40: replace + with - in civil_from_days
+crates/core/src/time.rs:68:40: replace + with * in civil_from_days
+crates/core/src/time.rs:68:28: replace + with - in civil_from_days
+crates/core/src/time.rs:68:28: replace + with * in civil_from_days
+crates/core/src/time.rs:68:34: replace * with + in civil_from_days
+crates/core/src/time.rs:68:34: replace * with / in civil_from_days
+crates/core/src/time.rs:68:58: replace <= with > in civil_from_days
+crates/core/src/time.rs:85:30: replace / with % in civil_from_unix
+crates/core/src/time.rs:85:30: replace / with * in civil_from_unix
+crates/core/src/time.rs:86:39: replace / with % in civil_from_unix
+crates/core/src/time.rs:86:39: replace / with * in civil_from_unix
+crates/core/src/time.rs:86:32: replace % with / in civil_from_unix
+crates/core/src/time.rs:86:32: replace % with + in civil_from_unix
+crates/core/src/time.rs:87:32: replace % with / in civil_from_unix
+crates/core/src/time.rs:87:32: replace % with + in civil_from_unix
+crates/core/src/time.rs:93:5: replace unix_from_civil -> i64 with 0
+crates/core/src/time.rs:93:5: replace unix_from_civil -> i64 with 1
+crates/core/src/time.rs:93:5: replace unix_from_civil -> i64 with -1
+crates/core/src/time.rs:96:9: replace + with - in unix_from_civil
+crates/core/src/time.rs:96:9: replace + with * in unix_from_civil
+crates/core/src/time.rs:95:9: replace + with - in unix_from_civil
+crates/core/src/time.rs:95:9: replace + with * in unix_from_civil
+crates/core/src/time.rs:94:9: replace + with - in unix_from_civil
+crates/core/src/time.rs:94:9: replace + with * in unix_from_civil
+crates/core/src/time.rs:93:57: replace * with + in unix_from_civil
+crates/core/src/time.rs:93:57: replace * with / in unix_from_civil
+crates/core/src/time.rs:94:33: replace * with + in unix_from_civil
+crates/core/src/time.rs:94:33: replace * with / in unix_from_civil
+crates/core/src/time.rs:95:35: replace * with + in unix_from_civil
+crates/core/src/time.rs:95:35: replace * with / in unix_from_civil
+crates/core/src/time.rs:101:5: replace format_rfc3339 -> String with String::new()
+crates/core/src/time.rs:101:5: replace format_rfc3339 -> String with "xyzzy".into()
+crates/core/src/time.rs:110:5: replace parse_date -> Result<i64, TimeError> with Ok(0)
+crates/core/src/time.rs:110:5: replace parse_date -> Result<i64, TimeError> with Ok(1)
+crates/core/src/time.rs:110:5: replace parse_date -> Result<i64, TimeError> with Ok(-1)
+crates/core/src/time.rs:115:9: replace && with || in parse_date
+crates/core/src/time.rs:114:9: replace && with || in parse_date
+crates/core/src/time.rs:113:9: replace && with || in parse_date
+crates/core/src/time.rs:112:35: replace == with != in parse_date
+crates/core/src/time.rs:113:21: replace == with != in parse_date
+crates/core/src/time.rs:114:21: replace == with != in parse_date
+crates/core/src/time.rs:118:59: replace || with && in parse_date
+crates/core/src/time.rs:118:45: replace || with && in parse_date
+crates/core/src/time.rs:118:40: replace == with != in parse_date
+crates/core/src/time.rs:118:54: replace == with != in parse_date
+crates/core/src/time.rs:119:8: delete ! in parse_date
+crates/core/src/time.rs:125:46: replace || with && in parse_date
+crates/core/src/time.rs:125:35: replace || with && in parse_date
+crates/core/src/time.rs:125:8: delete ! in parse_date
+crates/core/src/time.rs:125:42: replace < with == in parse_date
+crates/core/src/time.rs:125:42: replace < with > in parse_date
+crates/core/src/time.rs:125:42: replace < with <= in parse_date
+crates/core/src/time.rs:125:53: replace > with == in parse_date
+crates/core/src/time.rs:125:53: replace > with < in parse_date
+crates/core/src/time.rs:125:53: replace > with >= in parse_date
+crates/core/src/time.rs:128:42: replace * with + in parse_date
+crates/core/src/time.rs:128:42: replace * with / in parse_date

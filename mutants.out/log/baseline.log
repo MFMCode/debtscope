@@ -1,0 +1,220 @@
+
+*** baseline
+
+*** /Users/miguelfm/.rustup/toolchains/1.100.1-aarch64-apple-darwin/bin/cargo nextest run --no-run --verbose --package=debtscope-core@0.1.0
+   Compiling libc v0.2.191
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling rand_core v0.10.1
+   Compiling cfg-if v1.0.5
+   Compiling getrandom v0.4.4
+   Compiling rustix v1.1.6
+   Compiling bitflags v2.13.2
+   Compiling autocfg v1.5.1
+   Compiling serde_core v1.0.230
+   Compiling serde v1.0.230
+   Compiling once_cell v1.21.4
+   Compiling fastrand v2.5.0
+   Compiling num-traits v0.2.19
+   Compiling thiserror v2.0.21
+   Compiling fnv v1.0.7
+   Compiling bit-vec v0.10.2
+   Compiling quick-error v1.2.3
+   Compiling bit-set v0.11.1
+   Compiling rand_xorshift v0.5.0
+   Compiling chacha20 v0.10.2
+   Compiling regex-syntax v0.8.12
+   Compiling unarray v0.1.4
+   Compiling core_detect v1.0.0
+   Compiling syn v3.0.10
+   Compiling errno v0.3.15
+   Compiling wait-timeout v0.2.1
+   Compiling serde_derive v1.0.230
+   Compiling thiserror-impl v2.0.21
+   Compiling rand v0.10.5
+   Compiling tempfile v3.27.0
+   Compiling rusty-fork v0.3.1
+   Compiling proptest v1.12.0
+   Compiling debtscope-core v0.1.0 (/Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/crates/core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.36s
+
+*** result: Success
+
+*** /Users/miguelfm/.rustup/toolchains/1.100.1-aarch64-apple-darwin/bin/cargo nextest run --verbose --package=debtscope-core@0.1.0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s
+────────────
+ Nextest run ID 7db5a410-4fca-443c-a248-b99ceea205f8 with nextest profile: default
+    Starting 56 tests across 1 binary
+       START [         ] ( 1/56) debtscope-core analyze::tests::req_02_char_literals_are_measured_and_lifetimes_only_consume_the_quote
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact analyze::tests::req_02_char_literals_are_measured_and_lifetimes_only_consume_the_quote --nocapture
+       START [         ] ( 1/56) debtscope-core analyze::tests::req_02_blank_lines_inside_comments_and_strings_are_not_blank
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact analyze::tests::req_02_blank_lines_inside_comments_and_strings_are_not_blank --nocapture
+       START [         ] ( 1/56) debtscope-core analyze::tests::req_02_an_escaped_quote_at_the_end_of_a_line_keeps_the_string_open
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact analyze::tests::req_02_an_escaped_quote_at_the_end_of_a_line_keeps_the_string_open --nocapture
+       START [         ] ( 1/56) debtscope-core analyze::tests::req_02_block_comments_mixed_with_code
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact analyze::tests::req_02_block_comments_mixed_with_code --nocapture
+       START [         ] ( 1/56) debtscope-core analyze::tests::req_02_every_language_in_the_table_has_a_sample_that_exercises_its_syntax
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact analyze::tests::req_02_every_language_in_the_table_has_a_sample_that_exercises_its_syntax --nocapture
+       START [         ] ( 1/56) debtscope-core analyze::tests::req_02_classifies_blank_comment_and_code_lines
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact analyze::tests::req_02_classifies_blank_comment_and_code_lines --nocapture
+       START [         ] ( 1/56) debtscope-core analyze::tests::req_02_comment_markers_inside_strings_are_code
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact analyze::tests::req_02_comment_markers_inside_strings_are_code --nocapture
+       START [         ] ( 1/56) debtscope-core analyze::tests::req_02_crlf_and_lf_give_the_same_counts
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact analyze::tests::req_02_crlf_and_lf_give_the_same_counts --nocapture
+        PASS [   0.029s] ( 1/56) debtscope-core analyze::tests::req_02_blank_lines_inside_comments_and_strings_are_not_blank
+       START [         ] ( 2/56) debtscope-core analyze::tests::req_02_handles_crlf_missing_final_newline_empty_input_and_bom
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact analyze::tests::req_02_handles_crlf_missing_final_newline_empty_input_and_bom --nocapture
+        PASS [   0.038s] ( 2/56) debtscope-core analyze::tests::req_02_block_comments_mixed_with_code
+       START [         ] ( 3/56) debtscope-core analyze::tests::req_02_html_only_exact_script_and_style_tags_open_raw_text
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact analyze::tests::req_02_html_only_exact_script_and_style_tags_open_raw_text --nocapture
+        PASS [   0.047s] ( 3/56) debtscope-core analyze::tests::req_02_an_escaped_quote_at_the_end_of_a_line_keeps_the_string_open
+       START [         ] ( 4/56) debtscope-core analyze::tests::req_02_html_raw_text_can_open_in_the_middle_of_a_line
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact analyze::tests::req_02_html_raw_text_can_open_in_the_middle_of_a_line --nocapture
+        PASS [   0.056s] ( 4/56) debtscope-core analyze::tests::req_02_char_literals_are_measured_and_lifetimes_only_consume_the_quote
+       START [         ] ( 5/56) debtscope-core analyze::tests::req_02_html_raw_text_elements_ignore_case_and_close_on_the_same_line
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact analyze::tests::req_02_html_raw_text_elements_ignore_case_and_close_on_the_same_line --nocapture
+        PASS [   0.065s] ( 5/56) debtscope-core analyze::tests::req_02_comment_markers_inside_strings_are_code
+       START [         ] ( 6/56) debtscope-core analyze::tests::req_02_html_raw_text_lines_without_any_whitespace_are_still_code
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact analyze::tests::req_02_html_raw_text_lines_without_any_whitespace_are_still_code --nocapture
+        PASS [   0.073s] ( 6/56) debtscope-core analyze::tests::req_02_crlf_and_lf_give_the_same_counts
+       START [         ] ( 7/56) debtscope-core analyze::tests::req_02_html_script_and_style_content_is_code_even_with_comment_lookalikes
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact analyze::tests::req_02_html_script_and_style_content_is_code_even_with_comment_lookalikes --nocapture
+        PASS [   0.074s] ( 7/56) debtscope-core analyze::tests::req_02_classifies_blank_comment_and_code_lines
+       START [         ] ( 8/56) debtscope-core analyze::tests::req_02_html_unclosed_script_and_unclosed_comment_inside_it_do_not_swallow_the_file
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact analyze::tests::req_02_html_unclosed_script_and_unclosed_comment_inside_it_do_not_swallow_the_file --nocapture
+        PASS [   0.054s] ( 8/56) debtscope-core analyze::tests::req_02_handles_crlf_missing_final_newline_empty_input_and_bom
+       START [         ] ( 9/56) debtscope-core analyze::tests::req_02_markdown_counts_text_as_comments
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact analyze::tests::req_02_markdown_counts_text_as_comments --nocapture
+        PASS [   0.054s] ( 9/56) debtscope-core analyze::tests::req_02_html_only_exact_script_and_style_tags_open_raw_text
+       START [         ] (10/56) debtscope-core analyze::tests::req_02_multiline_strings_are_code_and_single_line_strings_end_at_the_newline
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact analyze::tests::req_02_multiline_strings_are_code_and_single_line_strings_end_at_the_newline --nocapture
+        PASS [   0.054s] (10/56) debtscope-core analyze::tests::req_02_html_raw_text_can_open_in_the_middle_of_a_line
+       START [         ] (11/56) debtscope-core analyze::tests::req_02_nested_block_comments_only_where_the_language_allows_them
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact analyze::tests::req_02_nested_block_comments_only_where_the_language_allows_them --nocapture
+        PASS [   0.111s] (11/56) debtscope-core analyze::tests::req_02_every_language_in_the_table_has_a_sample_that_exercises_its_syntax
+       START [         ] (12/56) debtscope-core analyze::tests::req_02_nesting_depth_is_tracked_across_several_levels
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact analyze::tests::req_02_nesting_depth_is_tracked_across_several_levels --nocapture
+        PASS [   0.059s] (12/56) debtscope-core analyze::tests::req_02_html_raw_text_lines_without_any_whitespace_are_still_code
+       START [         ] (13/56) debtscope-core analyze::tests::req_02_never_panics_and_accounts_for_every_line
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact analyze::tests::req_02_never_panics_and_accounts_for_every_line --nocapture
+        PASS [   0.076s] (13/56) debtscope-core analyze::tests::req_02_html_raw_text_elements_ignore_case_and_close_on_the_same_line
+       START [         ] (14/56) debtscope-core analyze::tests::req_02_raw_string_openings_are_recognised_only_at_a_word_boundary
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact analyze::tests::req_02_raw_string_openings_are_recognised_only_at_a_word_boundary --nocapture
+        PASS [   0.069s] (14/56) debtscope-core analyze::tests::req_02_html_unclosed_script_and_unclosed_comment_inside_it_do_not_swallow_the_file
+       START [         ] (15/56) debtscope-core analyze::tests::req_02_raw_strings_close_where_they_should_wherever_they_start
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact analyze::tests::req_02_raw_strings_close_where_they_should_wherever_they_start --nocapture
+        PASS [   0.051s] (15/56) debtscope-core analyze::tests::req_02_nested_block_comments_only_where_the_language_allows_them
+       START [         ] (16/56) debtscope-core analyze::tests::req_02_rust_raw_strings_and_char_literals
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact analyze::tests::req_02_rust_raw_strings_and_char_literals --nocapture
+        PASS [   0.069s] (16/56) debtscope-core analyze::tests::req_02_multiline_strings_are_code_and_single_line_strings_end_at_the_newline
+       START [         ] (17/56) debtscope-core analyze::tests::req_02_string_escapes_do_not_close_the_string
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact analyze::tests::req_02_string_escapes_do_not_close_the_string --nocapture
+        PASS [   0.060s] (17/56) debtscope-core analyze::tests::req_02_nesting_depth_is_tracked_across_several_levels
+       START [         ] (18/56) debtscope-core analyze::tests::req_02_unclosed_delimiters_at_end_of_file_and_very_long_lines_do_not_panic
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact analyze::tests::req_02_unclosed_delimiters_at_end_of_file_and_very_long_lines_do_not_panic --nocapture
+        PASS [   0.107s] (18/56) debtscope-core analyze::tests::req_02_html_script_and_style_content_is_code_even_with_comment_lookalikes
+       START [         ] (19/56) debtscope-core analyze::tests::req_02_uses_the_comment_prefix_of_each_language
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact analyze::tests::req_02_uses_the_comment_prefix_of_each_language --nocapture
+        PASS [   0.055s] (19/56) debtscope-core analyze::tests::req_02_raw_strings_close_where_they_should_wherever_they_start
+       START [         ] (20/56) debtscope-core analyze::tests::req_02_whitespace_only_lines_are_blank
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact analyze::tests::req_02_whitespace_only_lines_are_blank --nocapture
+        PASS [   0.074s] (20/56) debtscope-core analyze::tests::req_02_raw_string_openings_are_recognised_only_at_a_word_boundary
+       START [         ] (21/56) debtscope-core analyze::tests::req_03_finds_markers_after_code_and_inside_block_comments
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact analyze::tests::req_03_finds_markers_after_code_and_inside_block_comments --nocapture
+        PASS [   0.074s] (21/56) debtscope-core analyze::tests::req_02_rust_raw_strings_and_char_literals
+       START [         ] (22/56) debtscope-core analyze::tests::req_03_ignores_words_that_only_contain_a_marker
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact analyze::tests::req_03_ignores_words_that_only_contain_a_marker --nocapture
+        PASS [   0.074s] (22/56) debtscope-core analyze::tests::req_02_string_escapes_do_not_close_the_string
+       START [         ] (23/56) debtscope-core analyze::tests::req_03_markers_are_only_taken_from_comments
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact analyze::tests::req_03_markers_are_only_taken_from_comments --nocapture
+        PASS [   0.117s] (23/56) debtscope-core analyze::tests::req_02_never_panics_and_accounts_for_every_line
+       START [         ] (24/56) debtscope-core analyze::tests::req_03_reports_every_marker_and_numbers_lines_the_same_with_crlf
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact analyze::tests::req_03_reports_every_marker_and_numbers_lines_the_same_with_crlf --nocapture
+        PASS [   0.047s] (24/56) debtscope-core analyze::tests::req_02_whitespace_only_lines_are_blank
+       START [         ] (25/56) debtscope-core counts::tests::line_counts_add_and_total
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact counts::tests::line_counts_add_and_total --nocapture
+        PASS [   0.171s] (25/56) debtscope-core analyze::tests::req_02_markdown_counts_text_as_comments
+       START [         ] (26/56) debtscope-core language::tests::language_table_has_unique_names_extensions_and_file_names
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact language::tests::language_table_has_unique_names_extensions_and_file_names --nocapture
+        PASS [   0.037s] (26/56) debtscope-core analyze::tests::req_03_ignores_words_that_only_contain_a_marker
+       START [         ] (27/56) debtscope-core language::tests::language_table_only_declares_consistent_syntax
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact language::tests::language_table_only_declares_consistent_syntax --nocapture
+        PASS [   0.065s] (27/56) debtscope-core analyze::tests::req_03_finds_markers_after_code_and_inside_block_comments
+       START [         ] (28/56) debtscope-core language::tests::req_02_detects_language_by_extension_and_file_name
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact language::tests::req_02_detects_language_by_extension_and_file_name --nocapture
+        PASS [   0.040s] (28/56) debtscope-core analyze::tests::req_03_reports_every_marker_and_numbers_lines_the_same_with_crlf
+       START [         ] (29/56) debtscope-core language::tests::req_02_extension_matching_ignores_case_but_unknown_files_have_no_language
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact language::tests::req_02_extension_matching_ignores_case_but_unknown_files_have_no_language --nocapture
+        PASS [   0.110s] (29/56) debtscope-core analyze::tests::req_02_uses_the_comment_prefix_of_each_language
+       START [         ] (30/56) debtscope-core language::tests::req_02_file_name_wins_over_extension_and_windows_separators_work
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact language::tests::req_02_file_name_wins_over_extension_and_windows_separators_work --nocapture
+        PASS [   0.045s] (30/56) debtscope-core language::tests::language_table_has_unique_names_extensions_and_file_names
+       START [         ] (31/56) debtscope-core marker::tests::req_03_finds_whole_word_markers_ignoring_case
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact marker::tests::req_03_finds_whole_word_markers_ignoring_case --nocapture
+        PASS [   0.064s] (31/56) debtscope-core counts::tests::line_counts_add_and_total
+       START [         ] (32/56) debtscope-core marker::tests::req_03_ignores_markers_that_are_part_of_another_word
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact marker::tests::req_03_ignores_markers_that_are_part_of_another_word --nocapture
+        PASS [   0.083s] (32/56) debtscope-core analyze::tests::req_03_markers_are_only_taken_from_comments
+       START [         ] (33/56) debtscope-core marker::tests::req_03_marker_text_is_trimmed_and_limited
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact marker::tests::req_03_marker_text_is_trimmed_and_limited --nocapture
+        PASS [   0.056s] (33/56) debtscope-core language::tests::req_02_detects_language_by_extension_and_file_name
+       START [         ] (34/56) debtscope-core report::tests::req_01_counts_skipped_and_unrecognized_files_apart_from_analyzed_ones
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact report::tests::req_01_counts_skipped_and_unrecognized_files_apart_from_analyzed_ones --nocapture
+        PASS [   0.056s] (34/56) debtscope-core language::tests::req_02_extension_matching_ignores_case_but_unknown_files_have_no_language
+       START [         ] (35/56) debtscope-core report::tests::req_02_aggregates_totals_by_language_and_by_directory
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact report::tests::req_02_aggregates_totals_by_language_and_by_directory --nocapture
+        PASS [   0.037s] (35/56) debtscope-core marker::tests::req_03_ignores_markers_that_are_part_of_another_word
+       START [         ] (36/56) debtscope-core report::tests::req_02_root_directory_and_language_totals_match_the_summary
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact report::tests::req_02_root_directory_and_language_totals_match_the_summary --nocapture
+        PASS [   0.092s] (36/56) debtscope-core language::tests::language_table_only_declares_consistent_syntax
+       START [         ] (37/56) debtscope-core report::tests::req_03_markers_are_listed_with_their_path_sorted_by_path_line_and_kind
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact report::tests::req_03_markers_are_listed_with_their_path_sorted_by_path_line_and_kind --nocapture
+        PASS [   0.065s] (37/56) debtscope-core marker::tests::req_03_finds_whole_word_markers_ignoring_case
+       START [         ] (38/56) debtscope-core report::tests::req_04_files_are_sorted_by_path_and_carry_their_counts
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact report::tests::req_04_files_are_sorted_by_path_and_carry_their_counts --nocapture
+        PASS [   0.054s] (38/56) debtscope-core marker::tests::req_03_marker_text_is_trimmed_and_limited
+       START [         ] (39/56) debtscope-core report::tests::req_04_languages_with_equal_code_are_ordered_by_name
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact report::tests::req_04_languages_with_equal_code_are_ordered_by_name --nocapture
+        PASS [   0.053s] (39/56) debtscope-core report::tests::req_01_counts_skipped_and_unrecognized_files_apart_from_analyzed_ones
+       START [         ] (40/56) debtscope-core report::tests::req_04_report_carries_schema_version_and_tool_info
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact report::tests::req_04_report_carries_schema_version_and_tool_info --nocapture
+        PASS [   0.110s] (40/56) debtscope-core language::tests::req_02_file_name_wins_over_extension_and_windows_separators_work
+       START [         ] (41/56) debtscope-core report::tests::req_04_report_does_not_depend_on_the_order_of_the_input
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact report::tests::req_04_report_does_not_depend_on_the_order_of_the_input --nocapture
+        PASS [   0.054s] (41/56) debtscope-core report::tests::req_03_markers_are_listed_with_their_path_sorted_by_path_line_and_kind
+       START [         ] (42/56) debtscope-core time::tests::req_06_civil_conversion_round_trips
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact time::tests::req_06_civil_conversion_round_trips --nocapture
+        PASS [   0.068s] (42/56) debtscope-core report::tests::req_02_root_directory_and_language_totals_match_the_summary
+       START [         ] (43/56) debtscope-core time::tests::req_06_consecutive_days_are_consecutive_dates
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact time::tests::req_06_consecutive_days_are_consecutive_dates --nocapture
+        PASS [   0.083s] (43/56) debtscope-core report::tests::req_02_aggregates_totals_by_language_and_by_directory
+       START [         ] (44/56) debtscope-core time::tests::req_06_formats_rfc3339_with_zero_padding
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact time::tests::req_06_formats_rfc3339_with_zero_padding --nocapture
+        PASS [   0.048s] (44/56) debtscope-core report::tests::req_04_report_carries_schema_version_and_tool_info
+       START [         ] (45/56) debtscope-core time::tests::req_06_known_instants_convert_both_ways
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact time::tests::req_06_known_instants_convert_both_ways --nocapture
+        PASS [   0.074s] (45/56) debtscope-core report::tests::req_04_files_are_sorted_by_path_and_carry_their_counts
+       START [         ] (46/56) debtscope-core time::tests::req_06_month_lengths_and_leap_years_follow_the_gregorian_calendar
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact time::tests::req_06_month_lengths_and_leap_years_follow_the_gregorian_calendar --nocapture
+        PASS [   0.084s] (46/56) debtscope-core report::tests::req_04_languages_with_equal_code_are_ordered_by_name
+       START [         ] (47/56) debtscope-core time::tests::req_06_parse_date_accepts_every_valid_date_and_matches_the_formatter
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact time::tests::req_06_parse_date_accepts_every_valid_date_and_matches_the_formatter --nocapture
+        PASS [   0.045s] (47/56) debtscope-core time::tests::req_06_formats_rfc3339_with_zero_padding
+       START [         ] (48/56) debtscope-core time::tests::req_06_parses_valid_dates_at_midnight_utc
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact time::tests::req_06_parses_valid_dates_at_midnight_utc --nocapture
+        PASS [   0.306s] (48/56) debtscope-core analyze::tests::req_02_unclosed_delimiters_at_end_of_file_and_very_long_lines_do_not_panic
+       START [         ] (49/56) debtscope-core time::tests::req_06_rejects_invalid_dates
+             command: /Users/miguelfm/.copilot/session-state/bcf5b6c3-c28a-483a-a2dc-a7c40ca468b4/files/tmp/cargo-mutants-debtscope-dG5qKe.tmp/target/debug/build/debtscope-core/67731922ce029c19/out/debtscope_core-67731922ce029c19 --exact time::tests::req_06_rejects_invalid_dates --nocapture
+        PASS [   0.077s] (49/56) debtscope-core report::tests::req_04_report_does_not_depend_on_the_order_of_the_input
+        PASS [   0.064s] (50/56) debtscope-core time::tests::req_06_consecutive_days_are_consecutive_dates
+        PASS [   0.053s] (51/56) debtscope-core time::tests::req_06_known_instants_convert_both_ways
+        PASS [   0.054s] (52/56) debtscope-core time::tests::req_06_month_lengths_and_leap_years_follow_the_gregorian_calendar
+        PASS [   0.095s] (53/56) debtscope-core time::tests::req_06_civil_conversion_round_trips
+        PASS [   0.058s] (54/56) debtscope-core time::tests::req_06_parse_date_accepts_every_valid_date_and_matches_the_formatter
+        PASS [   0.051s] (55/56) debtscope-core time::tests::req_06_parses_valid_dates_at_midnight_utc
+        PASS [   0.046s] (56/56) debtscope-core time::tests::req_06_rejects_invalid_dates
+────────────
+     Summary [   0.524s] 56 tests run: 56 passed, 0 skipped
+
+*** result: Success
