@@ -556,3 +556,31 @@ fn req_18_an_invalid_git_timeout_is_a_usage_error_that_names_the_option() {
         );
     }
 }
+
+#[test]
+fn req_06_an_until_date_with_no_commits_in_the_year_before_it_reports_no_commits() {
+    let repo = TestRepo::init();
+    repo.write("a.rs", "fn a() {}\n");
+    repo.commit(day("2020-03-01"), ANA, "old");
+    // Sin `--since`, la ventana es el año anterior a `--until`: no hay ningún commit en él.
+    let report = analyze_json(&[
+        "analyze",
+        path_of(&repo),
+        "-f",
+        "json",
+        "--until",
+        "2025-01-01",
+    ]);
+    assert_eq!(report["history"]["reason"], "no_commits");
+    // Con el año que sí contiene el commit, hay historia.
+    let report = analyze_json(&[
+        "analyze",
+        path_of(&repo),
+        "-f",
+        "json",
+        "--until",
+        "2020-12-31",
+    ]);
+    assert_eq!(report["history"]["status"], "available");
+    assert_eq!(report["history"]["commits"]["used"], 1);
+}
