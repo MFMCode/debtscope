@@ -1,40 +1,13 @@
 //! Pruebas de extremo a extremo del subcomando `analyze`: ejecutan el binario.
 
+mod common;
+
 use std::fs;
 use std::path::Path;
-use std::process::Command;
 
+use common::{VERSION, run, run_with_env};
 use serde_json::{Value, json};
 use tempfile::TempDir;
-
-const VERSION: &str = env!("CARGO_PKG_VERSION");
-
-struct Run {
-    code: i32,
-    stdout: String,
-    stderr: String,
-}
-
-fn run(args: &[&str], cwd: Option<&Path>) -> Run {
-    run_with_env(args, cwd, &[])
-}
-
-fn run_with_env(args: &[&str], cwd: Option<&Path>, envs: &[(&str, &Path)]) -> Run {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_debtscope"));
-    command.args(args);
-    if let Some(cwd) = cwd {
-        command.current_dir(cwd);
-    }
-    for (name, value) in envs {
-        command.env(name, value);
-    }
-    let output = command.output().expect("no se pudo ejecutar debtscope");
-    Run {
-        code: output.status.code().expect("terminó por una señal"),
-        stdout: String::from_utf8(output.stdout).expect("salida UTF-8"),
-        stderr: String::from_utf8(output.stderr).expect("error UTF-8"),
-    }
-}
 
 fn write(root: &Path, relative: &str, content: &str) {
     let path = root.join(relative);
@@ -58,7 +31,10 @@ fn req_04_analyze_prints_the_json_report_of_a_directory() {
     let dir = small_tree();
     let result = run(&["analyze", path_of(&dir), "--format", "json"], None);
     assert_eq!(result.code, 0, "{}", result.stderr);
-    assert_eq!(result.stderr, "");
+    assert_eq!(
+        result.stderr,
+        "note: history not available: not a git repository\n"
+    );
 
     let report: Value = serde_json::from_str(&result.stdout).unwrap();
     assert_eq!(
@@ -78,7 +54,7 @@ fn req_04_analyze_prints_the_json_report_of_a_directory() {
             ],
             "markers": [{"path": "a.rs", "line": 2, "kind": "todo", "text": "TODO: x"}],
             "skipped": [],
-            "history": {"status": "unavailable", "reason": "disabled"}
+            "history": {"status": "unavailable", "reason": "not_a_repository"}
         })
     );
 }
@@ -141,6 +117,8 @@ Total         2     1         2      0
 Markers: 1 TODO
 Skipped files: none
 Unrecognized files: 0
+
+History: unavailable (not a git repository)
 "
     );
     assert_eq!(result.stdout, expected);
@@ -269,7 +247,19 @@ fn req_04_help_lists_the_command_and_its_options() {
 
     let analyze = run(&["analyze", "--help"], None);
     assert_eq!(analyze.code, 0);
-    for option in ["--format", "--jobs", "--max-file-size", "--hidden"] {
+    for option in [
+        "--format",
+        "--jobs",
+        "--max-file-size",
+        "--hidden",
+        "--no-history",
+        "--since",
+        "--until",
+        "--max-commits",
+        "--half-life",
+        "--max-files-per-commit",
+        "--anonymize-authors",
+    ] {
         assert!(
             analyze.stdout.contains(option),
             "falta {option}:\n{}",

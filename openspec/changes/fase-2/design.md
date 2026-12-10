@@ -188,6 +188,7 @@ debtscope analyze [PATH] [--format terminal|json] [--jobs N] [--max-file-size BY
 
 - Valores por defecto: ventana `auto`, `--max-commits 5000`, `--half-life 90`, `--max-files-per-commit 50`.
 - Errores de uso (código 2): fecha mal escrita, `--since` posterior a `--until`, y cero en `--max-commits`, `--half-life` o `--max-files-per-commit`.
+- La CLI pide al adaptador `max_commits + 1` commits y a la ventana el tope `max_commits`: con exactamente el tope, la ventana no puede saber si había más, y no indicaría `capped_at_max_commits`. Lo detectó la prueba de extremo a extremo de `--max-commits`.
 - La historia no disponible **no** cambia el código de salida (0); se escribe una línea en la salida de error con el motivo, salvo con `--no-history`.
 - La historia se pide **después** del recorrido, en secuencia. Lanzarla en un hilo aparte mientras se recorre queda como mejora que se decide con la medición de T-12.
 

@@ -4,8 +4,14 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use anyhow::{Context, Result};
-use clap::{Args, Parser, Subcommand, ValueEnum};
-use debtscope_core::{Reporter, ToolInfo, build_report};
+use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum, error::ErrorKind as UsageError};
+use debtscope_core::time::{SECONDS_PER_DAY, parse_date};
+use debtscope_core::{
+    DEFAULT_MAX_COMMITS, DEFAULT_MAX_FILES_PER_COMMIT, DEFAULT_MIN_COMMITS, HalfLife, History,
+    HistoryOptions, HistoryQuery, HistorySource, Report, Reporter, ToolInfo, UnavailableReason,
+    WindowParams, WindowRequest, build_history, build_report,
+};
+use debtscope_history::GitCli;
 use debtscope_report::{JsonReporter, TerminalReporter};
 use debtscope_scan::{DEFAULT_MAX_FILE_SIZE, ScanOptions, scan_repository};
 
@@ -46,6 +52,99 @@ struct AnalyzeArgs {
     /// Also analyze hidden files and directories.
     #[arg(long)]
     hidden: bool,
+
+    /// Do not read the Git history.
+    #[arg(long)]
+    no_history: bool,
+
+    /// First day of the history window, as YYYY-MM-DD (default: automatic window).
+    #[arg(long, value_name = "DATE", value_parser = parse_since)]
+    since: Option<i64>,
+
+    /// Last day of the history window, included, as YYYY-MM-DD (default: last commit).
+    #[arg(long, value_name = "DATE", value_parser = parse_until)]
+    until: Option<i64>,
+
+    /// Maximum number of commits to analyze, the most recent ones.
+    #[arg(long, value_name = "N", default_value_t = nonzero(DEFAULT_MAX_COMMITS))]
+    max_commits: NonZeroUsize,
+
+    /// Days after which a change weighs half as much.
+    #[arg(long, value_name = "DAYS", default_value = "90", value_parser = parse_half_life)]
+    half_life: HalfLife,
+
+    /// Ignore commits that touch more files than this (formatting, mass renames).
+    #[arg(long, value_name = "N", default_value_t = nonzero(DEFAULT_MAX_FILES_PER_COMMIT))]
+    max_files_per_commit: NonZeroUsize,
+
+    /// Replace author names with author-1, author-2...
+    #[arg(long)]
+    anonymize_authors: bool,
+}
+
+fn nonzero(value: usize) -> NonZeroUsize {
+    NonZeroUsize::new(value).unwrap_or(NonZeroUsize::MIN)
+}
+
+fn parse_since(text: &str) -> Result<i64, String> {
+    parse_date(text).map_err(|error| error.to_string())
+}
+
+/// El día indicado se incluye entero: hasta las 23:59:59.
+fn parse_until(text: &str) -> Result<i64, String> {
+    parse_since(text).map(|start| start + SECONDS_PER_DAY - 1)
+}
+
+fn parse_half_life(text: &str) -> Result<HalfLife, String> {
+    let days: f64 = text
+        .parse()
+        .map_err(|_| format!("`{text}` is not a number of days"))?;
+    HalfLife::new(days).map_err(|error| error.to_string())
+}
+
+impl AnalyzeArgs {
+    /// Comprobaciones que dependen de más de una opción.
+    fn validate(&self) -> Result<(), String> {
+        match (self.since, self.until) {
+            (Some(since), Some(until)) if since > until => {
+                Err("--since must not be later than --until".to_string())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    fn history_query(&self) -> HistoryQuery {
+        HistoryQuery {
+            since: self.since,
+            until: self.until,
+            // Un commit más que el tope: así la ventana detecta que se superó y lo
+            // indica en lugar de parecer una historia que acaba ahí.
+            max_commits: self.max_commits.get().saturating_add(1),
+            max_files_per_commit: self.max_files_per_commit.get(),
+        }
+    }
+
+    fn history_options(&self) -> HistoryOptions {
+        let request = if self.since.is_some() || self.until.is_some() {
+            WindowRequest::Range {
+                since: self.since,
+                until: self.until,
+            }
+        } else {
+            WindowRequest::Auto
+        };
+        HistoryOptions {
+            window: WindowParams {
+                request,
+                min_commits: DEFAULT_MIN_COMMITS,
+                max_commits: self.max_commits.get(),
+            },
+            max_files_per_commit: self.max_files_per_commit.get(),
+            half_life: self.half_life,
+            anonymize_authors: self.anonymize_authors,
+            ..HistoryOptions::default()
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -58,7 +157,13 @@ enum Format {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    match run(cli, &mut io::stdout().lock()) {
+    let Command::Analyze(args) = &cli.command;
+    if let Err(message) = args.validate() {
+        Cli::command()
+            .error(UsageError::ValueValidation, message)
+            .exit();
+    }
+    match run(cli, &mut io::stdout().lock(), &mut io::stderr().lock()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("error: {error:#}");
@@ -67,26 +172,57 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(cli: Cli, out: &mut impl Write) -> Result<()> {
+fn run(cli: Cli, out: &mut impl Write, err: &mut impl Write) -> Result<()> {
     match cli.command {
-        Command::Analyze(args) => analyze(&args, out),
+        Command::Analyze(args) => {
+            let history = GitCli::new(&args.path);
+            analyze(&args, out, err, &history)
+        }
     }
 }
 
-fn analyze(args: &AnalyzeArgs, out: &mut impl Write) -> Result<()> {
+/// Si la historia no se puede leer, el análisis sigue y el informe lo indica.
+fn attach_history(
+    report: &mut Report,
+    args: &AnalyzeArgs,
+    source: &dyn HistorySource,
+    err: &mut impl Write,
+) {
+    if args.no_history {
+        return;
+    }
+    report.history = match source.commits(&args.history_query()) {
+        Ok(commits) => build_history(&report.files, &commits, &args.history_options()),
+        Err(error) => {
+            // Un fallo al escribir el aviso no debe impedir el informe.
+            let _ = writeln!(err, "note: history not available: {error}");
+            History::Unavailable {
+                reason: UnavailableReason::from(&error),
+            }
+        }
+    };
+}
+
+fn analyze(
+    args: &AnalyzeArgs,
+    out: &mut impl Write,
+    err: &mut impl Write,
+    source: &dyn HistorySource,
+) -> Result<()> {
     let options = ScanOptions {
         max_file_size: args.max_file_size,
         include_hidden: args.hidden,
         jobs: args.jobs,
     };
     let outcomes = scan_repository(&args.path, &options)?;
-    let report = build_report(
+    let mut report = build_report(
         outcomes,
         ToolInfo {
             name: "debtscope".to_string(),
             version: env!("CARGO_PKG_VERSION").to_string(),
         },
     );
+    attach_history(&mut report, args, source, err);
     let text = match args.format {
         Format::Terminal => TerminalReporter.render(&report),
         Format::Json => JsonReporter.render(&report),
@@ -102,6 +238,7 @@ fn analyze(args: &AnalyzeArgs, out: &mut impl Write) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use debtscope_core::{Author, Commit, FileChange, InMemoryHistory};
     use std::fs;
     use tempfile::TempDir;
 
@@ -124,6 +261,13 @@ mod tests {
             jobs: None,
             max_file_size: DEFAULT_MAX_FILE_SIZE,
             hidden: false,
+            no_history: false,
+            since: None,
+            until: None,
+            max_commits: nonzero(DEFAULT_MAX_COMMITS),
+            half_life: HalfLife::default(),
+            max_files_per_commit: nonzero(DEFAULT_MAX_FILES_PER_COMMIT),
+            anonymize_authors: false,
         }
     }
 
@@ -133,18 +277,70 @@ mod tests {
         dir
     }
 
+    fn analyze_with(args: &AnalyzeArgs, source: &dyn HistorySource) -> (String, String) {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        analyze(args, &mut out, &mut err, source).unwrap();
+        (
+            String::from_utf8(out).unwrap(),
+            String::from_utf8(err).unwrap(),
+        )
+    }
+
+    fn commit(id: &str, time: i64) -> Commit {
+        Commit {
+            id: id.to_string(),
+            time,
+            author: Author {
+                name: "Ana".to_string(),
+                email: "ana@example.com".to_string(),
+            },
+            files_changed: 1,
+            changes: vec![FileChange {
+                path: "a.rs".to_string(),
+                previous_path: None,
+                added: 3,
+                deleted: 1,
+            }],
+        }
+    }
+
+    /// Fuente que registra la consulta recibida.
+    struct Spy(std::cell::RefCell<Option<HistoryQuery>>, Vec<Commit>);
+
+    impl HistorySource for Spy {
+        fn commits(
+            &self,
+            query: &HistoryQuery,
+        ) -> Result<Vec<Commit>, debtscope_core::HistoryError> {
+            *self.0.borrow_mut() = Some(query.clone());
+            Ok(self.1.clone())
+        }
+    }
+
     #[test]
     fn req_18_a_closed_output_pipe_is_not_an_error() {
         let dir = tree();
         let mut out = FailingWriter(ErrorKind::BrokenPipe);
-        assert!(analyze(&args_for(&dir), &mut out).is_ok());
+        let result = analyze(
+            &args_for(&dir),
+            &mut out,
+            &mut Vec::new(),
+            &InMemoryHistory::default(),
+        );
+        assert!(result.is_ok());
     }
 
     #[test]
     fn req_18_other_write_errors_are_reported() {
         let dir = tree();
         let mut out = FailingWriter(ErrorKind::PermissionDenied);
-        let error = analyze(&args_for(&dir), &mut out).unwrap_err();
+        let error = analyze(
+            &args_for(&dir),
+            &mut out,
+            &mut Vec::new(),
+            &InMemoryHistory::default(),
+        )
+        .unwrap_err();
         assert!(format!("{error:#}").contains("could not write the report"));
     }
 
@@ -157,9 +353,140 @@ mod tests {
                 command: Command::Analyze(args_for(&dir)),
             },
             &mut out,
+            &mut Vec::new(),
         )
         .unwrap();
         let text = String::from_utf8(out).unwrap();
         assert!(text.starts_with("{\n  \"schema_version\": 2,"), "{text}");
+    }
+
+    #[test]
+    fn req_06_the_analysis_does_not_depend_on_the_concrete_history_adapter() {
+        let dir = tree();
+        let source = InMemoryHistory::new(vec![
+            commit("one", 1_700_000_000),
+            commit("two", 1_700_100_000),
+        ]);
+        let (out, err) = analyze_with(&args_for(&dir), &source);
+        assert_eq!(err, "");
+        let report: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(report["history"]["status"], "available");
+        assert_eq!(report["history"]["commits"]["used"], 2);
+        assert_eq!(report["history"]["files"][0]["path"], "a.rs");
+    }
+
+    #[test]
+    fn req_06_a_history_that_cannot_be_read_is_reported_but_does_not_stop_the_analysis() {
+        let dir = tree();
+        let (out, err) = analyze_with(&args_for(&dir), &InMemoryHistory::default());
+        assert_eq!(
+            err,
+            "note: history not available: the repository has no commits\n"
+        );
+        let report: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(
+            report["history"],
+            serde_json::json!({"status": "unavailable", "reason": "no_commits"})
+        );
+        assert_eq!(report["summary"]["files"], 1);
+    }
+
+    #[test]
+    fn req_06_no_history_neither_asks_the_source_nor_prints_anything() {
+        let dir = tree();
+        let spy = Spy(std::cell::RefCell::new(None), vec![commit("one", 1)]);
+        let mut args = args_for(&dir);
+        args.no_history = true;
+        let (out, err) = analyze_with(&args, &spy);
+        assert!(spy.0.borrow().is_none());
+        assert_eq!(err, "");
+        let report: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(report["history"]["reason"], "disabled");
+    }
+
+    #[test]
+    fn req_06_the_options_reach_the_query_and_the_window() {
+        let dir = tree();
+        let spy = Spy(
+            std::cell::RefCell::new(None),
+            vec![commit("one", 1_700_000_000)],
+        );
+        let mut args = args_for(&dir);
+        args.since = Some(1_699_000_000);
+        args.until = Some(1_701_000_000);
+        args.max_commits = nonzero(7);
+        args.max_files_per_commit = nonzero(9);
+        args.half_life = HalfLife::new(30.0).unwrap();
+        let (out, _) = analyze_with(&args, &spy);
+        assert_eq!(
+            spy.0.borrow().clone().unwrap(),
+            HistoryQuery {
+                since: Some(1_699_000_000),
+                until: Some(1_701_000_000),
+                max_commits: 8,
+                max_files_per_commit: 9
+            }
+        );
+        let report: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(report["history"]["window"]["reason"], "user_range");
+        assert_eq!(report["history"]["window"]["half_life_days"], 30.0);
+        assert_eq!(report["history"]["commits"]["max_files_per_commit"], 9);
+    }
+
+    #[test]
+    fn req_06_without_dates_the_query_has_no_time_bounds_and_the_window_is_automatic() {
+        let dir = tree();
+        let spy = Spy(
+            std::cell::RefCell::new(None),
+            vec![commit("one", 1_700_000_000)],
+        );
+        let (out, _) = analyze_with(&args_for(&dir), &spy);
+        let query = spy.0.borrow().clone().unwrap();
+        assert_eq!(
+            (query.since, query.until, query.max_commits),
+            (None, None, 5001)
+        );
+        let report: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(report["history"]["window"]["reason"], "whole_history");
+    }
+
+    #[test]
+    fn req_08_anonymize_authors_reaches_the_report() {
+        let dir = tree();
+        let source = InMemoryHistory::new(vec![commit("one", 1_700_000_000)]);
+        let mut args = args_for(&dir);
+        args.anonymize_authors = true;
+        let (out, _) = analyze_with(&args, &source);
+        assert!(out.contains("author-1") && !out.contains("Ana"));
+    }
+
+    #[test]
+    fn req_06_since_cannot_be_later_than_until() {
+        let dir = tree();
+        let mut args = args_for(&dir);
+        assert_eq!(args.validate(), Ok(()));
+        args.since = Some(200);
+        args.until = Some(100);
+        assert!(args.validate().unwrap_err().contains("--since"));
+        args.until = Some(200);
+        assert_eq!(args.validate(), Ok(()));
+        args.since = None;
+        assert_eq!(args.validate(), Ok(()));
+    }
+
+    #[test]
+    fn req_06_dates_half_lives_and_counts_are_validated() {
+        assert_eq!(parse_since("1970-01-02"), Ok(86_400));
+        assert_eq!(parse_until("1970-01-02"), Ok(2 * 86_400 - 1));
+        assert!(
+            parse_since("2025-02-30")
+                .unwrap_err()
+                .contains("2025-02-30")
+        );
+        assert_eq!(parse_half_life("45").unwrap().days(), 45.0);
+        assert_eq!(parse_half_life("0.5").unwrap().days(), 0.5);
+        for bad in ["0", "-3", "abc", "NaN", "inf", ""] {
+            assert!(parse_half_life(bad).is_err(), "{bad}");
+        }
     }
 }

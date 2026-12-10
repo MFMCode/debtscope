@@ -421,6 +421,7 @@ dependencies = [
  "anyhow",
  "clap",
  "debtscope-core",
+ "debtscope-history",
  "debtscope-report",
  "debtscope-scan",
  "serde_json",
