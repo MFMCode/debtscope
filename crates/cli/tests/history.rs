@@ -337,3 +337,33 @@ fn req_07_the_history_of_a_renamed_file_is_added_to_its_current_name() {
     assert_eq!(files[0]["commits"], 4);
     assert_eq!(files[0]["authors"]["count"], 2);
 }
+
+#[cfg(feature = "gix")]
+#[test]
+fn req_06_the_gix_backend_produces_the_same_report_as_the_git_backend() {
+    let repo = synthetic_repo();
+    let git = run(&["analyze", path_of(&repo), "-f", "json"], None);
+    let gix = run(
+        &[
+            "analyze",
+            path_of(&repo),
+            "-f",
+            "json",
+            "--git-backend",
+            "gix",
+        ],
+        None,
+    );
+    assert_eq!((git.code, gix.code), (0, 0), "{}", gix.stderr);
+    assert!(git.stdout.contains("\"status\": \"available\""));
+    assert_eq!(git.stdout, gix.stdout);
+}
+
+#[cfg(not(feature = "gix"))]
+#[test]
+fn req_06_the_gix_backend_is_a_usage_error_when_it_is_not_built() {
+    let repo = synthetic_repo();
+    let result = run(&["analyze", path_of(&repo), "--git-backend", "gix"], None);
+    assert_eq!(result.code, 2);
+    assert!(result.stderr.contains("--git-backend"), "{}", result.stderr);
+}

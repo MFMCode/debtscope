@@ -80,6 +80,19 @@ struct AnalyzeArgs {
     /// Replace author names with author-1, author-2...
     #[arg(long)]
     anonymize_authors: bool,
+
+    /// How the Git history is read.
+    #[arg(long, value_enum, default_value_t = GitBackend::Git)]
+    git_backend: GitBackend,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+enum GitBackend {
+    /// Run the `git` program (default).
+    Git,
+    /// Use the gix library (needs the `gix` build feature).
+    #[cfg(feature = "gix")]
+    Gix,
 }
 
 fn nonzero(value: usize) -> NonZeroUsize {
@@ -174,10 +187,11 @@ fn main() -> ExitCode {
 
 fn run(cli: Cli, out: &mut impl Write, err: &mut impl Write) -> Result<()> {
     match cli.command {
-        Command::Analyze(args) => {
-            let history = GitCli::new(&args.path);
-            analyze(&args, out, err, &history)
-        }
+        Command::Analyze(args) => match args.git_backend {
+            GitBackend::Git => analyze(&args, out, err, &GitCli::new(&args.path)),
+            #[cfg(feature = "gix")]
+            GitBackend::Gix => analyze(&args, out, err, &debtscope_history::Gix::new(&args.path)),
+        },
     }
 }
 
@@ -268,6 +282,7 @@ mod tests {
             half_life: HalfLife::default(),
             max_files_per_commit: nonzero(DEFAULT_MAX_FILES_PER_COMMIT),
             anonymize_authors: false,
+            git_backend: GitBackend::Git,
         }
     }
 

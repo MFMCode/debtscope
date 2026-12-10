@@ -1,5 +1,9 @@
 # Políticas de la cadena de suministro (cargo-deny). Ver docs/spec.md, sección 7.
 
+# Se comprueban también las dependencias opcionales (el adaptador `gix`).
+[graph]
+all-features = true
+
 [advisories]
 # Falla ante vulnerabilidades y crates no mantenidos o retirados.
 unmaintained = "workspace"
@@ -17,6 +21,13 @@ allow = [
     "Zlib",
 ]
 unused-allowed-license = "allow"
+
+# `uluru` (caché de `gix`) tiene licencia MPL-2.0: copyleft débil, a nivel de
+# archivo, compatible con distribuir un binario MIT. Solo entra con la *feature*
+# opcional `gix`, que no está activa por defecto (ver ADR de acceso a Git).
+[[licenses.exceptions]]
+name = "uluru"
+allow = ["MPL-2.0"]
 
 [bans]
 multiple-versions = "warn"

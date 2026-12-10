@@ -5,6 +5,8 @@
 
 #![forbid(unsafe_code)]
 
+#[cfg(feature = "gix")]
+pub mod gix_backend;
 pub mod parse;
 #[cfg(any(test, feature = "testing"))]
 pub mod testing;
@@ -16,6 +18,8 @@ use std::process::{Command, Stdio};
 
 use debtscope_core::{Commit, HistoryError, HistoryQuery, HistorySource};
 
+#[cfg(feature = "gix")]
+pub use gix_backend::Gix;
 pub use parse::parse_log;
 
 /// Dispositivo nulo del sistema, para que `git` no lea configuración del usuario.
@@ -102,6 +106,9 @@ fn log_arguments(query: &HistoryQuery) -> Vec<String> {
     let mut arguments: Vec<String> = [
         "log",
         "--no-merges",
+        // Sin simplificar la historia: con una ruta, `git` oculta los commits de ramas
+        // cuyo resultado la fusión descartó, y `gix` (que no simplifica) los vería.
+        "--full-history",
         "--no-ext-diff",
         "--no-textconv",
         "--no-show-signature",
@@ -535,6 +542,7 @@ mod tests {
             "--no-ext-diff",
             "--no-textconv",
             "--no-merges",
+            "--full-history",
             "--relative",
         ] {
             assert!(arguments.iter().any(|a| a == required), "{required}");

@@ -11,8 +11,8 @@ fmt:
 # Lo mismo que ejecuta la CI: formato, clippy y pruebas
 check:
     cargo fmt --all -- --check
-    cargo clippy --workspace --all-targets -- -D warnings
-    cargo nextest run --workspace
+    cargo clippy --workspace --all-targets --all-features -- -D warnings
+    cargo nextest run --workspace --all-features
     cargo test --workspace --doc
 
 # Solo las pruebas
@@ -55,3 +55,7 @@ doctor:
 # Compara los 10 archivos con más commits con `git log --name-only`: just oracle-history <ruta>
 oracle-history path:
     ORACLE_PATH="{{path}}" cargo test -p debtscope-cli --test history_oracle live_history_comparison -- --ignored --nocapture
+
+# Compara los adaptadores git y gix sobre un repositorio: just differential <ruta>
+differential path:
+    ORACLE_PATH="{{path}}" cargo test -p debtscope-history --features gix,testing --test differential live_differential_comparison --release -- --ignored --nocapture
