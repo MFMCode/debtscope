@@ -166,7 +166,7 @@ pub fn churn_by_file(
         }
     }
     for churn in files.values_mut() {
-        churn.weighted = round6(churn.weighted);
+        churn.weighted = round_significant(churn.weighted);
     }
     files
 }
@@ -175,6 +175,23 @@ pub fn churn_by_file(
 /// coma flotante.
 pub(crate) fn round6(value: f64) -> f64 {
     (value * 1_000_000.0).round() / 1_000_000.0
+}
+
+/// Cifras significativas que se conservan en los valores que pueden ser muy
+/// pequeños, como el churn de un cambio antiguo.
+const SIGNIFICANT_DIGITS: i32 = 9;
+
+/// Redondea a 9 cifras significativas. A diferencia de `round6`, no convierte en
+/// cero los pesos diminutos de los cambios antiguos, por lo que sigue ordenando
+/// archivos cuyo último cambio fue hace años.
+pub(crate) fn round_significant(value: f64) -> f64 {
+    if value == 0.0 || !value.is_finite() {
+        return value;
+    }
+    let magnitude = value.abs().log10().floor() as i32;
+    let scale = 10f64.powi(SIGNIFICANT_DIGITS - 1 - magnitude);
+    let rounded = (value * scale).round() / scale;
+    if rounded.is_finite() { rounded } else { value }
 }
 
 #[cfg(test)]
@@ -265,10 +282,33 @@ mod tests {
     }
 
     #[test]
-    fn req_07_the_weighted_sum_is_rounded_to_six_decimals() {
+    fn req_07_the_weighted_sum_keeps_nine_significant_digits() {
         let commits = [commit("a", END - 7 * DAY, vec![change("x.rs", 1, 0)])];
         let weighted = churn_of(&commits)["x.rs"].weighted;
-        assert_eq!(weighted, 0.947_516);
+        assert_eq!(weighted, 0.947_516_008);
+    }
+
+    #[test]
+    fn req_07_old_changes_keep_a_tiny_but_ordered_weight_instead_of_zero() {
+        let commits = [
+            commit("a", END - 3650 * DAY, vec![change("ten_years.rs", 10, 0)]),
+            commit("b", END - 3700 * DAY, vec![change("older.rs", 10, 0)]),
+        ];
+        let churn = churn_of(&commits);
+        assert!(churn["ten_years.rs"].weighted > 0.0);
+        assert!(churn["ten_years.rs"].weighted > churn["older.rs"].weighted);
+        assert!(churn["older.rs"].weighted > 0.0);
+    }
+
+    #[test]
+    fn req_07_significant_rounding_handles_zero_huge_tiny_and_non_finite_values() {
+        assert_eq!(round_significant(0.0), 0.0);
+        assert_eq!(round_significant(123_456_789_012.0), 123_456_789_000.0);
+        assert_eq!(round_significant(0.000_123_456_789_01), 0.000_123_456_789);
+        assert_eq!(round_significant(-2.5), -2.5);
+        assert!(round_significant(f64::NAN).is_nan());
+        assert_eq!(round_significant(f64::INFINITY), f64::INFINITY);
+        assert_eq!(round_significant(1e-320), 1e-320);
     }
 
     #[test]

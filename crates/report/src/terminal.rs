@@ -234,7 +234,7 @@ fn hotspot_table(history: &HistoryReport) -> String {
             vec![
                 file.path.clone(),
                 format!("{:.3}", hotspot.score),
-                format!("{:.1}", file.churn),
+                format_churn(file.churn),
                 file.commits.to_string(),
                 complexity,
                 format!("{:.2}", hotspot.churn_percentile),
@@ -262,6 +262,16 @@ fn hotspot_table(history: &HistoryReport) -> String {
         "\nTop hotspots by score\n{}",
         table(&header, &rows, &[0, 7])
     )
+}
+
+/// Churn con una cifra decimal; los valores muy pequeños (cambios de hace años)
+/// en notación científica para que no parezcan cero.
+fn format_churn(churn: f64) -> String {
+    if churn == 0.0 || churn >= 0.1 {
+        format!("{churn:.1}")
+    } else {
+        format!("{churn:.1e}")
+    }
 }
 
 /// Tabla de texto: las columnas indicadas en `left` van a la izquierda y el
@@ -567,6 +577,15 @@ Unrecognized files: 0
         }
         let text = render(&report);
         assert!(text.contains("\nHotspots: none\n") && text.contains("\nAuthors: none\n"));
+    }
+
+    #[test]
+    fn req_07_tiny_churn_is_not_shown_as_zero() {
+        assert_eq!(format_churn(0.0), "0.0");
+        assert_eq!(format_churn(42.0), "42.0");
+        assert_eq!(format_churn(0.1), "0.1");
+        assert_eq!(format_churn(0.000_234), "2.3e-4");
+        assert_eq!(format_churn(6.4e-13), "6.4e-13");
     }
 
     #[test]

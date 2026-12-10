@@ -5,7 +5,7 @@
 
 use serde::Serialize;
 
-use crate::churn::round6;
+use crate::churn::{round_significant, round6};
 
 /// Umbral de «alto» en cada eje.
 pub const DEFAULT_THRESHOLD: f64 = 0.75;
@@ -64,11 +64,11 @@ impl Quadrant {
 
 /// Rango percentil de cada valor, en el mismo orden que la entrada.
 ///
-/// `p = (menores + 0,5 × iguales) / n`, con los valores redondeados a 6
-/// decimales para que los empates sean estables. Siempre está en (0, 1); un solo
+/// `p = (menores + 0,5 × iguales) / n`, con los valores redondeados a 9 cifras
+/// significativas para que los empates sean estables. Siempre está en (0, 1); un solo
 /// valor da 0,5 y los iguales reciben el mismo rango.
 pub fn percentile_ranks(values: &[f64]) -> Vec<f64> {
-    let rounded: Vec<f64> = values.iter().copied().map(round6).collect();
+    let rounded: Vec<f64> = values.iter().copied().map(round_significant).collect();
     let mut order: Vec<usize> = (0..rounded.len()).collect();
     order.sort_by(|a, b| rounded[*a].total_cmp(&rounded[*b]));
 
@@ -200,8 +200,12 @@ mod tests {
     }
 
     #[test]
-    fn req_07_values_that_differ_below_the_rounding_precision_tie() {
-        assert_eq!(percentile_ranks(&[1.0, 1.000_000_1]), [0.5, 0.5]);
+    fn req_07_values_that_differ_below_the_rounding_precision_tie_and_tiny_ones_still_order() {
+        assert_eq!(percentile_ranks(&[1.0, 1.000_000_000_1]), [0.5, 0.5]);
+        assert_eq!(
+            percentile_ranks(&[2e-9, 1e-9, 3e-9]),
+            [0.5, 0.166_667, 0.833_333]
+        );
     }
 
     /// Ocho archivos con churn y complejidad que cubren los cuatro cuadrantes.
@@ -330,10 +334,10 @@ mod tests {
             for (i, a) in ranks.iter().enumerate() {
                 prop_assert!(*a > 0.0 && *a < 1.0);
                 for (j, b) in ranks.iter().enumerate() {
-                    if round6(values[i]) < round6(values[j]) {
+                    if round_significant(values[i]) < round_significant(values[j]) {
                         prop_assert!(a < b);
                     }
-                    if round6(values[i]) == round6(values[j]) {
+                    if round_significant(values[i]) == round_significant(values[j]) {
                         prop_assert_eq!(a, b);
                     }
                 }

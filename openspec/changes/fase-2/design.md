@@ -86,7 +86,7 @@ pub enum LanguageKind { Code, Data }                // campo nuevo de LanguageSp
 2. Los de `files_changed > max_files_per_commit` se descartan y se cuentan (`discarded_too_large`).
 3. **Renombrados:** se recorre del más reciente al más antiguo con un mapa `alias: BTreeMap<String, String>`. Para cada cambio, `actual = alias[path]` o `path`; si trae `previous_path`, se anota `alias[previous_path] = actual`. Así los cambios anteriores a un renombrado se atribuyen al nombre actual, también con renombrados encadenados.
 4. Solo se conservan las rutas que existen en el recorrido y no están excluidas. Lo demás (borrados, fuera del árbol) se ignora.
-5. Por archivo: `commits`, `added`, `deleted` y `churn = Σ (added + deleted) × 0,5^(edad / vida_media)`, con `edad = (fin_de_ventana − tiempo) / 86 400` en días, nunca negativa. La suma se hace en el orden fijo del punto 1 y el resultado se **redondea a 6 decimales**.
+5. Por archivo: `commits`, `added`, `deleted` y `churn = Σ (added + deleted) × 0,5^(edad / vida_media)`, con `edad = (fin_de_ventana − tiempo) / 86 400` en días, nunca negativa. La suma se hace en el orden fijo del punto 1 y el resultado se **redondea a 9 cifras significativas** (no a decimales fijos: con la vida media de 90 días, un cambio de hace años pesa menos de 1e-6 y se convertiría en cero, empatando todos los archivos de un repositorio dormido; lo midió el repaso sobre un repositorio real, ver `docs/bitacora.md`).
 6. Un archivo con el mismo commit tocado dos veces por un renombrado se cuenta una vez por commit (se agrupan los cambios del commit por ruta actual).
 
 Propiedades: la vida media de 90 días da peso 0,5 a 90 días y 0,25 a 180; el churn ponderado nunca supera al bruto; el churn es monótono respecto a añadir un cambio positivo.
@@ -99,7 +99,7 @@ pub enum Quadrant { Hotspot, ActiveSimple, ComplexStable, Stable }
 pub fn percentile_ranks(values: &[f64]) -> Vec<f64>
 ```
 
-- **Rango percentil de rango medio:** `p = (menores + 0,5 × iguales) / n`, con los valores redondeados a 6 decimales para que los empates sean estables. Está siempre en (0, 1), un solo archivo da 0,5 y los empates reciben el mismo valor. Con ceros en el churn, `p` nunca supera 0,5, por lo que **un archivo sin cambios jamás llega al umbral**.
+- **Rango percentil de rango medio:** `p = (menores + 0,5 × iguales) / n`, con los valores redondeados a 9 cifras significativas para que los empates sean estables. Está siempre en (0, 1), un solo archivo da 0,5 y los empates reciben el mismo valor. Con ceros en el churn, `p` nunca supera 0,5, por lo que **un archivo sin cambios jamás llega al umbral**.
 - **Población:** todos los archivos elegibles (también los de churn 0), para que el percentil refleje su posición real en el repositorio.
 - **Complejidad en la fase 2:** `Approximate(líneas_de_código)` para todos. `percentile_ranks` se aplica **por grupo de variante** (`Structural` y `Approximate` por separado); con un solo grupo da el ranking global.
 - `score = churn_p × complexity_p`.

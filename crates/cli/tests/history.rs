@@ -317,3 +317,23 @@ fn req_06_invalid_history_options_are_usage_errors_that_name_the_option() {
         );
     }
 }
+
+#[test]
+fn req_07_the_history_of_a_renamed_file_is_added_to_its_current_name() {
+    let repo = TestRepo::init();
+    repo.write("old.rs", "a\nb\nc\nd\ne\nf\ng\nh\n");
+    repo.commit(day("2025-01-01"), ANA, "add");
+    repo.write("old.rs", "a\nb\nc\nd\ne\nf\ng\nh\ni\n");
+    repo.commit(day("2025-01-02"), ANA, "edit");
+    repo.rename("old.rs", "src/new.rs");
+    repo.commit(day("2025-01-03"), LUIS, "move");
+    repo.write("src/new.rs", "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\n");
+    repo.commit(day("2025-01-04"), LUIS, "edit again");
+
+    let report = analyze_json(&["analyze", path_of(&repo), "-f", "json"]);
+    let files = report["history"]["files"].as_array().unwrap();
+    assert_eq!(files.len(), 1);
+    assert_eq!(files[0]["path"], "src/new.rs");
+    assert_eq!(files[0]["commits"], 4);
+    assert_eq!(files[0]["authors"]["count"], 2);
+}

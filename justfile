@@ -34,6 +34,7 @@ oracle-refresh:
 # Benchmark de --jobs y del recorrido; con DEBTSCOPE_BENCH_PATH=<ruta> mide un árbol real
 bench:
     cargo bench -p debtscope-scan
+    cargo bench -p debtscope-core --bench history
 
 # Compara el conteo con tokei en vivo sobre una ruta: just oracle <ruta>
 oracle path:
@@ -50,3 +51,7 @@ doctor:
     git --version
     cargo nextest --version
     cargo deny --version
+
+# Compara los 10 archivos con más commits con `git log --name-only`: just oracle-history <ruta>
+oracle-history path:
+    ORACLE_PATH="{{path}}" cargo test -p debtscope-cli --test history_oracle live_history_comparison -- --ignored --nocapture
