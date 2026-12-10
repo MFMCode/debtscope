@@ -39,7 +39,11 @@ fn synthetic_repo() -> TestRepo {
     .iter()
     .enumerate()
     {
-        repo.write("src/lib.rs", format!("fn a() {{ {index} }}\nfn b() {{}}\n"));
+        // Un `if` da a `lib.rs` más complejidad cognitiva que a los demás archivos.
+        repo.write(
+            "src/lib.rs",
+            format!("fn a(c: bool) {{ if c {{ {index}; }} }}\nfn b() {{}}\n"),
+        );
         repo.write("web/app.js", format!("let a = {index};\n"));
         repo.commit(day(date), if index % 2 == 0 { ANA } else { LUIS }, "change");
     }
@@ -389,6 +393,17 @@ fn req_07_the_hotspot_threshold_is_ninety_percent_by_default_and_can_be_changed(
     assert_eq!(lowered["quadrants"]["hotspot"], 1);
     assert_eq!(lowered["files"][0]["path"], "src/lib.rs");
     assert_eq!(lowered["files"][0]["hotspot"]["quadrant"], "hotspot");
+    // El hotspot usa la complejidad cognitiva y lo dice.
+    assert_eq!(
+        lowered["files"][0]["hotspot"]["complexity"]["kind"],
+        "structural"
+    );
+    assert!(
+        lowered["files"][0]["hotspot"]["reason"]
+            .as_str()
+            .unwrap()
+            .ends_with("(cognitive complexity)")
+    );
 }
 
 #[test]

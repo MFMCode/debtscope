@@ -9,6 +9,7 @@ use crate::authors::{AuthorTotals, FileAuthors, compute_ownership};
 use crate::churn::{
     DEFAULT_MAX_FILES_PER_COMMIT, FileChurn, HalfLife, churn_by_file, resolve_commits,
 };
+use crate::complexity::FileComplexity;
 use crate::coupling::{CoupledPair, Coupling, CouplingParams, compute_coupling};
 use crate::exclude::is_excluded_path;
 use crate::history::{Commit, HistoryError, path_key};
@@ -170,6 +171,16 @@ fn display_pairs(
     shown
 }
 
+/// Complejidad con la que un archivo entra en los hotspots: la del informe y,
+/// si no la lleva, sus líneas de código como estimación.
+fn complexity_of(file: &FileMetrics) -> Complexity {
+    match &file.complexity {
+        Some(FileComplexity::Structural { value, .. }) => Complexity::Structural(*value),
+        Some(FileComplexity::Approximate { value, .. }) => Complexity::Approximate(*value),
+        None => Complexity::Approximate(file.counts.code),
+    }
+}
+
 /// Calcula el bloque de historia. No depende del orden de `commits` ni de `files`.
 pub fn build_history(
     files: &[FileMetrics],
@@ -209,7 +220,7 @@ pub fn build_history(
         .map(|(key, file)| {
             (
                 churn.get(*key).map_or(0.0, |entry| entry.weighted),
-                Complexity::Approximate(file.counts.code),
+                complexity_of(file),
             )
         })
         .collect();
@@ -764,5 +775,111 @@ mod tests {
             &HistoryOptions::default(),
         );
         assert_eq!(forward, backward);
+    }
+
+    // --- Complejidad cognitiva en los hotspots (fase 3) ---
+
+    use crate::complexity::ApproxReason;
+
+    fn with_complexity(path: &str, code: u64, complexity: FileComplexity) -> FileMetrics {
+        FileMetrics {
+            complexity: Some(complexity),
+            ..file(path, "Rust", code)
+        }
+    }
+
+    fn structural(value: u64, partial: bool) -> FileComplexity {
+        FileComplexity::Structural {
+            value,
+            functions: 1,
+            worst: None,
+            partial,
+        }
+    }
+
+    fn hotspot_of<'a>(report: &'a HistoryReport, path: &str) -> &'a HotspotScore {
+        report
+            .files
+            .iter()
+            .find(|f| f.path == path)
+            .and_then(|f| f.hotspot.as_ref())
+            .unwrap()
+    }
+
+    #[test]
+    fn req_11_a_short_but_complex_file_ranks_above_a_long_simple_one() {
+        // Mismo churn: A tiene 400 líneas y complejidad 3; B, 80 líneas y 40.
+        let commits = [commit(1, 1, ANA, &["a.rs", "b.rs"])];
+        let by_lines = [file("a.rs", "Rust", 400), file("b.rs", "Rust", 80)];
+        let by_lines = build(&by_lines, &commits);
+        assert!(hotspot_of(&by_lines, "a.rs").score > hotspot_of(&by_lines, "b.rs").score);
+
+        let structural_files = [
+            with_complexity("a.rs", 400, structural(3, false)),
+            with_complexity("b.rs", 80, structural(40, false)),
+        ];
+        let report = build(&structural_files, &commits);
+        let (a, b) = (hotspot_of(&report, "a.rs"), hotspot_of(&report, "b.rs"));
+        assert!(b.score > a.score, "{} frente a {}", b.score, a.score);
+        assert_eq!(b.complexity, Complexity::Structural(40));
+        assert_eq!(a.complexity, Complexity::Structural(3));
+        assert!(b.reason.ends_with("(cognitive complexity)"), "{}", b.reason);
+    }
+
+    #[test]
+    fn req_11_a_partial_structural_file_still_counts_as_structural() {
+        let commits = [commit(1, 1, ANA, &["a.rs"])];
+        let report = build(&[with_complexity("a.rs", 9, structural(5, true))], &commits);
+        assert_eq!(
+            hotspot_of(&report, "a.rs").complexity,
+            Complexity::Structural(5)
+        );
+    }
+
+    #[test]
+    fn req_11_approximate_files_keep_their_own_percentile_group() {
+        let files = [
+            with_complexity("a.rs", 10, structural(1, false)),
+            with_complexity("b.rs", 10, structural(9, false)),
+            with_complexity(
+                "c.rs",
+                10,
+                FileComplexity::Approximate {
+                    value: 500,
+                    reason: ApproxReason::Timeout,
+                },
+            ),
+        ];
+        let commits = [commit(1, 1, ANA, &["a.rs", "b.rs", "c.rs"])];
+        let report = build(&files, &commits);
+        let c = hotspot_of(&report, "c.rs");
+        // El valor aproximado son sus líneas de código, y solo compite con su grupo.
+        assert_eq!(c.complexity, Complexity::Approximate(500));
+        assert_eq!(c.complexity_percentile, 0.5);
+        assert_eq!(hotspot_of(&report, "a.rs").complexity_percentile, 0.25);
+        assert_eq!(hotspot_of(&report, "b.rs").complexity_percentile, 0.75);
+        assert!(
+            c.reason.ends_with("(lines of code, approximate)"),
+            "{}",
+            c.reason
+        );
+    }
+
+    #[test]
+    fn req_11_the_approximate_value_comes_from_the_report_not_from_the_line_count() {
+        let files = [with_complexity(
+            "a.rs",
+            10,
+            FileComplexity::Approximate {
+                value: 77,
+                reason: ApproxReason::NoGrammar,
+            },
+        )];
+        let commits = [commit(1, 1, ANA, &["a.rs"])];
+        let report = build(&files, &commits);
+        assert_eq!(
+            hotspot_of(&report, "a.rs").complexity,
+            Complexity::Approximate(77)
+        );
     }
 }

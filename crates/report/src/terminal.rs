@@ -632,7 +632,7 @@ Unrecognized files: 0
             history.files = many;
         }
         let text = render(&report);
-        assert_eq!(text.matches(" loc  ").count(), 10);
+        assert_eq!(text.matches(" cognitive  ").count(), 10);
         assert!(text.contains("f09.rs") && !text.contains("f10.rs") && !text.contains("plain.md"));
     }
 

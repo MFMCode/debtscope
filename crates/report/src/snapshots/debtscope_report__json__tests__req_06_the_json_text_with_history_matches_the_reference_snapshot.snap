@@ -216,14 +216,14 @@ expression: render(&sample_with_history())
         },
         "hotspot": {
           "complexity": {
-            "kind": "approximate",
-            "value": 10
+            "kind": "structural",
+            "value": 7
           },
-          "complexity_percentile": 0.833333,
+          "complexity_percentile": 0.75,
           "churn_percentile": 0.833333,
-          "score": 0.694444,
+          "score": 0.625,
           "quadrant": "hotspot",
-          "reason": "churn percentile 0.833333 >= 0.75 and complexity percentile 0.833333 >= 0.75 (lines of code, approximate)"
+          "reason": "churn percentile 0.833333 >= 0.75 and complexity percentile 0.75 >= 0.75 (cognitive complexity)"
         }
       },
       {
@@ -264,14 +264,14 @@ expression: render(&sample_with_history())
         },
         "hotspot": {
           "complexity": {
-            "kind": "approximate",
-            "value": 5
+            "kind": "structural",
+            "value": 3
           },
-          "complexity_percentile": 0.166667,
+          "complexity_percentile": 0.25,
           "churn_percentile": 0.166667,
-          "score": 0.027778,
+          "score": 0.041667,
           "quadrant": "stable",
-          "reason": "churn percentile 0.166667 < 0.75 and complexity percentile 0.166667 < 0.75 (lines of code, approximate)"
+          "reason": "churn percentile 0.166667 < 0.75 and complexity percentile 0.25 < 0.75 (cognitive complexity)"
         }
       },
       {

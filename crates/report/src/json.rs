@@ -411,8 +411,26 @@ mod tests {
         assert_eq!(history["window"]["reason"], json!("whole_history"));
         assert_eq!(history["window"]["half_life_days"], json!(90.0));
         assert_eq!(history["commits"]["used"], json!(12));
+        let hotspot_of = |path: &str| {
+            history["files"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|f| f["path"] == path)
+                .unwrap()["hotspot"]
+                .clone()
+        };
+        // `src/main.rs` tiene complejidad cognitiva; `web/app.js` solo aproximada.
+        assert_eq!(
+            hotspot_of("src/main.rs")["complexity"]["kind"],
+            json!("structural")
+        );
+        assert_eq!(hotspot_of("src/main.rs")["complexity"]["value"], json!(7));
+        assert_eq!(
+            hotspot_of("web/app.js")["complexity"]["kind"],
+            json!("approximate")
+        );
         let hotspot = &history["files"][0]["hotspot"];
-        assert_eq!(hotspot["complexity"]["kind"], json!("approximate"));
         assert!(hotspot["quadrant"].is_string() && hotspot["reason"].is_string());
         assert_eq!(history["coupling"]["pairs_total"], json!(1));
         assert_eq!(
