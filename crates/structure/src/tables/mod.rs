@@ -1,5 +1,6 @@
 //! Una tabla por lenguaje.
 
+pub mod java;
 pub mod javascript;
 pub mod python;
 pub mod rust;
@@ -15,6 +16,7 @@ pub fn table_for(grammar: Grammar) -> Option<&'static Table> {
         Grammar::Python => Some(&python::TABLE),
         Grammar::TypeScript | Grammar::Tsx => Some(&typescript::TABLE),
         Grammar::JavaScript => Some(&javascript::TABLE),
+        Grammar::Java => Some(&java::TABLE),
         _ => None,
     }
 }

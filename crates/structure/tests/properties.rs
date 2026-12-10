@@ -212,6 +212,59 @@ fn render_else_js(orelse: &Else, out: &mut String) {
     }
 }
 
+/// Los mismos programas escritos en Java.
+fn render_java(nodes: &[Node], out: &mut String) {
+    for node in nodes {
+        match node {
+            Node::Plain => out.push_str("int _p = 1; "),
+            Node::If(body, orelse) => {
+                out.push_str("if (c) { ");
+                render_java(body, out);
+                out.push_str("} ");
+                render_else_java(orelse, out);
+            }
+            Node::Loop(kind, body) => {
+                out.push_str(match kind {
+                    0 => "for (int _i : xs) { ",
+                    1 => "while (c) { ",
+                    _ => "for (;;) { ",
+                });
+                render_java(body, out);
+                out.push_str("} ");
+            }
+            Node::Closure(body) => {
+                out.push_str("Runnable _c = () -> { ");
+                render_java(body, out);
+                out.push_str("}; ");
+            }
+            Node::Logical(ops) => {
+                out.push_str("boolean _l = a");
+                for op in ops {
+                    out.push_str(if *op { " && a" } else { " || a" });
+                }
+                out.push_str("; ");
+            }
+        }
+    }
+}
+
+fn render_else_java(orelse: &Else, out: &mut String) {
+    match orelse {
+        Else::None => {}
+        Else::Block(body) => {
+            out.push_str("else { ");
+            render_java(body, out);
+            out.push_str("} ");
+        }
+        Else::If(body, rest) => {
+            out.push_str("else if (c) { ");
+            render_java(body, out);
+            out.push_str("} ");
+            render_else_java(rest, out);
+        }
+    }
+}
+
 /// Definición de la spec: `+1 + nivel` por estructura, `+1` por `else if` y
 /// `else`, el cuerpo de un `else` sube el nivel, los cierres lo suben y cada
 /// secuencia de operadores iguales suma 1.
@@ -369,6 +422,36 @@ js_like_language!(TypeScriptLang, "typescript", Grammar::TypeScript);
 js_like_language!(TsxLang, "typescript", Grammar::Tsx);
 js_like_language!(JavaScriptLang, "javascript", Grammar::JavaScript);
 
+#[cfg(feature = "java")]
+struct JavaLang;
+
+#[cfg(feature = "java")]
+impl Lang for JavaLang {
+    const GRAMMAR: Grammar = Grammar::Java;
+    fn program(nodes: &[Node]) -> String {
+        Self::wrapped(nodes, Wrap::Nothing)
+    }
+    fn wrapped(nodes: &[Node], wrap: Wrap) -> String {
+        let mut body = String::new();
+        render_java(nodes, &mut body);
+        let body = match wrap {
+            Wrap::Nothing => body,
+            Wrap::TrailingIf => format!("{body} if (c) {{ }}"),
+            Wrap::InIf => format!("if (c) {{ {body} }}"),
+            Wrap::InClosure => format!("Runnable _w = () -> {{ {body} }};"),
+        };
+        format!("class K {{ void f(boolean c, boolean a, int[] xs) {{ {body} }} }}\n")
+    }
+    fn two_functions(first: &[Node], second: &[Node]) -> String {
+        let (mut a, mut b) = (String::new(), String::new());
+        render_java(first, &mut a);
+        render_java(second, &mut b);
+        format!(
+            "class K {{ void one(boolean c, boolean a, int[] xs) {{ {a} }} void two(boolean c, boolean a, int[] xs) {{ {b} }} }}\n"
+        )
+    }
+}
+
 fn matches_the_reference<L: Lang>(nodes: &[Node]) -> Result<(), TestCaseError> {
     prop_assert_eq!(
         value_of(L::GRAMMAR, &L::program(nodes)),
@@ -442,3 +525,4 @@ language_properties!(python_programs, "python", PythonLang);
 language_properties!(typescript_programs, "typescript", TypeScriptLang);
 language_properties!(tsx_programs, "typescript", TsxLang);
 language_properties!(javascript_programs, "javascript", JavaScriptLang);
+language_properties!(java_programs, "java", JavaLang);

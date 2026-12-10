@@ -166,3 +166,38 @@ fn req_18_twenty_thousand_chained_ternaries_add_up_without_overflowing_the_stack
     };
     assert_eq!(result.value, DEPTH * (DEPTH + 1) / 2);
 }
+
+#[test]
+#[cfg(feature = "java")]
+fn req_18_hostile_java_files_finish_in_time_without_panicking() {
+    js_like_hostile(Grammar::Java);
+    let g = Grammar::Java;
+    assert_survives(
+        g,
+        "clase sin cerrar",
+        format!("class A {{ void f() {{ {} }}", "if (a) { ".repeat(MIB / 9)),
+    );
+}
+
+#[test]
+#[cfg(feature = "java")]
+fn req_18_twenty_thousand_nested_java_ifs_and_ternaries_add_up_without_overflowing_the_stack() {
+    const DEPTH: u64 = 20_000;
+    let nested_ifs = format!(
+        "class A {{ void f(boolean a) {{ {}{} }} }}",
+        "if (a) { ".repeat(DEPTH as usize),
+        "}".repeat(DEPTH as usize)
+    );
+    let ternaries = format!(
+        "class A {{ int f(boolean a) {{ return {}1; }} }}",
+        "a ? 1 : ".repeat(DEPTH as usize)
+    );
+    for source in [nested_ifs, ternaries] {
+        let Structure::Parsed(result) =
+            on_small_stack(move || analyze_grammar(Grammar::Java, &source, &Limits::default()))
+        else {
+            panic!("no se pudo analizar");
+        };
+        assert_eq!(result.value, DEPTH * (DEPTH + 1) / 2);
+    }
+}

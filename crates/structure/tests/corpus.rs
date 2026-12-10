@@ -156,3 +156,11 @@ fn req_10_javascript_corpus_gives_the_expected_values() {
         check(&path);
     }
 }
+
+#[test]
+#[cfg(feature = "java")]
+fn req_10_java_corpus_gives_the_expected_values() {
+    for path in cases("java") {
+        check(&path);
+    }
+}

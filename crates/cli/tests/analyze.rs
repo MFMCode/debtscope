@@ -334,6 +334,11 @@ fn req_10_the_binary_reports_each_grammar_as_structural_or_disabled_by_its_featu
             "function a(c) { if (c) { } }\n",
             cfg!(feature = "javascript"),
         ),
+        (
+            "A.java",
+            "class A { void a(boolean c) { if (c) { } } }\n",
+            cfg!(feature = "java"),
+        ),
         ("a.sh", "if true; then :; fi\n", false),
     ];
     for (name, content, _) in cases {

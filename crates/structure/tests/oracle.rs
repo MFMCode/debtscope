@@ -43,16 +43,28 @@ const fn entry(
 
 /// Ejemplos y lenguajes en los que la spec exige reproducirlos.
 const EXPECTED: &[(&str, &[&str])] = &[
-    ("getWords", &["rust", "python", "typescript"]),
-    ("sumOfPrimes", &["rust", "python", "typescript"]),
-    ("myMethod", &["rust", "python", "typescript"]),
-    ("myMethod2", &["rust", "python", "typescript"]),
-    ("myMethod2 dentro de #if", &["rust", "python", "typescript"]),
-    ("secuencia de cuatro", &["rust", "python", "typescript"]),
-    ("secuencia de tres", &["rust", "python", "typescript"]),
-    ("overriddenSymbolFrom", &["rust", "python", "typescript"]),
-    ("addVersion", &["rust", "python", "typescript"]),
-    ("toRegexp", &["rust", "python", "typescript"]),
+    ("getWords", &["rust", "python", "typescript", "java"]),
+    ("sumOfPrimes", &["rust", "python", "typescript", "java"]),
+    ("myMethod", &["rust", "python", "typescript", "java"]),
+    ("myMethod2", &["rust", "python", "typescript", "java"]),
+    (
+        "myMethod2 dentro de #if",
+        &["rust", "python", "typescript", "java"],
+    ),
+    (
+        "secuencia de cuatro",
+        &["rust", "python", "typescript", "java"],
+    ),
+    (
+        "secuencia de tres",
+        &["rust", "python", "typescript", "java"],
+    ),
+    (
+        "overriddenSymbolFrom",
+        &["rust", "python", "typescript", "java"],
+    ),
+    ("addVersion", &["rust", "python", "typescript", "java"]),
+    ("toRegexp", &["rust", "python", "typescript", "java"]),
     ("save", &["typescript", "javascript"]),
 ];
 
@@ -154,6 +166,34 @@ const PUBLISHED: &[Entry] = &[
         "published.ts",
         "translateMask",
     ),
+    entry("getWords", 1, "java", "Switch.java", "getWords"),
+    entry("sumOfPrimes", 7, "java", "Labels.java", "sumOfPrimes"),
+    entry("myMethod", 9, "java", "Nested.java", "nested"),
+    entry("myMethod2", 2, "java", "Closures.java", "plain"),
+    entry(
+        "myMethod2 dentro de #if",
+        4,
+        "java",
+        "Closures.java",
+        "in_if",
+    ),
+    entry(
+        "secuencia de cuatro",
+        4,
+        "java",
+        "Sequences.java",
+        "mixed_long",
+    ),
+    entry("secuencia de tres", 3, "java", "Sequences.java", "negated"),
+    entry(
+        "overriddenSymbolFrom",
+        19,
+        "java",
+        "Published.java",
+        "findProvider",
+    ),
+    entry("addVersion", 35, "java", "Published.java", "publishEntry"),
+    entry("toRegexp", 20, "java", "Published.java", "translateMask"),
     entry("save", 20, "typescript", "published.ts", "persist"),
     entry("save", 20, "javascript", "published.js", "persist"),
 ];
@@ -260,4 +300,10 @@ fn req_10_typescript_gives_the_published_totals() {
 #[cfg(feature = "javascript")]
 fn req_10_javascript_gives_the_published_totals() {
     check_language("javascript");
+}
+
+#[test]
+#[cfg(feature = "java")]
+fn req_10_java_gives_the_published_totals() {
+    check_language("java");
 }

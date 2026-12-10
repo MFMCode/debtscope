@@ -21,22 +21,28 @@ fn value(grammar: Grammar, source: &str) -> (u64, bool, Vec<(String, u32)>) {
 
 /// Cada gramática con un archivo mínimo cuyo valor es 1 y la función `a` en la línea 1.
 fn samples() -> Vec<(Grammar, &'static str)> {
-    let mut samples = Vec::new();
-    #[cfg(feature = "rust")]
-    samples.push((Grammar::Rust, "fn a(c: bool) {\n    if c { }\n}\n"));
-    #[cfg(feature = "python")]
-    samples.push((Grammar::Python, "def a(c):\n    if c:\n        pass\n"));
-    #[cfg(feature = "typescript")]
-    {
-        samples.push((
+    // Cada elemento existe solo con su *feature*; sin ninguna, la lista queda vacía.
+    let samples: [(Grammar, &'static str); _] = [
+        #[cfg(feature = "rust")]
+        (Grammar::Rust, "fn a(c: bool) {\n    if c { }\n}\n"),
+        #[cfg(feature = "python")]
+        (Grammar::Python, "def a(c):\n    if c:\n        pass\n"),
+        #[cfg(feature = "typescript")]
+        (
             Grammar::TypeScript,
             "function a(c: boolean) {\n  if (c) { }\n}\n",
-        ));
-        samples.push((Grammar::Tsx, "function a(c: boolean) {\n  if (c) { }\n}\n"));
-    }
-    #[cfg(feature = "javascript")]
-    samples.push((Grammar::JavaScript, "function a(c) {\n  if (c) { }\n}\n"));
-    samples
+        ),
+        #[cfg(feature = "typescript")]
+        (Grammar::Tsx, "function a(c: boolean) {\n  if (c) { }\n}\n"),
+        #[cfg(feature = "javascript")]
+        (Grammar::JavaScript, "function a(c) {\n  if (c) { }\n}\n"),
+        #[cfg(feature = "java")]
+        (
+            Grammar::Java,
+            "class K { void a(boolean c) {\n    if (c) { }\n} }\n",
+        ),
+    ];
+    samples.to_vec()
 }
 
 #[test]
