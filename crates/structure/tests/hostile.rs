@@ -124,3 +124,45 @@ fn req_18_twenty_thousand_nested_conditionals_add_up_without_overflowing_the_sta
     // El nivel de cada condicional es el de su rama `else`: 1 + 2 + … + 20 000.
     assert_eq!(result.value, DEPTH * (DEPTH + 1) / 2);
 }
+
+/// Los archivos hostiles de los lenguajes con llaves y expresiones.
+fn js_like_hostile(grammar: Grammar) {
+    assert_survives(grammar, "paréntesis", "(".repeat(MIB));
+    assert_survives(grammar, "una línea", "x = 1; ".repeat(MIB / 7));
+    assert_survives(grammar, "corchetes", format!("x = {}", "[".repeat(20_000)));
+    assert_survives(grammar, "llaves", "{".repeat(MIB));
+    assert_survives(grammar, "menor que", "<".repeat(MIB));
+    assert_survives(
+        grammar,
+        "ternarios anidados",
+        format!("x = {}1;", "a ? 1 : ".repeat(20_000)),
+    );
+}
+
+#[test]
+#[cfg(feature = "typescript")]
+fn req_18_hostile_typescript_files_finish_in_time_without_panicking() {
+    js_like_hostile(Grammar::TypeScript);
+    js_like_hostile(Grammar::Tsx);
+}
+
+#[test]
+#[cfg(feature = "javascript")]
+fn req_18_hostile_javascript_files_finish_in_time_without_panicking() {
+    js_like_hostile(Grammar::JavaScript);
+}
+
+/// Un ternario encadenado `a ? 1 : a ? 1 : …` anida cada uno en la rama
+/// `else` del anterior: 1 + 2 + … + n.
+#[test]
+#[cfg(feature = "typescript")]
+fn req_18_twenty_thousand_chained_ternaries_add_up_without_overflowing_the_stack() {
+    const DEPTH: u64 = 20_000;
+    let source = format!("x = {}1;", "a ? 1 : ".repeat(DEPTH as usize));
+    let Structure::Parsed(result) =
+        on_small_stack(move || analyze_grammar(Grammar::TypeScript, &source, &Limits::default()))
+    else {
+        panic!("no se pudo analizar");
+    };
+    assert_eq!(result.value, DEPTH * (DEPTH + 1) / 2);
+}

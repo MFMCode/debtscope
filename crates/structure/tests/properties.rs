@@ -159,6 +159,59 @@ fn render_else_py(orelse: &Else, depth: usize, out: &mut String) {
     }
 }
 
+/// Los mismos programas escritos en TypeScript o JavaScript.
+fn render_js(nodes: &[Node], out: &mut String) {
+    for node in nodes {
+        match node {
+            Node::Plain => out.push_str("_p = 1; "),
+            Node::If(body, orelse) => {
+                out.push_str("if (c) { ");
+                render_js(body, out);
+                out.push_str("} ");
+                render_else_js(orelse, out);
+            }
+            Node::Loop(kind, body) => {
+                out.push_str(match kind {
+                    0 => "for (const _i of xs) { ",
+                    1 => "while (c) { ",
+                    _ => "for (;;) { ",
+                });
+                render_js(body, out);
+                out.push_str("} ");
+            }
+            Node::Closure(body) => {
+                out.push_str("const _c = () => { ");
+                render_js(body, out);
+                out.push_str("}; ");
+            }
+            Node::Logical(ops) => {
+                out.push_str("_l = a");
+                for op in ops {
+                    out.push_str(if *op { " && a" } else { " || a" });
+                }
+                out.push_str("; ");
+            }
+        }
+    }
+}
+
+fn render_else_js(orelse: &Else, out: &mut String) {
+    match orelse {
+        Else::None => {}
+        Else::Block(body) => {
+            out.push_str("else { ");
+            render_js(body, out);
+            out.push_str("} ");
+        }
+        Else::If(body, rest) => {
+            out.push_str("else if (c) { ");
+            render_js(body, out);
+            out.push_str("} ");
+            render_else_js(rest, out);
+        }
+    }
+}
+
 /// Definición de la spec: `+1 + nivel` por estructura, `+1` por `else if` y
 /// `else`, el cuerpo de un `else` sube el nivel, los cierres lo suben y cada
 /// secuencia de operadores iguales suma 1.
@@ -280,6 +333,42 @@ impl Lang for PythonLang {
     }
 }
 
+macro_rules! js_like_language {
+    ($name:ident, $feature:literal, $grammar:expr) => {
+        #[cfg(feature = $feature)]
+        struct $name;
+
+        #[cfg(feature = $feature)]
+        impl Lang for $name {
+            const GRAMMAR: Grammar = $grammar;
+            fn program(nodes: &[Node]) -> String {
+                Self::wrapped(nodes, Wrap::Nothing)
+            }
+            fn wrapped(nodes: &[Node], wrap: Wrap) -> String {
+                let mut body = String::new();
+                render_js(nodes, &mut body);
+                let body = match wrap {
+                    Wrap::Nothing => body,
+                    Wrap::TrailingIf => format!("{body} if (c) {{ }}"),
+                    Wrap::InIf => format!("if (c) {{ {body} }}"),
+                    Wrap::InClosure => format!("const _w = () => {{ {body} }};"),
+                };
+                format!("function f(c, a, xs) {{ {body} }}\n")
+            }
+            fn two_functions(first: &[Node], second: &[Node]) -> String {
+                let (mut a, mut b) = (String::new(), String::new());
+                render_js(first, &mut a);
+                render_js(second, &mut b);
+                format!("function one(c, a, xs) {{ {a} }}\nfunction two(c, a, xs) {{ {b} }}\n")
+            }
+        }
+    };
+}
+
+js_like_language!(TypeScriptLang, "typescript", Grammar::TypeScript);
+js_like_language!(TsxLang, "typescript", Grammar::Tsx);
+js_like_language!(JavaScriptLang, "javascript", Grammar::JavaScript);
+
 fn matches_the_reference<L: Lang>(nodes: &[Node]) -> Result<(), TestCaseError> {
     prop_assert_eq!(
         value_of(L::GRAMMAR, &L::program(nodes)),
@@ -350,3 +439,6 @@ macro_rules! language_properties {
 
 language_properties!(rust_programs, "rust", RustLang);
 language_properties!(python_programs, "python", PythonLang);
+language_properties!(typescript_programs, "typescript", TypeScriptLang);
+language_properties!(tsx_programs, "typescript", TsxLang);
+language_properties!(javascript_programs, "javascript", JavaScriptLang);

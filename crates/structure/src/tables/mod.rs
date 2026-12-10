@@ -1,7 +1,9 @@
 //! Una tabla por lenguaje.
 
+pub mod javascript;
 pub mod python;
 pub mod rust;
+pub mod typescript;
 
 use crate::Grammar;
 use crate::table::Table;
@@ -11,6 +13,8 @@ pub fn table_for(grammar: Grammar) -> Option<&'static Table> {
     match grammar {
         Grammar::Rust => Some(&rust::TABLE),
         Grammar::Python => Some(&python::TABLE),
+        Grammar::TypeScript | Grammar::Tsx => Some(&typescript::TABLE),
+        Grammar::JavaScript => Some(&javascript::TABLE),
         _ => None,
     }
 }

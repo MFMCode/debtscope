@@ -140,3 +140,19 @@ fn req_10_python_corpus_gives_the_expected_values() {
         check(&path);
     }
 }
+
+#[test]
+#[cfg(feature = "typescript")]
+fn req_10_typescript_corpus_gives_the_expected_values() {
+    for path in cases("typescript") {
+        check(&path);
+    }
+}
+
+#[test]
+#[cfg(feature = "javascript")]
+fn req_10_javascript_corpus_gives_the_expected_values() {
+    for path in cases("javascript") {
+        check(&path);
+    }
+}

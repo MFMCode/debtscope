@@ -78,7 +78,7 @@ Orden de recorte, de primero a último: T-19 (métricas extra), T-16 (Kotlin), T
 
 ## T-08: TypeScript, TSX y JavaScript
 
-**Qué.** Corpus y tabla compartida por las tres gramáticas; asignación por extensión.
+**Qué.** Corpus y tablas (una para TypeScript y TSX y otra para JavaScript, ver diseño sección 4); asignación por extensión.
 
 **Aceptación.**
 - Escenario F3-SC-13 (total 12) y los apartados de TypeScript de F3-SC-03 a F3-SC-10.
