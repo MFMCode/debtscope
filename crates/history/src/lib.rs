@@ -15,6 +15,8 @@ use std::ffi::OsString;
 use std::io::{BufReader, ErrorKind, Read};
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
+use std::sync::mpsc::{self, RecvTimeoutError};
+use std::time::Duration;
 
 use debtscope_core::{Commit, HistoryError, HistoryQuery, HistorySource};
 
@@ -51,6 +53,7 @@ const MAX_MESSAGE_CHARS: usize = 200;
 pub struct GitCli {
     root: PathBuf,
     program: OsString,
+    timeout: Option<Duration>,
 }
 
 impl GitCli {
@@ -59,7 +62,16 @@ impl GitCli {
         Self {
             root: root.into(),
             program: OsString::from("git"),
+            timeout: None,
         }
+    }
+
+    /// Plazo máximo de la lectura; al vencer se mata `git` y se devuelve
+    /// [`HistoryError::TimedOut`], sin ningún commit. Sin plazo por defecto.
+    #[must_use]
+    pub fn with_timeout(mut self, timeout: Option<Duration>) -> Self {
+        self.timeout = timeout;
+        self
     }
 
     /// Usa otro ejecutable de `git`.
@@ -160,6 +172,7 @@ impl HistorySource for GitCli {
 
         let stderr = child.stderr.take();
         let stdout = child.stdout.take();
+        let (sender, receiver) = mpsc::channel();
         let (parsed, stderr_text) = std::thread::scope(|scope| {
             let reader = scope.spawn(move || {
                 let mut text = String::new();
@@ -168,11 +181,28 @@ impl HistorySource for GitCli {
                 }
                 text
             });
-            let parsed = match stdout {
-                Some(stdout) => parse_log(BufReader::new(stdout), query.max_files_per_commit),
-                None => Ok(Vec::new()),
+            scope.spawn(move || {
+                let parsed = match stdout {
+                    Some(stdout) => parse_log(BufReader::new(stdout), query.max_files_per_commit),
+                    None => Ok(Vec::new()),
+                };
+                let _ = sender.send(parsed);
+            });
+
+            // El hilo principal espera el resultado hasta el plazo. Si vence, mata a `git`:
+            // los hilos ven el final de la salida y terminan. Nada de lo leído se aprovecha.
+            let received = match self.timeout {
+                Some(limit) => receiver.recv_timeout(limit),
+                None => receiver.recv().map_err(|_| RecvTimeoutError::Disconnected),
             };
-            if parsed.is_err() {
+            let parsed = match received {
+                Ok(parsed) => Some(parsed),
+                Err(RecvTimeoutError::Timeout) => None,
+                Err(RecvTimeoutError::Disconnected) => Some(Err(HistoryError::Unusable(
+                    "the history reader stopped unexpectedly".to_string(),
+                ))),
+            };
+            if parsed.as_ref().is_none_or(Result::is_err) {
                 let _ = child.kill();
             }
             (parsed, reader.join().unwrap_or_default())
@@ -181,10 +211,15 @@ impl HistorySource for GitCli {
         let status = child
             .wait()
             .map_err(|error| HistoryError::Unusable(one_line(&error.to_string())))?;
+        let Some(parsed) = parsed else {
+            return Err(HistoryError::TimedOut(self.timeout.unwrap_or_default()));
+        };
+        // Una salida ilegible lleva a matar a `git`: el error útil es el del analizador,
+        // no el de un proceso que murió por una señal.
+        let commits = parsed?;
         if !status.success() {
             return Err(error_from_stderr(&stderr_text));
         }
-        let commits = parsed?;
         if commits.is_empty() {
             return Err(HistoryError::NoCommits);
         }
@@ -219,6 +254,7 @@ mod tests {
     use super::*;
     use crate::testing::TestRepo;
     use std::collections::BTreeSet;
+    use std::time::Duration;
 
     const ANA: (&str, &str) = ("Ana", "ana@example.com");
     const LUIS: (&str, &str) = ("Luis", "luis@example.com");
@@ -585,6 +621,128 @@ mod tests {
             (change.path.as_str(), change.added, change.deleted),
             ("gone.rs", 0, 3)
         );
+    }
+
+    /// Programa de mentira que hace de `git`: un script que ejecuta `body`.
+    #[cfg(unix)]
+    fn fake_git(dir: &std::path::Path, body: &str) -> std::path::PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let script = dir.join("fake-git.sh");
+        std::fs::write(&script, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        script
+    }
+
+    #[cfg(unix)]
+    fn is_running(pid: &str) -> bool {
+        Command::new("kill")
+            .args(["-0", pid])
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|status| status.success())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn req_18_a_git_that_never_finishes_times_out_and_the_process_is_killed() {
+        let dir = tempfile::tempdir().unwrap();
+        let pid_file = dir.path().join("pid");
+        let script = fake_git(
+            dir.path(),
+            &format!("echo $$ > '{}'\nexec sleep 30", pid_file.display()),
+        );
+        let limit = Duration::from_millis(500);
+        let git = GitCli::new(dir.path())
+            .with_program(script)
+            .with_timeout(Some(limit));
+
+        let started = std::time::Instant::now();
+        let result = git.commits(&query());
+        let elapsed = started.elapsed();
+
+        assert_eq!(result, Err(HistoryError::TimedOut(limit)));
+        assert!(
+            elapsed >= limit && elapsed < Duration::from_secs(10),
+            "{elapsed:?}"
+        );
+        let pid = std::fs::read_to_string(&pid_file).unwrap();
+        assert!(!is_running(pid.trim()), "el proceso {pid} sigue vivo");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn req_18_commits_read_before_the_deadline_are_discarded() {
+        let dir = tempfile::tempdir().unwrap();
+        // Una cabecera y un archivo válidos y después ningún final de salida.
+        let script = fake_git(
+            dir.path(),
+            "printf '\\036abc\\0371700000000\\037Ana\\037ana@example.com\\000\\n1\\t0\\ta.rs\\000'\nexec sleep 30",
+        );
+        let limit = Duration::from_millis(500);
+        let git = GitCli::new(dir.path())
+            .with_program(script)
+            .with_timeout(Some(limit));
+        assert_eq!(git.commits(&query()), Err(HistoryError::TimedOut(limit)));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn req_18_the_fake_git_would_otherwise_deliver_its_commits() {
+        // Control de la prueba anterior: sin que se cuelgue, la misma salida sí se lee.
+        let dir = tempfile::tempdir().unwrap();
+        let script = fake_git(
+            dir.path(),
+            "printf '\\036abc\\0371700000000\\037Ana\\037ana@example.com\\000\\n1\\t0\\ta.rs\\000'",
+        );
+        let git = GitCli::new(dir.path())
+            .with_program(script)
+            .with_timeout(Some(Duration::from_secs(30)));
+        let commits = git.commits(&query()).unwrap();
+        assert_eq!(
+            (commits[0].id.as_str(), commits[0].changes[0].path.as_str()),
+            ("abc", "a.rs")
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn req_18_unreadable_output_reports_the_parser_error_not_the_killed_process() {
+        let dir = tempfile::tempdir().unwrap();
+        let script = fake_git(dir.path(), "printf 'garbage\\000'\nexec sleep 30");
+        let git = GitCli::new(dir.path()).with_program(script);
+        match git.commits(&query()) {
+            Err(HistoryError::Unusable(message)) => {
+                assert!(message.contains("unexpected output"), "{message}");
+            }
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn req_18_a_real_git_finishes_within_a_generous_deadline_with_the_same_result() {
+        let repo = TestRepo::init();
+        repo.write("a.rs", "x\n");
+        repo.commit(1_700_000_000, ANA, "first");
+        let without = GitCli::new(repo.path()).commits(&query()).unwrap();
+        let with = GitCli::new(repo.path())
+            .with_timeout(Some(Duration::from_secs(60)))
+            .commits(&query())
+            .unwrap();
+        assert_eq!(without, with);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn req_18_errors_that_happen_before_the_deadline_keep_their_own_reason() {
+        let dir = tempfile::tempdir().unwrap();
+        let script = fake_git(
+            dir.path(),
+            "echo 'fatal: not a git repository' >&2\nexit 128",
+        );
+        let git = GitCli::new(dir.path())
+            .with_program(script)
+            .with_timeout(Some(Duration::from_secs(30)));
+        assert_eq!(git.commits(&query()), Err(HistoryError::NotARepository));
     }
 
     #[test]

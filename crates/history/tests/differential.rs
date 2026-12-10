@@ -385,6 +385,43 @@ fn req_06_both_adapters_agree_on_symlinks_executable_bits_and_submodule_entries(
     assert_same(&repo, &query());
 }
 
+#[test]
+fn req_18_gix_times_out_without_returning_commits_and_a_generous_deadline_changes_nothing() {
+    let repo = TestRepo::init();
+    for index in 0..5 {
+        repo.write("a.rs", format!("{index}\n"));
+        repo.commit(1_700_000_000 + index * 1000, ANA, "c");
+    }
+    let expired = Gix::new(repo.path()).with_timeout(Some(std::time::Duration::ZERO));
+    assert_eq!(
+        expired.commits(&query()),
+        Err(HistoryError::TimedOut(std::time::Duration::ZERO))
+    );
+
+    let generous = Gix::new(repo.path()).with_timeout(Some(std::time::Duration::from_secs(60)));
+    let unlimited = Gix::new(repo.path());
+    assert_eq!(
+        generous.commits(&query()).map(normalized),
+        unlimited.commits(&query()).map(normalized)
+    );
+    assert_eq!(generous.commits(&query()).unwrap().len(), 5);
+}
+
+#[test]
+fn req_18_a_cap_reached_before_the_deadline_is_not_a_timeout() {
+    let repo = TestRepo::init();
+    for index in 0..3 {
+        repo.write("a.rs", format!("{index}\n"));
+        repo.commit(1_700_000_000 + index * 1000, ANA, "c");
+    }
+    let capped = HistoryQuery {
+        max_commits: 0,
+        ..query()
+    };
+    let git = Gix::new(repo.path()).with_timeout(Some(std::time::Duration::ZERO));
+    assert_eq!(git.commits(&capped), Err(HistoryError::NoCommits));
+}
+
 /// Generador congruencial: reproducible y sin dependencias.
 struct Lcg(u64);
 

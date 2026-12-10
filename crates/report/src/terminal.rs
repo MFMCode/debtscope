@@ -175,6 +175,7 @@ fn unavailable_label(reason: UnavailableReason) -> &'static str {
         UnavailableReason::GitNotFound => "git not found",
         UnavailableReason::RepositoryUnusable => "repository cannot be read",
         UnavailableReason::NoCommits => "no commits",
+        UnavailableReason::TimedOut => "timed out",
     }
 }
 
@@ -541,6 +542,7 @@ Unrecognized files: 0
                 "repository cannot be read",
             ),
             (UnavailableReason::NoCommits, "no commits"),
+            (UnavailableReason::TimedOut, "timed out"),
         ] {
             report.history = History::Unavailable { reason };
             let text = render(&report);

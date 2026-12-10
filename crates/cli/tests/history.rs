@@ -441,3 +441,118 @@ fn req_06_history_is_kept_for_files_whose_disk_name_is_decomposed_unicode() {
     assert_eq!(history["files"][0]["path"], on_disk.as_str());
     assert_eq!(history["files"][0]["commits"], 2);
 }
+
+/// Carpeta con un `git` de mentira que no termina, delante del `PATH` real.
+#[cfg(unix)]
+fn hanging_git() -> (tempfile::TempDir, std::ffi::OsString) {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("git");
+    std::fs::write(&script, "#!/bin/sh\nexec /bin/sleep 30\n").unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut paths = vec![dir.path().to_path_buf()];
+    paths.extend(std::env::split_paths(
+        &std::env::var_os("PATH").unwrap_or_default(),
+    ));
+    let joined = std::env::join_paths(paths).unwrap();
+    (dir, joined)
+}
+
+#[cfg(unix)]
+#[test]
+fn req_18_a_git_that_does_not_finish_leaves_the_history_timed_out_and_the_rest_of_the_report_complete()
+ {
+    let (_fake, path) = hanging_git();
+    let tree = tempfile::tempdir().unwrap();
+    std::fs::write(tree.path().join("a.rs"), "fn a() {}\n// TODO: x\n").unwrap();
+    let dir = tree.path().to_str().unwrap();
+
+    let started = std::time::Instant::now();
+    let json = run_with_env(
+        &["analyze", dir, "-f", "json", "--git-timeout", "1"],
+        None,
+        &[("PATH", Path::new(&path))],
+    );
+    assert!(
+        started.elapsed() < std::time::Duration::from_secs(20),
+        "{:?}",
+        started.elapsed()
+    );
+    assert_eq!(json.code, 0, "{}", json.stderr);
+    assert!(
+        json.stderr.contains("took longer than 1 s"),
+        "{}",
+        json.stderr
+    );
+    assert!(json.stderr.contains("--git-timeout"), "{}", json.stderr);
+    let report: Value = serde_json::from_str(&json.stdout).unwrap();
+    assert_eq!(
+        report["history"],
+        serde_json::json!({"status": "unavailable", "reason": "timed_out"})
+    );
+    assert_eq!(report["summary"]["files"], 1);
+    assert_eq!(report["markers"][0]["kind"], "todo");
+
+    let terminal = run_with_env(
+        &["analyze", dir, "--git-timeout", "1"],
+        None,
+        &[("PATH", Path::new(&path))],
+    );
+    assert_eq!(terminal.code, 0);
+    assert!(
+        terminal
+            .stdout
+            .contains("\nHistory: unavailable (timed out)\n"),
+        "{}",
+        terminal.stdout
+    );
+}
+
+#[test]
+fn req_18_without_a_limit_and_with_a_generous_one_the_report_is_the_same() {
+    let repo = synthetic_repo();
+    let default = run(&["analyze", path_of(&repo), "-f", "json"], None);
+    let unlimited = run(
+        &[
+            "analyze",
+            path_of(&repo),
+            "-f",
+            "json",
+            "--git-timeout",
+            "0",
+        ],
+        None,
+    );
+    let generous = run(
+        &[
+            "analyze",
+            path_of(&repo),
+            "-f",
+            "json",
+            "--git-timeout",
+            "600",
+        ],
+        None,
+    );
+    assert_eq!((default.code, unlimited.code, generous.code), (0, 0, 0));
+    assert!(default.stdout.contains("\"status\": \"available\""));
+    assert_eq!(default.stdout, unlimited.stdout);
+    assert_eq!(default.stdout, generous.stdout);
+}
+
+#[test]
+fn req_18_an_invalid_git_timeout_is_a_usage_error_that_names_the_option() {
+    let repo = synthetic_repo();
+    // Con `=`, `clap` no confunde un valor negativo con otra opción.
+    for bad in ["abc", "-1", "1.5", ""] {
+        let option = format!("--git-timeout={bad}");
+        let result = run(&["analyze", path_of(&repo), &option], None);
+        assert_eq!(result.code, 2, "{bad:?}: {}", result.stderr);
+        assert_eq!(result.stdout, "");
+        assert!(
+            result.stderr.contains("--git-timeout"),
+            "{bad:?}: {}",
+            result.stderr
+        );
+    }
+}

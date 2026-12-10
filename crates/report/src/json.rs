@@ -199,11 +199,39 @@ mod tests {
             "git_not_found",
             "repository_unusable",
             "no_commits",
+            "timed_out",
         ] {
             let mut unavailable = parsed(&sample());
             unavailable["history"] = json!({"status": "unavailable", "reason": reason});
             assert_valid(&schema, &unavailable);
         }
+    }
+
+    #[test]
+    fn req_06_every_unavailable_reason_serializes_with_a_name_the_schema_accepts() {
+        use debtscope_core::{History, UnavailableReason};
+        let schema = schema();
+        let expected = [
+            (UnavailableReason::Disabled, "disabled"),
+            (UnavailableReason::NotARepository, "not_a_repository"),
+            (UnavailableReason::GitNotFound, "git_not_found"),
+            (UnavailableReason::RepositoryUnusable, "repository_unusable"),
+            (UnavailableReason::NoCommits, "no_commits"),
+            (UnavailableReason::TimedOut, "timed_out"),
+        ];
+        for (reason, name) in expected {
+            let mut report = sample();
+            report.history = History::Unavailable { reason };
+            let value = parsed(&report);
+            assert_eq!(
+                value["history"],
+                json!({"status": "unavailable", "reason": name})
+            );
+            assert_valid(&schema, &value);
+        }
+        let mut unknown = parsed(&sample());
+        unknown["history"] = json!({"status": "unavailable", "reason": "took_too_long"});
+        assert!(!schema.is_valid(&unknown));
     }
 
     #[test]

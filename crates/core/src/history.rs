@@ -15,7 +15,10 @@
 //! 4. Un archivo binario cuenta como cambio con `added = deleted = 0`.
 //! 5. Nombre y email del autor ya pasan por `.mailmap`. El mensaje del commit
 //!    nunca se lee.
-//! 6. Si no hay historia utilizable, devuelve un [`HistoryError`].
+//! 6. Si no hay historia utilizable, devuelve un [`HistoryError`]. Si la lectura supera
+//!    el plazo del adaptador, devuelve `TimedOut` sin ningún commit.
+
+use std::time::Duration;
 
 use thiserror::Error;
 use unicode_normalization::UnicodeNormalization;
@@ -83,6 +86,10 @@ pub enum HistoryError {
     NoCommits,
     #[error("the repository cannot be read: {0}")]
     Unusable(String),
+    /// La lectura superó el plazo. Lo leído hasta entonces se descarta: depende de la
+    /// velocidad de la máquina y daría informes distintos para el mismo repositorio.
+    #[error("reading the history took longer than {} s", .0.as_secs())]
+    TimedOut(Duration),
 }
 
 /// Puerto de acceso a la historia.

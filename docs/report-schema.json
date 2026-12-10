@@ -164,7 +164,8 @@
             "not_a_repository",
             "git_not_found",
             "repository_unusable",
-            "no_commits"
+            "no_commits",
+            "timed_out"
           ]
         }
       }

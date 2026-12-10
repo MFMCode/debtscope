@@ -6,6 +6,7 @@
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use debtscope_core::{Author, Commit, FileChange, HistoryError, HistoryQuery, HistorySource};
 use gix::bstr::ByteSlice;
@@ -23,12 +24,26 @@ const BINARY_SNIFF_BYTES: usize = 8000;
 #[derive(Debug, Clone)]
 pub struct Gix {
     root: PathBuf,
+    timeout: Option<Duration>,
 }
 
 impl Gix {
     /// Adaptador para la carpeta `root`.
     pub fn new(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into() }
+        Self {
+            root: root.into(),
+            timeout: None,
+        }
+    }
+
+    /// Plazo máximo de la lectura, comprobado **entre commits**: `gix` es una
+    /// biblioteca en el mismo proceso y no se puede interrumpir, así que un solo commit
+    /// enorme puede superarlo. Al vencer devuelve [`HistoryError::TimedOut`], sin
+    /// ningún commit. Sin plazo por defecto.
+    #[must_use]
+    pub fn with_timeout(mut self, timeout: Option<Duration>) -> Self {
+        self.timeout = timeout;
+        self
     }
 }
 
@@ -95,10 +110,14 @@ impl HistorySource for Gix {
             .all()
             .map_err(unusable)?;
 
+        let deadline = self.timeout.map(|limit| Instant::now() + limit);
         let mut commits = Vec::new();
         for info in walk {
             if commits.len() >= query.max_commits {
                 break;
+            }
+            if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+                return Err(HistoryError::TimedOut(self.timeout.unwrap_or_default()));
             }
             let info = info.map_err(unusable)?;
             let commit = info.object().map_err(unusable)?;

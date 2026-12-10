@@ -2,13 +2,14 @@ use std::io::{self, ErrorKind, Write};
 use std::num::NonZeroUsize;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum, error::ErrorKind as UsageError};
 use debtscope_core::time::{SECONDS_PER_DAY, parse_date};
 use debtscope_core::{
     DEFAULT_MAX_COMMITS, DEFAULT_MAX_FILES_PER_COMMIT, DEFAULT_MIN_COMMITS, DEFAULT_THRESHOLD,
-    HalfLife, History, HistoryOptions, HistorySource, Report, Reporter, ToolInfo,
+    HalfLife, History, HistoryError, HistoryOptions, HistorySource, Report, Reporter, ToolInfo,
     UnavailableReason, WindowParams, WindowRequest, build_history, build_report, fetch_commits,
 };
 use debtscope_history::GitCli;
@@ -85,6 +86,10 @@ struct AnalyzeArgs {
     #[arg(long)]
     anonymize_authors: bool,
 
+    /// Seconds to wait for the Git history before giving up (0: no limit).
+    #[arg(long, value_name = "SECONDS", default_value = "120", value_parser = parse_git_timeout)]
+    git_timeout: GitTimeout,
+
     /// How the Git history is read.
     #[arg(long, value_enum, default_value_t = GitBackend::Git)]
     git_backend: GitBackend,
@@ -97,6 +102,19 @@ enum GitBackend {
     /// Use the gix library (needs the `gix` build feature).
     #[cfg(feature = "gix")]
     Gix,
+}
+
+/// Plazo de la lectura de la historia; `None` si no hay límite.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct GitTimeout(Option<Duration>);
+
+fn parse_git_timeout(text: &str) -> Result<GitTimeout, String> {
+    let seconds: u64 = text
+        .parse()
+        .map_err(|_| format!("`{text}` is not a whole number of seconds"))?;
+    Ok(GitTimeout(
+        (seconds > 0).then(|| Duration::from_secs(seconds)),
+    ))
 }
 
 fn nonzero(value: usize) -> NonZeroUsize {
@@ -191,9 +209,15 @@ fn main() -> ExitCode {
 fn run(cli: Cli, out: &mut impl Write, err: &mut impl Write) -> Result<()> {
     match cli.command {
         Command::Analyze(args) => match args.git_backend {
-            GitBackend::Git => analyze(&args, out, err, &GitCli::new(&args.path)),
+            GitBackend::Git => {
+                let git = GitCli::new(&args.path).with_timeout(args.git_timeout.0);
+                analyze(&args, out, err, &git)
+            }
             #[cfg(feature = "gix")]
-            GitBackend::Gix => analyze(&args, out, err, &debtscope_history::Gix::new(&args.path)),
+            GitBackend::Gix => {
+                let gix = debtscope_history::Gix::new(&args.path).with_timeout(args.git_timeout.0);
+                analyze(&args, out, err, &gix)
+            }
         },
     }
 }
@@ -213,8 +237,13 @@ fn attach_history(
     report.history = match read {
         Ok(commits) => build_history(&report.files, &commits, &options),
         Err(error) => {
+            let hint = if matches!(error, HistoryError::TimedOut(_)) {
+                " (try --max-commits, --since, --git-timeout or --no-history)"
+            } else {
+                ""
+            };
             // Un fallo al escribir el aviso no debe impedir el informe.
-            let _ = writeln!(err, "note: history not available: {error}");
+            let _ = writeln!(err, "note: history not available: {error}{hint}");
             History::Unavailable {
                 reason: UnavailableReason::from(&error),
             }
@@ -287,6 +316,7 @@ mod tests {
             half_life: HalfLife::default(),
             max_files_per_commit: nonzero(DEFAULT_MAX_FILES_PER_COMMIT),
             hotspot_threshold: DEFAULT_THRESHOLD,
+            git_timeout: GitTimeout(None),
             anonymize_authors: false,
             git_backend: GitBackend::Git,
         }
@@ -519,6 +549,54 @@ mod tests {
         assert_eq!(args.validate(), Ok(()));
         args.since = None;
         assert_eq!(args.validate(), Ok(()));
+    }
+
+    #[test]
+    fn req_18_the_git_timeout_is_a_whole_number_of_seconds_and_zero_means_no_limit() {
+        assert_eq!(
+            parse_git_timeout("120"),
+            Ok(GitTimeout(Some(Duration::from_secs(120))))
+        );
+        assert_eq!(
+            parse_git_timeout("1"),
+            Ok(GitTimeout(Some(Duration::from_secs(1))))
+        );
+        assert_eq!(parse_git_timeout("0"), Ok(GitTimeout(None)));
+        for bad in ["", "abc", "-1", "1.5", "1s", " 5"] {
+            assert!(parse_git_timeout(bad).unwrap_err().contains(bad), "{bad:?}");
+        }
+    }
+
+    struct SlowGit;
+
+    impl HistorySource for SlowGit {
+        fn commits(&self, _: &HistoryQuery) -> Result<Vec<Commit>, HistoryError> {
+            Err(HistoryError::TimedOut(Duration::from_secs(5)))
+        }
+    }
+
+    #[test]
+    fn req_18_a_timed_out_history_is_reported_with_a_hint_and_the_line_counts_stay_complete() {
+        let dir = tree();
+        let (out, err) = analyze_with(&args_for(&dir), &SlowGit);
+        assert_eq!(
+            err,
+            "note: history not available: reading the history took longer than 5 s \
+             (try --max-commits, --since, --git-timeout or --no-history)\n"
+        );
+        let report: serde_json::Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(
+            report["history"],
+            serde_json::json!({"status": "unavailable", "reason": "timed_out"})
+        );
+        assert_eq!(report["summary"]["files"], 1);
+    }
+
+    #[test]
+    fn req_18_other_unavailable_reasons_get_no_timeout_hint() {
+        let dir = tree();
+        let (_, err) = analyze_with(&args_for(&dir), &InMemoryHistory::default());
+        assert!(!err.contains("--git-timeout"), "{err}");
     }
 
     #[test]

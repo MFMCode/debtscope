@@ -30,6 +30,7 @@ pub enum UnavailableReason {
     GitNotFound,
     RepositoryUnusable,
     NoCommits,
+    TimedOut,
 }
 
 impl From<&HistoryError> for UnavailableReason {
@@ -39,6 +40,7 @@ impl From<&HistoryError> for UnavailableReason {
             HistoryError::GitNotFound => Self::GitNotFound,
             HistoryError::NoCommits => Self::NoCommits,
             HistoryError::Unusable(_) => Self::RepositoryUnusable,
+            HistoryError::TimedOut(_) => Self::TimedOut,
         }
     }
 }
@@ -457,6 +459,10 @@ mod tests {
             (
                 HistoryError::Unusable("dubious ownership".into()),
                 UnavailableReason::RepositoryUnusable,
+            ),
+            (
+                HistoryError::TimedOut(std::time::Duration::from_secs(120)),
+                UnavailableReason::TimedOut,
             ),
         ];
         for (error, reason) in cases {
