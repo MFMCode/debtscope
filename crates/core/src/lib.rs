@@ -11,6 +11,7 @@
 pub mod analyze;
 pub mod authors;
 pub mod churn;
+pub mod complexity;
 pub mod counts;
 pub mod coupling;
 pub mod exclude;
@@ -28,6 +29,10 @@ pub use authors::{AuthorTotals, FileAuthors, Ownership, compute_ownership, is_bo
 pub use churn::{
     DEFAULT_HALF_LIFE_DAYS, DEFAULT_MAX_FILES_PER_COMMIT, FileChurn, HalfLife, ParamsError,
     Resolved, ResolvedChange, ResolvedCommit, churn_by_file, resolve_commits,
+};
+pub use complexity::{
+    ApproxReason, FileComplexity, FileStructure, FunctionComplexity, MODULE_NAME, Structure,
+    TOP_PER_FILE, Unit, UnitKind,
 };
 pub use counts::LineCounts;
 pub use coupling::{

@@ -59,7 +59,7 @@ pub enum FileComplexity {
 }
 ```
 
-- `FileStructure::from_units(units: impl IntoIterator<Item = Unit>, partial)` agrega: suma saturada; `worst` = mayor valor y, a igualdad, la primera por posición (las unidades llegan en orden de código y se compara con `>` estricto); `top` = las 20 mayores por (valor desc, línea asc). Es lógica pura y se prueba sin `tree-sitter` (F3-SC-14).
+- `FileStructure::from_units(units: impl IntoIterator<Item = Unit>, partial)` agrega: suma saturada; `worst` = mayor valor y, a igualdad, la primera por posición (las unidades llegan en orden de código y se compara con `>` estricto); `top` = las 20 mayores por (valor desc, línea asc, nombre asc), solo con valor mayor que 0; el orden total hace que el resultado no dependa del orden de entrada. Es lógica pura y se prueba sin `tree-sitter` (F3-SC-14).
 - `top` acota la memoria: cada archivo aporta como máximo 20 funciones, suficientes para el `top_functions` global de 20. `<module>` es una unidad más: puede ser `worst` y puede aparecer en `top`; no cuenta en `functions`.
 - `build_report` convierte `Structure` en `FileComplexity`: `Unavailable(r)` → `Approximate { value: counts.code, reason: r }`. El valor aproximado **se deriva de las líneas** en `core`, no lo calcula el motor. Los archivos de datos (`LanguageKind::Data`) no llevan `complexity`: `FileMetrics.complexity` es `Option` y vale `None` para ellos.
 - `Report` gana `summary.complexity` (`structural_files`, `approximate_files`, `structural_percent` redondeado a 1 decimal, `partial_files`) y `top_functions` (selección de las 20 mayores entre los `top` de cada archivo, con ruta; orden valor desc, ruta asc, línea asc). Con 0 archivos de código, el porcentaje es `0.0`.
