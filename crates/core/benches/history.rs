@@ -39,6 +39,7 @@ fn fixture() -> (Vec<FileMetrics>, Vec<Commit>) {
                 blank: 0,
             },
             generated: false,
+            complexity: None,
         })
         .collect();
 

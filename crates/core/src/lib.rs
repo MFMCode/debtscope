@@ -57,8 +57,9 @@ pub use language::{
 };
 pub use marker::{Marker, MarkerKind};
 pub use report::{
-    DirectoryStats, FileMetrics, FileOutcome, LanguageStats, MarkerHit, Report, ReportError,
-    Reporter, SCHEMA_VERSION, SkipReason, SkippedFile, Summary, ToolInfo, build_report,
+    ComplexitySummary, DirectoryStats, FileMetrics, FileOutcome, LanguageStats, MarkerHit, Report,
+    ReportError, Reporter, SCHEMA_VERSION, SkipReason, SkippedFile, Summary, TOP_FUNCTIONS,
+    ToolInfo, TopFunction, build_report,
 };
 pub use window::{
     DEFAULT_MAX_COMMITS, DEFAULT_MIN_COMMITS, TWELVE_MONTHS_SECONDS, Window, WindowParams,

@@ -18,6 +18,14 @@ Skipped files: 2 (binary: 1, too_large: 1)
   bin.rs (binary)
 Unrecognized files: 3
 
+Cognitive complexity: 66.7 % of code files analyzed structurally (1 partial)
+Most complex functions
+Value  Location          Function
+-----  ----------------  --------
+    5  src/main.rs:12    parse
+    3  src/util/io.rs:4  read
+    2  src/main.rs:30    run
+
 History: 2026-07-19 .. 2027-01-15 (whole_history), half-life 90 days
 Commits: 12 used, 0 discarded for touching more than 50 files
 Quadrants: 1 hotspot, 0 active_simple, 0 complex_stable, 2 stable

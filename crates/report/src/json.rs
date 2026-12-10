@@ -66,7 +66,7 @@ mod tests {
         let mut missing = valid.clone();
         missing.as_object_mut().unwrap().remove("markers");
         let mut version = valid.clone();
-        version["schema_version"] = json!(3);
+        version["schema_version"] = json!(2);
         let mut reason = valid.clone();
         reason["skipped"][0]["reason"] = json!("corrupt");
         let mut kind = valid.clone();
@@ -125,7 +125,7 @@ mod tests {
     #[test]
     fn req_04_the_report_has_version_tool_and_counters_at_the_same_level_as_their_names() {
         let value = parsed(&sample());
-        assert_eq!(value["schema_version"], json!(2));
+        assert_eq!(value["schema_version"], json!(3));
         assert_eq!(
             value["tool"],
             json!({"name": "debtscope", "version": "0.0.0-test"})
@@ -143,7 +143,7 @@ mod tests {
             json!({"path": "big.rs", "reason": "too_large"})
         );
         let keys: Vec<_> = value.as_object().unwrap().keys().cloned().collect();
-        assert_eq!(keys.len(), 9);
+        assert_eq!(keys.len(), 10);
 
         let text = render(&sample());
         let positions: Vec<_> = [
@@ -153,6 +153,7 @@ mod tests {
             "languages",
             "directories",
             "files",
+            "top_functions",
             "markers",
             "skipped",
             "history",
@@ -164,6 +165,175 @@ mod tests {
             positions.windows(2).all(|pair| pair[0] < pair[1]),
             "orden de los campos"
         );
+    }
+
+    #[test]
+    fn req_11_complexity_is_serialized_per_file_in_the_summary_and_as_top_functions() {
+        let value = parsed(&sample());
+        let by_path = |path: &str| {
+            value["files"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|f| f["path"] == path)
+                .unwrap()
+                .clone()
+        };
+        assert_eq!(
+            by_path("src/main.rs")["complexity"],
+            json!({"kind": "structural", "value": 7, "functions": 2,
+                   "worst": {"name": "parse", "line": 12, "value": 5}, "partial": false})
+        );
+        assert_eq!(
+            by_path("src/util/io.rs")["complexity"]["partial"],
+            json!(true)
+        );
+        assert_eq!(
+            by_path("web/app.js")["complexity"],
+            json!({"kind": "approximate", "value": 7, "reason": "timeout"})
+        );
+        assert!(by_path("README.md").get("complexity").is_none());
+        assert_eq!(
+            value["summary"]["complexity"],
+            json!({"structural_files": 2, "approximate_files": 1,
+                   "structural_percent": 66.7, "partial_files": 1})
+        );
+        assert_eq!(
+            value["top_functions"],
+            json!([
+                {"path": "src/main.rs", "name": "parse", "line": 12, "value": 5},
+                {"path": "src/util/io.rs", "name": "read", "line": 4, "value": 3},
+                {"path": "src/main.rs", "name": "run", "line": 30, "value": 2},
+            ])
+        );
+    }
+
+    #[test]
+    fn req_11_an_empty_report_has_zero_percent_and_no_top_functions() {
+        let value = parsed(&empty());
+        assert_eq!(
+            value["summary"]["complexity"]["structural_percent"],
+            json!(0.0)
+        );
+        assert_eq!(value["top_functions"], json!([]));
+        assert_valid(&schema(), &value);
+    }
+
+    #[test]
+    fn req_11_every_approximation_reason_serializes_with_a_name_the_schema_accepts() {
+        let schema = schema();
+        for reason in ["no_grammar", "feature_disabled", "timeout"] {
+            let mut value = parsed(&sample());
+            value["files"][3]["complexity"]["reason"] = json!(reason);
+            assert_valid(&schema, &value);
+        }
+    }
+
+    #[test]
+    fn req_11_the_schema_rejects_malformed_complexity() {
+        let schema = schema();
+        let valid = parsed(&sample());
+        // Por orden de ruta: files[1] es src/main.rs (estructural) y files[3], web/app.js (aproximado).
+        let mutate = |edit: &dyn Fn(&mut Value)| {
+            let mut value = valid.clone();
+            edit(&mut value);
+            value
+        };
+        let cases = [
+            (
+                "tipo desconocido",
+                mutate(&|v| v["files"][1]["complexity"]["kind"] = json!("exact")),
+            ),
+            (
+                "valor negativo",
+                mutate(&|v| v["files"][1]["complexity"]["value"] = json!(-1)),
+            ),
+            (
+                "motivo desconocido",
+                mutate(&|v| v["files"][3]["complexity"]["reason"] = json!("slow")),
+            ),
+            (
+                "partial en un aproximado",
+                mutate(&|v| v["files"][3]["complexity"]["partial"] = json!(false)),
+            ),
+            (
+                "reason en un estructural",
+                mutate(&|v| v["files"][1]["complexity"]["reason"] = json!("timeout")),
+            ),
+            (
+                "worst con línea 0",
+                mutate(&|v| v["files"][1]["complexity"]["worst"]["line"] = json!(0)),
+            ),
+            (
+                "sin funciones",
+                mutate(&|v| {
+                    v["files"][1]["complexity"]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("functions");
+                }),
+            ),
+            (
+                "propiedad añadida",
+                mutate(&|v| v["files"][1]["complexity"]["extra"] = json!(1)),
+            ),
+            (
+                "porcentaje superior a 100",
+                mutate(&|v| v["summary"]["complexity"]["structural_percent"] = json!(100.1)),
+            ),
+            (
+                "porcentaje negativo",
+                mutate(&|v| v["summary"]["complexity"]["structural_percent"] = json!(-0.1)),
+            ),
+            (
+                "resumen sin parciales",
+                mutate(&|v| {
+                    v["summary"]["complexity"]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("partial_files");
+                }),
+            ),
+            (
+                "resumen ausente",
+                mutate(&|v| {
+                    v["summary"].as_object_mut().unwrap().remove("complexity");
+                }),
+            ),
+            (
+                "top_functions ausente",
+                mutate(&|v| {
+                    v.as_object_mut().unwrap().remove("top_functions");
+                }),
+            ),
+            (
+                "función con línea 0",
+                mutate(&|v| v["top_functions"][0]["line"] = json!(0)),
+            ),
+            (
+                "función con ruta absoluta",
+                mutate(&|v| v["top_functions"][0]["path"] = json!("/a.rs")),
+            ),
+            (
+                "más de 20 funciones",
+                mutate(&|v| {
+                    let item = v["top_functions"][0].clone();
+                    v["top_functions"] = json!(vec![item; 21]);
+                }),
+            ),
+        ];
+        assert!(schema.is_valid(&valid));
+        for (name, instance) in cases {
+            assert!(
+                !schema.is_valid(&instance),
+                "el esquema debería rechazar: {name}"
+            );
+        }
+        // Veinte son el máximo permitido.
+        let mut twenty = valid.clone();
+        let item = twenty["top_functions"][0].clone();
+        twenty["top_functions"] = json!(vec![item; 20]);
+        assert!(schema.is_valid(&twenty));
     }
 
     #[test]

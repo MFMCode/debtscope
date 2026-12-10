@@ -14,8 +14,8 @@ pub use terminal::TerminalReporter;
 #[cfg(test)]
 pub(crate) mod fixtures {
     use debtscope_core::{
-        FileOutcome, Marker, MarkerKind, Report, SkipReason, SkippedFile, TextAnalysis, ToolInfo,
-        build_report,
+        ApproxReason, FileOutcome, FileStructure, FunctionComplexity, Marker, MarkerKind, Report,
+        SkipReason, SkippedFile, Structure, TextAnalysis, ToolInfo, Unit, UnitKind, build_report,
     };
 
     pub(crate) fn tool() -> ToolInfo {
@@ -47,6 +47,46 @@ pub(crate) mod fixtures {
         }
     }
 
+    /// Archivo de código con su complejidad.
+    pub(crate) fn coded(
+        path: &str,
+        language: &str,
+        counts: (u64, u64, u64),
+        markers: Vec<Marker>,
+        structure: Structure,
+    ) -> FileOutcome {
+        match analyzed(path, language, counts, markers) {
+            FileOutcome::Analyzed {
+                path,
+                language,
+                analysis,
+                generated,
+                ..
+            } => FileOutcome::Analyzed {
+                path,
+                language,
+                analysis,
+                generated,
+                structure: Some(structure),
+            },
+            other => other,
+        }
+    }
+
+    pub(crate) fn parsed(functions: &[(&str, u32, u64)], partial: bool) -> Structure {
+        Structure::Parsed(FileStructure::from_units(
+            functions.iter().map(|(name, line, value)| Unit {
+                kind: UnitKind::Function,
+                function: FunctionComplexity {
+                    name: name.to_string(),
+                    line: *line,
+                    value: *value,
+                },
+            }),
+            partial,
+        ))
+    }
+
     pub(crate) fn marker(line: u32, kind: MarkerKind, text: &str) -> Marker {
         Marker {
             line,
@@ -66,19 +106,27 @@ pub(crate) mod fixtures {
     pub(crate) fn sample() -> Report {
         build_report(
             vec![
-                analyzed(
+                coded(
                     "src/main.rs",
                     "Rust",
                     (10, 2, 1),
                     vec![marker(3, MarkerKind::Todo, "TODO: handle errors")],
+                    parsed(&[("parse", 12, 5), ("run", 30, 2)], false),
                 ),
-                analyzed(
+                coded(
                     "src/util/io.rs",
                     "Rust",
                     (5, 1, 0),
                     vec![marker(9, MarkerKind::Fixme, "FIXME \"quoted\" text")],
+                    parsed(&[("read", 4, 3)], true),
                 ),
-                analyzed("web/app.js", "JavaScript", (7, 0, 2), Vec::new()),
+                coded(
+                    "web/app.js",
+                    "JavaScript",
+                    (7, 0, 2),
+                    Vec::new(),
+                    Structure::Unavailable(ApproxReason::Timeout),
+                ),
                 analyzed(
                     "README.md",
                     "Markdown",

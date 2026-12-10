@@ -312,6 +312,7 @@ mod tests {
                 blank: 0,
             },
             generated: false,
+            complexity: None,
         }
     }
 

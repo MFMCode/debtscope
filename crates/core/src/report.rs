@@ -9,13 +9,16 @@ use serde::Serialize;
 use thiserror::Error;
 
 use crate::analyze::TextAnalysis;
-use crate::complexity::Structure;
+use crate::complexity::{FileComplexity, Structure};
 use crate::counts::LineCounts;
 use crate::history_report::{History, UnavailableReason};
 use crate::marker::MarkerKind;
 
 /// Versión del formato del informe. Solo cambia si se rompe el esquema.
-pub const SCHEMA_VERSION: u32 = 2;
+pub const SCHEMA_VERSION: u32 = 3;
+
+/// Funciones más complejas que lista el informe.
+pub const TOP_FUNCTIONS: usize = 20;
 
 /// Herramienta que generó el informe.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -57,8 +60,21 @@ pub enum FileOutcome {
     Unrecognized,
 }
 
+/// Cuántos archivos de código tienen complejidad estructural y cuántos solo
+/// aproximada. Los archivos de datos no cuentan.
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+pub struct ComplexitySummary {
+    pub structural_files: u64,
+    pub approximate_files: u64,
+    /// Porcentaje de archivos de código con análisis estructural, con un
+    /// decimal; 0 si no hay archivos de código.
+    pub structural_percent: f64,
+    /// Archivos estructurales con errores de sintaxis.
+    pub partial_files: u64,
+}
+
 /// Totales de todo el análisis.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
 pub struct Summary {
     /// Archivos analizados.
     pub files: u64,
@@ -66,6 +82,7 @@ pub struct Summary {
     pub unrecognized_files: u64,
     #[serde(flatten)]
     pub counts: LineCounts,
+    pub complexity: ComplexitySummary,
 }
 
 /// Totales de un lenguaje.
@@ -96,6 +113,28 @@ pub struct FileMetrics {
     /// Archivo generado según su cabecera. Se omite del JSON si es `false`.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub generated: bool,
+    /// Complejidad cognitiva. Los archivos de datos no la llevan.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub complexity: Option<FileComplexity>,
+}
+
+/// Una función entre las más complejas del repositorio.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TopFunction {
+    pub path: String,
+    pub name: String,
+    pub line: u32,
+    pub value: u64,
+}
+
+/// Mayor valor primero y, a igualdad, ruta, línea y nombre: un orden total, para
+/// que el resultado no dependa del orden de los archivos.
+fn top_order(a: &TopFunction, b: &TopFunction) -> std::cmp::Ordering {
+    b.value
+        .cmp(&a.value)
+        .then_with(|| a.path.cmp(&b.path))
+        .then(a.line.cmp(&b.line))
+        .then_with(|| a.name.cmp(&b.name))
 }
 
 /// Marcador con el archivo donde se encontró.
@@ -116,6 +155,8 @@ pub struct Report {
     pub languages: Vec<LanguageStats>,
     pub directories: Vec<DirectoryStats>,
     pub files: Vec<FileMetrics>,
+    /// Las [`TOP_FUNCTIONS`] funciones más complejas de todo el repositorio.
+    pub top_functions: Vec<TopFunction>,
     pub markers: Vec<MarkerHit>,
     pub skipped: Vec<SkippedFile>,
     /// Historia de Git. `build_report` la deja como no solicitada; quien la
@@ -141,6 +182,7 @@ pub fn build_report(outcomes: impl IntoIterator<Item = FileOutcome>, tool: ToolI
     let mut markers = Vec::new();
     let mut skipped = Vec::new();
     let mut unrecognized_files = 0u64;
+    let mut top_functions: Vec<TopFunction> = Vec::new();
 
     for outcome in outcomes {
         match outcome {
@@ -149,8 +191,22 @@ pub fn build_report(outcomes: impl IntoIterator<Item = FileOutcome>, tool: ToolI
                 language,
                 analysis,
                 generated,
-                structure: _,
+                structure,
             } => {
+                let complexity = structure.map(|structure| {
+                    if let Structure::Parsed(parsed) = &structure {
+                        top_functions.extend(parsed.top.iter().map(|function| TopFunction {
+                            path: path.clone(),
+                            name: function.name.clone(),
+                            line: function.line,
+                            value: function.value,
+                        }));
+                        // Acota la memoria en repositorios enormes.
+                        top_functions.sort_by(top_order);
+                        top_functions.truncate(TOP_FUNCTIONS);
+                    }
+                    structure.into_complexity(analysis.counts.code)
+                });
                 markers.extend(analysis.markers.into_iter().map(|marker| MarkerHit {
                     path: path.clone(),
                     line: marker.line,
@@ -162,6 +218,7 @@ pub fn build_report(outcomes: impl IntoIterator<Item = FileOutcome>, tool: ToolI
                     language,
                     counts: analysis.counts,
                     generated,
+                    complexity,
                 });
             }
             FileOutcome::Skipped(file) => skipped.push(file),
@@ -193,6 +250,7 @@ pub fn build_report(outcomes: impl IntoIterator<Item = FileOutcome>, tool: ToolI
     }
 
     let count = |len: usize| u64::try_from(len).unwrap_or(u64::MAX);
+    let complexity = complexity_summary(&files);
     let mut languages: Vec<LanguageStats> = by_language
         .into_iter()
         .map(|(name, (files, counts))| LanguageStats {
@@ -234,16 +292,39 @@ pub fn build_report(outcomes: impl IntoIterator<Item = FileOutcome>, tool: ToolI
             skipped_files: count(skipped.len()),
             unrecognized_files,
             counts: total,
+            complexity,
         },
         languages,
         directories,
         files,
+        top_functions,
         markers,
         skipped,
         history: History::Unavailable {
             reason: UnavailableReason::Disabled,
         },
     }
+}
+
+fn complexity_summary(files: &[FileMetrics]) -> ComplexitySummary {
+    let mut summary = ComplexitySummary::default();
+    for complexity in files.iter().filter_map(|file| file.complexity.as_ref()) {
+        match complexity {
+            FileComplexity::Structural { partial, .. } => {
+                summary.structural_files += 1;
+                summary.partial_files += u64::from(*partial);
+            }
+            FileComplexity::Approximate { .. } => summary.approximate_files += 1,
+        }
+    }
+    let total = summary.structural_files + summary.approximate_files;
+    if total > 0 {
+        // Décimas con redondeo al más cercano, en enteros para no acumular error.
+        let tenths = (u128::from(summary.structural_files) * 1000 + u128::from(total) / 2)
+            / u128::from(total);
+        summary.structural_percent = f64::from(u32::try_from(tenths).unwrap_or(1000)) / 10.0;
+    }
+    summary
 }
 
 fn add_to(entry: &mut (u64, LineCounts), counts: LineCounts) {
@@ -503,5 +584,231 @@ mod tests {
                 prop_assert_eq!(root.files, report.summary.files);
             }
         }
+    }
+
+    // --- Complejidad cognitiva (fase 3) ---
+
+    use crate::complexity::{
+        ApproxReason, FileComplexity, FileStructure, FunctionComplexity, Structure, Unit, UnitKind,
+    };
+
+    fn function(name: &str, line: u32, value: u64) -> Unit {
+        Unit {
+            kind: UnitKind::Function,
+            function: FunctionComplexity {
+                name: name.to_string(),
+                line,
+                value,
+            },
+        }
+    }
+
+    fn parsed(units: Vec<Unit>, partial: bool) -> Structure {
+        Structure::Parsed(FileStructure::from_units(units, partial))
+    }
+
+    fn coded(path: &str, code_lines: u64, structure: Option<Structure>) -> FileOutcome {
+        FileOutcome::Analyzed {
+            path: path.to_string(),
+            language: "Rust".to_string(),
+            analysis: analysis(code_lines, 0, 0),
+            generated: false,
+            structure,
+        }
+    }
+
+    fn complexity_of<'a>(report: &'a Report, path: &str) -> &'a Option<FileComplexity> {
+        &report
+            .files
+            .iter()
+            .find(|f| f.path == path)
+            .unwrap()
+            .complexity
+    }
+
+    #[test]
+    fn req_11_each_code_file_carries_its_complexity_and_data_files_do_not() {
+        let report = build_report(
+            vec![
+                coded("a.rs", 10, Some(parsed(vec![function("f", 3, 4)], false))),
+                coded(
+                    "b.sh",
+                    30,
+                    Some(Structure::Unavailable(ApproxReason::NoGrammar)),
+                ),
+                coded("README.md", 5, None),
+            ],
+            tool(),
+        );
+        assert_eq!(
+            complexity_of(&report, "a.rs"),
+            &Some(FileComplexity::Structural {
+                value: 4,
+                functions: 1,
+                worst: Some(FunctionComplexity {
+                    name: "f".to_string(),
+                    line: 3,
+                    value: 4
+                }),
+                partial: false,
+            })
+        );
+        assert_eq!(
+            complexity_of(&report, "b.sh"),
+            &Some(FileComplexity::Approximate {
+                value: 30,
+                reason: ApproxReason::NoGrammar
+            })
+        );
+        assert_eq!(complexity_of(&report, "README.md"), &None);
+    }
+
+    #[test]
+    fn req_11_the_summary_counts_structural_approximate_and_partial_files() {
+        let report = build_report(
+            vec![
+                coded("a.rs", 10, Some(parsed(vec![function("f", 1, 1)], false))),
+                coded("b.rs", 10, Some(parsed(vec![function("g", 1, 2)], true))),
+                coded("c.rs", 10, Some(parsed(Vec::new(), false))),
+                coded(
+                    "d.sh",
+                    10,
+                    Some(Structure::Unavailable(ApproxReason::NoGrammar)),
+                ),
+                coded("e.md", 10, None),
+            ],
+            tool(),
+        );
+        let summary = &report.summary.complexity;
+        assert_eq!(summary.structural_files, 3);
+        assert_eq!(summary.approximate_files, 1);
+        assert_eq!(summary.partial_files, 1);
+        assert_eq!(summary.structural_percent, 75.0);
+    }
+
+    #[test]
+    fn req_11_the_structural_percentage_is_rounded_to_one_decimal() {
+        let percent = |structural: usize, approximate: usize| {
+            let mut files: Vec<FileOutcome> = (0..structural)
+                .map(|i| coded(&format!("s{i}.rs"), 1, Some(parsed(Vec::new(), false))))
+                .collect();
+            files.extend((0..approximate).map(|i| {
+                coded(
+                    &format!("a{i}.sh"),
+                    1,
+                    Some(Structure::Unavailable(ApproxReason::Timeout)),
+                )
+            }));
+            build_report(files, tool())
+                .summary
+                .complexity
+                .structural_percent
+        };
+        assert_eq!(percent(0, 0), 0.0);
+        assert_eq!(percent(0, 3), 0.0);
+        assert_eq!(percent(3, 0), 100.0);
+        assert_eq!(percent(1, 2), 33.3);
+        assert_eq!(percent(2, 1), 66.7);
+        assert_eq!(percent(1, 5), 16.7);
+        assert_eq!(percent(1, 7), 12.5);
+        assert_eq!(percent(1, 15), 6.3);
+        assert_eq!(percent(1, 199), 0.5);
+    }
+
+    #[test]
+    fn req_11_files_without_complexity_do_not_count_as_code_files() {
+        let report = build_report(vec![coded("a.md", 3, None)], tool());
+        assert_eq!(report.summary.complexity, ComplexitySummary::default());
+    }
+
+    #[test]
+    fn req_10_top_functions_are_the_twenty_most_complex_with_a_total_order() {
+        let outcomes: Vec<FileOutcome> = (0..6)
+            .map(|file| {
+                let units = (0..5)
+                    .map(|i| {
+                        function(
+                            &format!("f{file}_{i}"),
+                            u32::try_from(i).unwrap() + 1,
+                            u64::try_from((file * 5 + i) % 7).unwrap() + 1,
+                        )
+                    })
+                    .collect();
+                coded(&format!("src/{file}.rs"), 10, Some(parsed(units, false)))
+            })
+            .collect();
+        let report = build_report(outcomes, tool());
+        let top = &report.top_functions;
+        assert_eq!(top.len(), TOP_FUNCTIONS);
+        assert_eq!(TOP_FUNCTIONS, 20);
+        assert!(top.windows(2).all(|pair| {
+            let key = |f: &TopFunction| (std::cmp::Reverse(f.value), f.path.clone(), f.line);
+            key(&pair[0]) < key(&pair[1])
+        }));
+        // 30 funciones con valores 1 a 7: los valores 3 a 7 aparecen cuatro veces cada
+        // uno, justo las 20 mayores.
+        assert_eq!(top[0].value, 7);
+        assert_eq!(top.last().unwrap().value, 3);
+    }
+
+    #[test]
+    fn req_10_ties_in_top_functions_go_by_path_then_line_and_include_the_module_unit() {
+        let report = build_report(
+            vec![
+                coded("b.rs", 1, Some(parsed(vec![function("x", 9, 5)], false))),
+                coded(
+                    "a.rs",
+                    1,
+                    Some(parsed(
+                        vec![function("y", 20, 5), function("z", 2, 5)],
+                        false,
+                    )),
+                ),
+            ],
+            tool(),
+        );
+        let order: Vec<(&str, u32)> = report
+            .top_functions
+            .iter()
+            .map(|f| (f.path.as_str(), f.line))
+            .collect();
+        assert_eq!(order, [("a.rs", 2), ("a.rs", 20), ("b.rs", 9)]);
+    }
+
+    #[test]
+    fn req_10_the_top_functions_do_not_depend_on_the_order_of_the_files() {
+        let outcomes = || {
+            vec![
+                coded("c.rs", 1, Some(parsed(vec![function("c", 1, 3)], false))),
+                coded("a.rs", 1, Some(parsed(vec![function("a", 1, 9)], false))),
+                coded("b.rs", 1, Some(parsed(vec![function("b", 1, 3)], false))),
+            ]
+        };
+        let forward = build_report(outcomes(), tool());
+        let mut reversed = outcomes();
+        reversed.reverse();
+        assert_eq!(forward, build_report(reversed, tool()));
+    }
+
+    #[test]
+    fn req_10_files_without_complexity_add_no_top_functions() {
+        let report = build_report(
+            vec![
+                coded("a.rs", 1, Some(parsed(Vec::new(), false))),
+                coded(
+                    "b.sh",
+                    1,
+                    Some(Structure::Unavailable(ApproxReason::NoGrammar)),
+                ),
+            ],
+            tool(),
+        );
+        assert!(report.top_functions.is_empty());
+    }
+
+    #[test]
+    fn req_04_the_schema_version_is_three() {
+        assert_eq!(SCHEMA_VERSION, 3);
+        assert_eq!(build_report(Vec::new(), tool()).schema_version, 3);
     }
 }

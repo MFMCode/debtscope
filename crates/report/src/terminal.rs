@@ -13,6 +13,9 @@ use debtscope_core::{
 /// Número máximo de archivos omitidos que se listan.
 pub const MAX_LISTED_SKIPPED: usize = 10;
 
+/// Funciones que lista la sección de complejidad cognitiva.
+pub const MAX_LISTED_FUNCTIONS: usize = 10;
+
 /// Filas de cada lista de la sección de historia (hotspots, autores y parejas).
 pub const MAX_LISTED_HISTORY: usize = 10;
 
@@ -40,6 +43,7 @@ impl Reporter for TerminalReporter {
             "Unrecognized files: {}",
             report.summary.unrecognized_files
         );
+        out.push_str(&complexity_section(report));
         out.push_str(&history_section(&report.history));
         Ok(out)
     }
@@ -165,6 +169,38 @@ fn skipped_section(report: &Report) -> String {
     if hidden > 0 {
         let _ = writeln!(out, "  ... and {hidden} more");
     }
+    out
+}
+
+/// Sección de complejidad cognitiva. Sin archivos de código no se escribe nada.
+fn complexity_section(report: &Report) -> String {
+    let summary = &report.summary.complexity;
+    if summary.structural_files + summary.approximate_files == 0 {
+        return String::new();
+    }
+    let mut out = format!(
+        "\nCognitive complexity: {:.1} % of code files analyzed structurally ({} partial)\n",
+        summary.structural_percent, summary.partial_files
+    );
+    if report.top_functions.is_empty() {
+        out.push_str("Most complex functions: none\n");
+        return out;
+    }
+    let header = ["Value", "Location", "Function"].map(String::from).to_vec();
+    let rows: Vec<Vec<String>> = report
+        .top_functions
+        .iter()
+        .take(MAX_LISTED_FUNCTIONS)
+        .map(|function| {
+            vec![
+                function.value.to_string(),
+                format!("{}:{}", printable(&function.path), function.line),
+                printable(&function.name),
+            ]
+        })
+        .collect();
+    out.push_str("Most complex functions\n");
+    out.push_str(&table(&header, &rows, &[1, 2]));
     out
 }
 
@@ -383,7 +419,9 @@ fn coupling_list(history: &HistoryReport) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixtures::{analyzed, empty, marker, sample, sample_with_history, skipped, tool};
+    use crate::fixtures::{
+        analyzed, coded, empty, marker, parsed, sample, sample_with_history, skipped, tool,
+    };
     use debtscope_core::{MarkerKind, SkipReason, build_report};
 
     fn render(report: &Report) -> String {
@@ -408,6 +446,14 @@ Skipped files: 2 (binary: 1, too_large: 1)
   big.rs (too_large)
   bin.rs (binary)
 Unrecognized files: 3
+
+Cognitive complexity: 66.7 % of code files analyzed structurally (1 partial)
+Most complex functions
+Value  Location          Function
+-----  ----------------  --------
+    5  src/main.rs:12    parse
+    3  src/util/io.rs:4  read
+    2  src/main.rs:30    run
 ";
         assert_eq!(render(&sample()), expected);
     }
@@ -649,6 +695,135 @@ Unrecognized files: 0
         );
         assert!(text.contains("src\\x1b[2Jmain.rs") && text.contains("Eve\\x1b[31m"));
         assert!(text.contains("bad\\x1b]0;title\\x07.rs"));
+    }
+
+    #[test]
+    fn req_11_the_terminal_shows_the_structural_percentage_partial_files_and_top_functions() {
+        let text = render(&sample());
+        let expected = "\
+Cognitive complexity: 66.7 % of code files analyzed structurally (1 partial)
+Most complex functions
+Value  Location          Function
+-----  ----------------  --------
+    5  src/main.rs:12    parse
+    3  src/util/io.rs:4  read
+    2  src/main.rs:30    run
+";
+        assert!(text.contains(expected), "{text}");
+        // La sección va tras los no reconocidos y separada por una línea en blanco.
+        assert!(
+            text.contains("Unrecognized files: 3\n\nCognitive complexity:"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn req_11_without_code_files_the_section_is_left_out() {
+        assert!(!render(&empty()).contains("Cognitive"));
+        let docs = build_report(
+            vec![analyzed("README.md", "Markdown", (0, 3, 1), Vec::new())],
+            tool(),
+        );
+        assert!(!render(&docs).contains("Cognitive"));
+    }
+
+    #[test]
+    fn req_11_the_section_is_shown_whenever_there_is_at_least_one_code_file() {
+        use debtscope_core::{ApproxReason, Structure};
+        let structural =
+            |path: &str| coded(path, "Rust", (1, 0, 0), Vec::new(), parsed(&[], false));
+        let approximate = |path: &str| {
+            coded(
+                path,
+                "Shell",
+                (1, 0, 0),
+                Vec::new(),
+                Structure::Unavailable(ApproxReason::NoGrammar),
+            )
+        };
+        for (files, expected) in [
+            (vec![structural("a.rs"), approximate("b.sh")], "50.0 %"),
+            (vec![approximate("b.sh")], "0.0 %"),
+            (vec![structural("a.rs")], "100.0 %"),
+        ] {
+            let text = render(&build_report(files, tool()));
+            assert!(
+                text.contains(&format!("Cognitive complexity: {expected} ")),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn req_11_files_without_complex_functions_say_none() {
+        let flat = build_report(
+            vec![coded(
+                "a.rs",
+                "Rust",
+                (3, 0, 0),
+                Vec::new(),
+                parsed(&[("f", 1, 0)], false),
+            )],
+            tool(),
+        );
+        let text = render(&flat);
+        assert!(
+            text.contains("Cognitive complexity: 100.0 % of code files analyzed structurally (0 partial)\nMost complex functions: none\n"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn req_11_only_the_ten_most_complex_functions_are_listed() {
+        let functions: Vec<(String, u32, u64)> = (1..=15)
+            .map(|i| (format!("f{i}"), i, 100 - u64::from(i)))
+            .collect();
+        let borrowed: Vec<(&str, u32, u64)> = functions
+            .iter()
+            .map(|(n, l, v)| (n.as_str(), *l, *v))
+            .collect();
+        let report = build_report(
+            vec![coded(
+                "a.rs",
+                "Rust",
+                (3, 0, 0),
+                Vec::new(),
+                parsed(&borrowed, false),
+            )],
+            tool(),
+        );
+        assert_eq!(report.top_functions.len(), 15);
+        let text = render(&report);
+        let listed = text.lines().filter(|l| l.contains("a.rs:")).count();
+        assert_eq!(listed, MAX_LISTED_FUNCTIONS);
+        assert_eq!(MAX_LISTED_FUNCTIONS, 10);
+        assert!(text.contains("a.rs:10") && !text.contains("a.rs:11"));
+    }
+
+    #[test]
+    fn req_11_function_and_file_names_are_escaped() {
+        let report = build_report(
+            vec![coded(
+                "src\u{1b}[2J.rs",
+                "Rust",
+                (3, 0, 0),
+                Vec::new(),
+                parsed(&[("evil\u{1b}]0;t\u{7}", 1, 4)], false),
+            )],
+            tool(),
+        );
+        let text = render(&report);
+        assert!(!text.contains('\u{1b}') && !text.contains('\u{7}'));
+        assert!(
+            text.contains("src\\x1b[2J.rs:1") && text.contains("evil\\x1b]0;t\\x07"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn req_11_the_section_has_no_trailing_spaces() {
+        let text = render(&sample());
+        assert!(text.lines().all(|line| line == line.trim_end()));
     }
 
     #[test]

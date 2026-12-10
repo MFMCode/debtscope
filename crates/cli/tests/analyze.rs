@@ -19,7 +19,11 @@ fn write(root: &Path, relative: &str, content: &str) {
 
 fn small_tree() -> TempDir {
     let dir = TempDir::new().unwrap();
-    write(dir.path(), "a.rs", "fn a() {}\n// TODO: x\n");
+    write(
+        dir.path(),
+        "a.rs",
+        "fn a(c: bool) { if c { } }\n// TODO: x\n",
+    );
     write(dir.path(), "b.py", "# c\n");
     dir
 }
@@ -42,18 +46,25 @@ fn req_04_analyze_prints_the_json_report_of_a_directory() {
     assert_eq!(
         report,
         json!({
-            "schema_version": 2,
+            "schema_version": 3,
             "tool": {"name": "debtscope", "version": VERSION},
-            "summary": {"files": 2, "skipped_files": 0, "unrecognized_files": 0, "code": 1, "comments": 2, "blank": 0},
+            "summary": {
+                "files": 2, "skipped_files": 0, "unrecognized_files": 0, "code": 1, "comments": 2, "blank": 0,
+                "complexity": {"structural_files": 2, "approximate_files": 0, "structural_percent": 100.0, "partial_files": 0}
+            },
             "languages": [
                 {"name": "Rust", "files": 1, "code": 1, "comments": 1, "blank": 0},
                 {"name": "Python", "files": 1, "code": 0, "comments": 1, "blank": 0}
             ],
             "directories": [{"path": ".", "files": 2, "code": 1, "comments": 2, "blank": 0}],
             "files": [
-                {"path": "a.rs", "language": "Rust", "code": 1, "comments": 1, "blank": 0},
-                {"path": "b.py", "language": "Python", "code": 0, "comments": 1, "blank": 0}
+                {"path": "a.rs", "language": "Rust", "code": 1, "comments": 1, "blank": 0,
+                 "complexity": {"kind": "structural", "value": 1, "functions": 1,
+                                "worst": {"name": "a", "line": 1, "value": 1}, "partial": false}},
+                {"path": "b.py", "language": "Python", "code": 0, "comments": 1, "blank": 0,
+                 "complexity": {"kind": "structural", "value": 0, "functions": 0, "worst": null, "partial": false}}
             ],
+            "top_functions": [{"path": "a.rs", "name": "a", "line": 1, "value": 1}],
             "markers": [{"path": "a.rs", "line": 2, "kind": "todo", "text": "TODO: x"}],
             "skipped": [],
             "history": {"status": "unavailable", "reason": "not_a_repository"}
@@ -120,6 +131,12 @@ Markers: 1 TODO
 Skipped files: none
 Unrecognized files: 0
 
+Cognitive complexity: 100.0 % of code files analyzed structurally (0 partial)
+Most complex functions
+Value  Location  Function
+-----  --------  --------
+    1  a.rs:1    a
+
 History: unavailable (not a git repository)
 "
     );
@@ -170,6 +187,109 @@ fn req_05_the_report_is_identical_for_any_number_of_jobs() {
     let eight = run(&["analyze", path_of(&dir), "-f", "json", "-j", "8"], None);
     assert_eq!((one.code, eight.code), (0, 0));
     assert_eq!(one.stdout, eight.stdout);
+}
+
+#[test]
+fn req_11_the_complexity_in_the_output_follows_the_schema_and_ignores_the_number_of_jobs() {
+    let dir = TempDir::new().unwrap();
+    // 40 archivos por lenguaje con grammar, 20 scripts de shell y 10 documentos.
+    for i in 0..40 {
+        write(
+            dir.path(),
+            &format!("r/f{i}.rs"),
+            &format!("fn f{i}(c: bool) {{ if c {{ if c {{ }} }} }}\n"),
+        );
+        write(
+            dir.path(),
+            &format!("p/f{i}.py"),
+            &format!("def f{i}(c):\n    if c:\n        pass\n"),
+        );
+        write(
+            dir.path(),
+            &format!("t/f{i}.ts"),
+            &format!("function f{i}(c: boolean) {{ return c ? 1 : 2; }}\n"),
+        );
+        write(
+            dir.path(),
+            &format!("j/f{i}.js"),
+            &format!("function f{i}(c) {{ if (c && c) {{ }} }}\n"),
+        );
+    }
+    for i in 0..20 {
+        write(
+            dir.path(),
+            &format!("s/run{i}.sh"),
+            "if true; then echo a; fi\n",
+        );
+    }
+    for i in 0..10 {
+        write(dir.path(), &format!("docs/d{i}.md"), "# titulo\n");
+    }
+    // Un archivo con errores de sintaxis.
+    write(
+        dir.path(),
+        "r/broken.rs",
+        "fn ok(c: bool) { if c { } }\nfn bad( {\n",
+    );
+
+    let one = run(
+        &["analyze", path_of(&dir), "-f", "json", "--jobs", "1"],
+        None,
+    );
+    let eight = run(
+        &["analyze", path_of(&dir), "-f", "json", "--jobs", "8"],
+        None,
+    );
+    assert_eq!((one.code, eight.code), (0, 0), "{}", one.stderr);
+    assert_eq!(one.stdout, eight.stdout);
+
+    let report: Value = serde_json::from_str(&one.stdout).unwrap();
+    let schema_path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/report-schema.json");
+    let schema: Value = serde_json::from_str(&fs::read_to_string(schema_path).unwrap()).unwrap();
+    let validator = jsonschema::validator_for(&schema).unwrap();
+    let errors: Vec<String> = validator
+        .iter_errors(&report)
+        .map(|e| e.to_string())
+        .collect();
+    assert!(
+        errors.is_empty(),
+        "no cumple el esquema:\n{}",
+        errors.join("\n")
+    );
+
+    assert_eq!(report["schema_version"], json!(3));
+    // 161 archivos de código con gramática, 20 de shell sin ella; los 10 .md no cuentan.
+    assert_eq!(
+        report["summary"]["complexity"],
+        json!({"structural_files": 161, "approximate_files": 20,
+               "structural_percent": 89.0, "partial_files": 1})
+    );
+    let file = |path: &str| {
+        report["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["path"] == path)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(file("r/f7.rs")["complexity"]["value"], json!(3));
+    assert_eq!(file("p/f7.py")["complexity"]["value"], json!(1));
+    assert_eq!(file("t/f7.ts")["complexity"]["value"], json!(1));
+    assert_eq!(file("j/f7.js")["complexity"]["value"], json!(2));
+    assert_eq!(
+        file("s/run3.sh")["complexity"],
+        json!({"kind": "approximate", "value": 1, "reason": "no_grammar"})
+    );
+    assert_eq!(file("r/broken.rs")["complexity"]["partial"], json!(true));
+    assert!(file("docs/d1.md").get("complexity").is_none());
+    // Las 20 más complejas son las funciones de Rust con valor 3, por ruta.
+    let top = report["top_functions"].as_array().unwrap();
+    assert_eq!(top.len(), 20);
+    assert!(
+        top.iter()
+            .all(|f| f["value"] == json!(3) && f["path"].as_str().unwrap().starts_with("r/f"))
+    );
 }
 
 #[test]

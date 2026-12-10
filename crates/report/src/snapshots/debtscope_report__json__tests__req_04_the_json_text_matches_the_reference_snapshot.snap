@@ -3,7 +3,7 @@ source: crates/report/src/json.rs
 expression: render(&sample())
 ---
 {
-  "schema_version": 2,
+  "schema_version": 3,
   "tool": {
     "name": "debtscope",
     "version": "0.0.0-test"
@@ -14,7 +14,13 @@ expression: render(&sample())
     "unrecognized_files": 3,
     "code": 22,
     "comments": 6,
-    "blank": 4
+    "blank": 4,
+    "complexity": {
+      "structural_files": 2,
+      "approximate_files": 1,
+      "structural_percent": 66.7,
+      "partial_files": 1
+    }
   },
   "languages": [
     {
@@ -82,21 +88,68 @@ expression: render(&sample())
       "language": "Rust",
       "code": 10,
       "comments": 2,
-      "blank": 1
+      "blank": 1,
+      "complexity": {
+        "kind": "structural",
+        "value": 7,
+        "functions": 2,
+        "worst": {
+          "name": "parse",
+          "line": 12,
+          "value": 5
+        },
+        "partial": false
+      }
     },
     {
       "path": "src/util/io.rs",
       "language": "Rust",
       "code": 5,
       "comments": 1,
-      "blank": 0
+      "blank": 0,
+      "complexity": {
+        "kind": "structural",
+        "value": 3,
+        "functions": 1,
+        "worst": {
+          "name": "read",
+          "line": 4,
+          "value": 3
+        },
+        "partial": true
+      }
     },
     {
       "path": "web/app.js",
       "language": "JavaScript",
       "code": 7,
       "comments": 0,
-      "blank": 2
+      "blank": 2,
+      "complexity": {
+        "kind": "approximate",
+        "value": 7,
+        "reason": "timeout"
+      }
+    }
+  ],
+  "top_functions": [
+    {
+      "path": "src/main.rs",
+      "name": "parse",
+      "line": 12,
+      "value": 5
+    },
+    {
+      "path": "src/util/io.rs",
+      "name": "read",
+      "line": 4,
+      "value": 3
+    },
+    {
+      "path": "src/main.rs",
+      "name": "run",
+      "line": 30,
+      "value": 2
     }
   ],
   "markers": [

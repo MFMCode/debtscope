@@ -487,6 +487,7 @@ dependencies = [
  "debtscope-history",
  "debtscope-report",
  "debtscope-scan",
+ "jsonschema",
  "serde_json",
  "tempfile",
 ]

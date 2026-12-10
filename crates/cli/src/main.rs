@@ -408,7 +408,7 @@ mod tests {
         )
         .unwrap();
         let text = String::from_utf8(out).unwrap();
-        assert!(text.starts_with("{\n  \"schema_version\": 2,"), "{text}");
+        assert!(text.starts_with("{\n  \"schema_version\": 3,"), "{text}");
     }
 
     #[test]
