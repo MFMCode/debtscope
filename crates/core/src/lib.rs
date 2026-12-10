@@ -14,6 +14,7 @@ pub mod churn;
 pub mod counts;
 pub mod coupling;
 pub mod exclude;
+pub mod fetch;
 pub mod history;
 pub mod history_report;
 pub mod hotspot;
@@ -34,6 +35,7 @@ pub use coupling::{
     MAX_PAIRS_LISTED, compute_coupling, coupling_degree,
 };
 pub use exclude::{GENERATED_HEADER_LINES, is_excluded_path, is_generated_text};
+pub use fetch::fetch_commits;
 pub use history::{
     Author, Commit, FileChange, HistoryError, HistoryQuery, HistorySource, InMemoryHistory,
 };

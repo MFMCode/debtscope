@@ -8,8 +8,8 @@ use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum, error::ErrorKind
 use debtscope_core::time::{SECONDS_PER_DAY, parse_date};
 use debtscope_core::{
     DEFAULT_MAX_COMMITS, DEFAULT_MAX_FILES_PER_COMMIT, DEFAULT_MIN_COMMITS, DEFAULT_THRESHOLD,
-    HalfLife, History, HistoryOptions, HistoryQuery, HistorySource, Report, Reporter, ToolInfo,
-    UnavailableReason, WindowParams, WindowRequest, build_history, build_report,
+    HalfLife, History, HistoryOptions, HistorySource, Report, Reporter, ToolInfo,
+    UnavailableReason, WindowParams, WindowRequest, build_history, build_report, fetch_commits,
 };
 use debtscope_history::GitCli;
 use debtscope_report::{JsonReporter, TerminalReporter};
@@ -139,17 +139,6 @@ impl AnalyzeArgs {
         }
     }
 
-    fn history_query(&self) -> HistoryQuery {
-        HistoryQuery {
-            since: self.since,
-            until: self.until,
-            // Un commit más que el tope: así la ventana detecta que se superó y lo
-            // indica en lugar de parecer una historia que acaba ahí.
-            max_commits: self.max_commits.get().saturating_add(1),
-            max_files_per_commit: self.max_files_per_commit.get(),
-        }
-    }
-
     fn history_options(&self) -> HistoryOptions {
         let request = if self.since.is_some() || self.until.is_some() {
             WindowRequest::Range {
@@ -219,8 +208,10 @@ fn attach_history(
     if args.no_history {
         return;
     }
-    report.history = match source.commits(&args.history_query()) {
-        Ok(commits) => build_history(&report.files, &commits, &args.history_options()),
+    let options = args.history_options();
+    let read = fetch_commits(source, &options.window, options.max_files_per_commit);
+    report.history = match read {
+        Ok(commits) => build_history(&report.files, &commits, &options),
         Err(error) => {
             // Un fallo al escribir el aviso no debe impedir el informe.
             let _ = writeln!(err, "note: history not available: {error}");
@@ -266,7 +257,7 @@ fn analyze(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use debtscope_core::{Author, Commit, FileChange, InMemoryHistory};
+    use debtscope_core::{Author, Commit, FileChange, HistoryQuery, InMemoryHistory};
     use std::fs;
     use tempfile::TempDir;
 
@@ -334,15 +325,15 @@ mod tests {
         }
     }
 
-    /// Fuente que registra la consulta recibida.
-    struct Spy(std::cell::RefCell<Option<HistoryQuery>>, Vec<Commit>);
+    /// Fuente que registra todas las consultas recibidas y responde siempre lo mismo.
+    struct Spy(std::cell::RefCell<Vec<HistoryQuery>>, Vec<Commit>);
 
     impl HistorySource for Spy {
         fn commits(
             &self,
             query: &HistoryQuery,
         ) -> Result<Vec<Commit>, debtscope_core::HistoryError> {
-            *self.0.borrow_mut() = Some(query.clone());
+            self.0.borrow_mut().push(query.clone());
             Ok(self.1.clone())
         }
     }
@@ -424,11 +415,11 @@ mod tests {
     #[test]
     fn req_06_no_history_neither_asks_the_source_nor_prints_anything() {
         let dir = tree();
-        let spy = Spy(std::cell::RefCell::new(None), vec![commit("one", 1)]);
+        let spy = Spy(std::cell::RefCell::new(Vec::new()), vec![commit("one", 1)]);
         let mut args = args_for(&dir);
         args.no_history = true;
         let (out, err) = analyze_with(&args, &spy);
-        assert!(spy.0.borrow().is_none());
+        assert!(spy.0.borrow().is_empty());
         assert_eq!(err, "");
         let report: serde_json::Value = serde_json::from_str(&out).unwrap();
         assert_eq!(report["history"]["reason"], "disabled");
@@ -438,7 +429,7 @@ mod tests {
     fn req_06_the_options_reach_the_query_and_the_window() {
         let dir = tree();
         let spy = Spy(
-            std::cell::RefCell::new(None),
+            std::cell::RefCell::new(Vec::new()),
             vec![commit("one", 1_700_000_000)],
         );
         let mut args = args_for(&dir);
@@ -449,13 +440,13 @@ mod tests {
         args.half_life = HalfLife::new(30.0).unwrap();
         let (out, _) = analyze_with(&args, &spy);
         assert_eq!(
-            spy.0.borrow().clone().unwrap(),
-            HistoryQuery {
+            *spy.0.borrow(),
+            [HistoryQuery {
                 since: Some(1_699_000_000),
                 until: Some(1_701_000_000),
                 max_commits: 8,
                 max_files_per_commit: 9
-            }
+            }]
         );
         let report: serde_json::Value = serde_json::from_str(&out).unwrap();
         assert_eq!(report["history"]["window"]["reason"], "user_range");
@@ -481,17 +472,26 @@ mod tests {
     }
 
     #[test]
-    fn req_06_without_dates_the_query_has_no_time_bounds_and_the_window_is_automatic() {
+    fn req_06_without_dates_the_window_is_automatic_and_reads_only_the_last_year() {
         let dir = tree();
         let spy = Spy(
-            std::cell::RefCell::new(None),
+            std::cell::RefCell::new(Vec::new()),
             vec![commit("one", 1_700_000_000)],
         );
         let (out, _) = analyze_with(&args_for(&dir), &spy);
-        let query = spy.0.borrow().clone().unwrap();
+        let queries = spy.0.borrow();
+        let shape: Vec<_> = queries
+            .iter()
+            .map(|q| (q.since, q.until, q.max_commits))
+            .collect();
+        // Apoyo, últimos 12 meses y, como hay menos de 100 commits, ampliación al mínimo.
         assert_eq!(
-            (query.since, query.until, query.max_commits),
-            (None, None, 5001)
+            shape,
+            [
+                (None, None, 1),
+                (Some(1_700_000_000 - 365 * 86_400), None, 5001),
+                (None, None, 100)
+            ]
         );
         let report: serde_json::Value = serde_json::from_str(&out).unwrap();
         assert_eq!(report["history"]["window"]["reason"], "whole_history");
