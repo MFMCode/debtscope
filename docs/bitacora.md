@@ -253,3 +253,48 @@ El binario pasa de 2,3 a 5,5 MB con `gix`, se añaden 89 crates y unos 85 s de C
 **Una decisión que tomé yo y hay que revisar** (D-05): el nivel de anidamiento sube para todo el subárbol de una estructura, condición incluida. Difiere de SonarSource solo si hay una función anónima o una estructura dentro de una condición. Evita campos por lenguaje en la tabla.
 
 **Pendiente.** Aprobación del diseño y las tareas; después, T-01.
+
+## Hito 3.1: motor, tres lenguajes, informe y hotspots (T-01 a T-13) y revisión de calidad (T-14)
+
+**Qué se hizo.** Crate `debtscope-structure` con un motor iterativo dirigido por tablas de datos; Rust, Python, TypeScript/TSX y JavaScript; los ejemplos publicados de SonarSource como oráculo; integración en `scan`; informe y terminal; esquema JSON versión 3; hotspots con la complejidad cognitiva; una *feature* de Cargo por gramática reenviada hasta la CLI y un trabajo de CI que prueba cada una sola. Cada tarea con pruebas primero, mutación y `just check`.
+
+**Revisión de calidad (T-14).** Lectura crítica del código de producción y experimentos de entrada hostil, como en las fases 1 y 2. Una sola corrección:
+- **Nombre de función vacío.** `class A { () { if (x) { } } }` daba una unidad con nombre `""`: la recuperación de errores de `tree-sitter` deja nodos ausentes sin texto. El esquema exige `name` con al menos un carácter, así que el JSON habría dejado de cumplir el esquema publicado. Ahora un nombre vacío cuenta como ausente y la unidad pasa a `<anonymous>`. La encontré razonando sobre el coste de `node.parent()` y midiendo; la mutación aleatoria que añadí después no la habría encontrado sola (8 400 archivos rotos, ninguno dio con ese caso), así que hay también una prueba específica.
+
+**Lo que se comprobó y estaba bien** (cada punto con prueba o medición):
+- **Pila y recursión:** 100 000 a 170 000 niveles (`if`, cierres, bloques, paréntesis, funciones y flechas anidadas, genéricos, elementos JSX, cadenas de `&&`/`||` y de `else if`) en un hilo de 256 KiB, sin desbordar. El recorrido, la secuencia lógica y la liberación del árbol son iterativos.
+- **Costes cuadráticos:** sospechaba de `node.parent()`; 131 072 flechas de nivel superior tardan 0,8 s y ninguna entrada se acerca a los 5 s (3 a 800 ms en *release*). No se tocó.
+- **Codificaciones:** BOM, finales de línea de Windows, *shebang* y tabulaciones en Python se analizan igual que sin ellos, sin quedar parciales.
+- **Mutación aleatoria:** 8 400 archivos rotos (truncados, con rangos borrados o duplicados, con basura insertada) sin pánicos y con las invariantes del informe (nombres no vacíos y de 100 caracteres como máximo, líneas desde 1, valores positivos en `top`, `worst` igual al primero de `top`, orden total).
+- **Carreras:** no hay estado compartido mutable. Cada archivo es una función pura; la única caché global es un `OnceLock` por gramática, que se inicializa una sola vez. Los relojes de las pruebas son de un solo hilo.
+- **Desbordes:** acumuladores y niveles con `saturating_add`; el porcentaje se calcula con enteros (décimas, `u128`).
+- **Comentarios y documentos:** sin marcas obsoletas. Corregí el diseño donde se había desviado de la implementación: el formato real de la tabla (`NameSource`, `LabelRule` sin variante por texto), las dos banderas de cada marco (`in_if`, `after_else`) en lugar de pedir el padre al árbol, y el texto real de la terminal. Dos tablas (TypeScript y TSX, y JavaScript) en vez de una compartida, ya anotado en T-08.
+- **Versiones:** las gramáticas están fijadas con `=`, así que `cargo install` no puede traer otra versión que renombre un nodo (una tabla que no compilara degradaría en silencio a «sin gramática»; la prueba de que todas compilan lo cubre en CI).
+
+**Calidad.** 499 pruebas; `deny` correcto; mutación sin supervivientes en `structure` (106 mutantes: 88 capturados, 17 inviables y 1 *timeout* que es un bucle infinito provocado por el mutante), `complexity`, `report`, `history_report`, `scan/read`, `terminal` y `json`. Cobertura por archivo entre el 96,4 % y el 100 %.
+
+**Errores míos durante el hito, para que conste:**
+- En la CI de gramáticas escribí `c && '' || x` esperando una cadena vacía; en Actions la cadena vacía es falsa y la entrada `none` recibió el literal `none` (corregido, con una prueba que rechaza ese idioma). En local había repetido la matriz con lógica de shell, no con esa expresión.
+- Varias pruebas mías con aritmética o índices equivocados (el último valor de las 20 mayores era 3 y no 2; `files` va ordenado por ruta), detectadas al ejecutarlas.
+- Un `;` encadenado dejó pasar un commit con una comprobación fallida; lo enmendé antes de publicarlo.
+- El sondeo de las tablas mostró que mis primeras muestras de Swift tenían un error de sintaxis propio, no de la gramática: lo aislé construcción a construcción en vez de suponerlo.
+
+**Límites conocidos que irán al informe de verificación:**
+- D-01 a D-04 (sin recursión, sin las excepciones del apéndice A, el código de pruebas cuenta, las macros de Rust no se inspeccionan).
+- **D-05:** el nivel de anidamiento sube para todo el subárbol de una estructura, condición incluida. Difiere de SonarSource solo si una condición contiene un cierre o una estructura con otras dentro; el caso del corpus `if_in_condition` (4 frente a 3) lo fija a propósito.
+- Un archivo `partial` es un mínimo fiable, no un valor exacto: `tree-sitter` puede descartar una función entera al recuperarse de un error.
+- Un método de un `impl` dentro de otra función es una función anidada (sube el nivel), no una unidad independiente.
+- Las pruebas hostiles tardan unos 11 s en *debug*.
+- `core` no reconoce Kotlin ni Swift como lenguajes; sus altas son parte de T-16 y T-17.
+
+**Punto de control.** Etiqueta local `fase-3.1` en el commit `e18f096`. El hito 3.2 no puede cambiar el motor: huellas de los archivos en esa etiqueta (`git rev-parse fase-3.1:<ruta>`):
+
+| Archivo | Blob |
+|---|---|
+| `crates/structure/src/engine.rs` | `dafdbcf1f3381f2fc2112dec09201e18cc4e6f5e` |
+| `crates/structure/src/compile.rs` | `d6b280a4745ff8f41f1aa9250f7292220ea726ba` |
+| `crates/structure/src/table.rs` | `1405f5105903f7faf46f18aecb941e90cd82a38b` |
+
+Comprobación del hito 3.2: `git diff fase-3.1 -- crates/structure/src/engine.rs crates/structure/src/compile.rs crates/structure/src/table.rs` debe salir vacío.
+
+**Estado.** Cumplido el mínimo imprescindible de la spec (fases 0 a 3 con tres lenguajes estructurales). Pendiente: CI de macOS con los últimos commits (los demás sistemas, en verde), el hito 3.2 (T-15 a T-18), métricas extra (T-19, recortable) y el cierre con mediciones (T-20 a T-23).
