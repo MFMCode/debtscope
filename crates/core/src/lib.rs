@@ -9,6 +9,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 pub mod analyze;
+pub mod authors;
 pub mod churn;
 pub mod counts;
 pub mod exclude;
@@ -20,6 +21,7 @@ pub mod report;
 pub mod time;
 pub mod window;
 pub use analyze::{TextAnalysis, analyze_text};
+pub use authors::{AuthorTotals, FileAuthors, Ownership, compute_ownership, is_bot};
 pub use churn::{
     DEFAULT_HALF_LIFE_DAYS, DEFAULT_MAX_FILES_PER_COMMIT, FileChurn, HalfLife, ParamsError,
     Resolved, ResolvedChange, ResolvedCommit, churn_by_file, resolve_commits,
