@@ -298,3 +298,25 @@ El binario pasa de 2,3 a 5,5 MB con `gix`, se añaden 89 crates y unos 85 s de C
 Comprobación del hito 3.2: `git diff fase-3.1 -- crates/structure/src/engine.rs crates/structure/src/compile.rs crates/structure/src/table.rs` debe salir vacío.
 
 **Estado.** Cumplido el mínimo imprescindible de la spec (fases 0 a 3 con tres lenguajes estructurales). Pendiente: CI de macOS con los últimos commits (los demás sistemas, en verde), el hito 3.2 (T-15 a T-18), métricas extra (T-19, recortable) y el cierre con mediciones (T-20 a T-23).
+
+## Hito 3.2: Java, Kotlin y Swift sin tocar el motor (T-15 a T-18)
+
+**Resultado.** Los tres lenguajes se añadieron **solo como filas de tabla** y su corpus: el diff de `engine.rs`, `compile.rs` y `table.rs` frente a la etiqueta `fase-3.1` es de 0 líneas, y ningún commit posterior los toca. Cada lenguaje, un commit: Java `4601f67`, Kotlin `5292e68`, Swift `186d789`. Informe en `openspec/changes/fase-3/verify-report.md`.
+
+**Lo que resolvieron los corpus** (los riesgos que el diseño dejó abiertos):
+- **Java:** la gramática no tiene `switch_statement` (sentencia y expresión son `switch_expression`); el `else` es un *token* hijo del `if`; las etiquetas de `break` y `continue` son un hijo `identifier`.
+- **Kotlin:** `break@a` es un `labeled_expression` cuyo `label` es el texto `break@`, y `break` a secas es un `identifier`. Cupo en una fila, a costa de que cualquier expresión con etiqueta (`run@ { … }`) cuente como un salto (diferencia D-08, fijada en el corpus). Una clase con el cuerpo en una línea sale `partial` con el valor correcto.
+- **Swift:** `break`, `continue` y `return` comparten nodo (se resuelve exigiendo la palabra clave y tomando la etiqueta del campo `result`); los paréntesis son `tuple_expression`; `&&` y `||` son nodos distintos; las propiedades calculadas y los observadores son bloques, así que una unidad por propiedad (si cada accesor fuera una función quedarían anidados y subirían el nivel).
+
+**Kotlin y Swift en `core`.** `core::LANGUAGES` no los reconocía, así que sus archivos nunca habrían llegado al motor. Se dieron de alta con sus comentarios (de bloque anidados), cadenas y extensiones; el oráculo de conteo contra `tokei` 15.0.0 coincide exactamente en ambos corpus (la única diferencia inicial, el literal `'"'` en Kotlin, es la ya documentada para Rust y se evitó en el corpus). Efecto: los totales de un repositorio con Kotlin o Swift cambian respecto a versiones anteriores.
+
+**Un fallo mío que encontró una comprobación.** Dije en el primer borrador del informe «7 tablas, 190 modificaciones, todas detectadas». No era cierto: nunca había pasado la sensibilidad por la tabla de Rust y 190 no salía de ninguna suma. La pasé: **155 modificaciones, 154 detectadas**. La que no, `opaque: token_tree`, es una optimización (los *tokens* de una macro nunca coinciden con un nodo de la tabla): mismo valor con y sin la fila, y −18 % de tiempo en un archivo hostil de 1 MiB de macro. Lo comprobé midiendo, no suponiéndolo, y quedó documentado en el informe con las cifras correctas.
+
+**Otros hallazgos del hito:**
+- Cada vez que añadí un lenguaje, la matriz de gramáticas de la CI (cada una sola y ninguna) cazó un fallo de mis pruebas que `--all-features` no veía: un `mut` sobrante, un `vec_init_then_push` y un `push_str` de un carácter.
+- Con las ocho gramáticas cubiertas, `table_for` tenía un brazo `_ => None` inalcanzable; lo quité, de modo que **añadir una gramática sin su tabla es un error de compilación**, no un `None` silencioso.
+- La sensibilidad de la tabla de cada lenguaje dejó supervivientes en la primera pasada que eran huecos del corpus, no de las tablas (`do…while` en Java, `anonymous_function` en Kotlin, generadores y funciones con nombre propio en JavaScript, entre otros); todos cubiertos.
+
+**Calidad.** 526 pruebas, `deny` correcto, matriz de gramáticas correcta en las 8 entradas, cobertura 98,2 %, mutación sin supervivientes en `grammar.rs`, `tables/mod.rs` y `core::language`.
+
+**Estado de la CI.** El último commit publicado (`c0f1520`) está en verde en Linux, macOS y Windows. Los commits posteriores (revisión del hito 3.1, hito 3.2 y T-18) están **pendientes de empujar**. Siguiente: T-19 (métricas extra, recortable), T-20 (tamaño y tiempo de compilación por gramática), T-21 (recalibración del umbral), T-22 (rendimiento) y T-23 (cierre y ADR-0009).

@@ -375,3 +375,20 @@ fn req_10_kotlin_gives_the_published_totals() {
 fn req_10_swift_gives_the_published_totals() {
     check_language("swift");
 }
+
+/// Los ejemplos de Kotlin y Swift de F3-SC-24, escritos en la propia spec. Se comprueban
+/// aquí con sus totales de la spec, sin pasar por la cabecera `expect` de sus archivos.
+#[test]
+fn req_10_the_kotlin_and_swift_examples_of_the_spec_give_five_and_seven() {
+    let examples = [
+        (Grammar::Kotlin, "kotlin", "Shapes.kt", "k", 5),
+        (Grammar::Swift, "swift", "Shapes.swift", "s", 7),
+    ];
+    for (grammar, language, file, function, total) in examples {
+        if grammar.language().is_none() {
+            continue;
+        }
+        let entry = entry("F3-SC-24", total, language, file, function);
+        assert_eq!(value_in_corpus(&entry), total, "{file}");
+    }
+}

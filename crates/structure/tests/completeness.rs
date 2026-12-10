@@ -85,7 +85,8 @@ fn req_10_every_language_with_a_table_covers_every_rule_of_the_spec() {
             "{dir}: reglas sin ningún caso de corpus"
         );
     }
-    assert!(languages >= 4);
+    // Tras el hito 3.2 todas las gramáticas tienen tabla y, por tanto, corpus completo.
+    assert_eq!(languages, Grammar::ALL.len());
 }
 
 #[test]
