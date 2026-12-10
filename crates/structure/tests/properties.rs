@@ -3,7 +3,8 @@
 //! referencia recursiva sobre ese AST (la definición de la spec, sin
 //! `tree-sitter`) y el motor debe coincidir.
 
-#![cfg(feature = "rust")]
+// Sin ninguna gramática activa no se ejecuta ninguna prueba y quedan ayudantes sin uso.
+#![allow(dead_code, unused_imports)]
 
 use debtscope_core::Structure;
 use debtscope_structure::Grammar;
@@ -102,6 +103,62 @@ fn render_else(orelse: &Else, out: &mut String) {
     }
 }
 
+/// Los mismos programas escritos en Python, con sangrado.
+fn render_py(nodes: &[Node], depth: usize, out: &mut String) {
+    let pad = "    ".repeat(depth);
+    if nodes.is_empty() {
+        out.push_str(&format!("{pad}pass\n"));
+    }
+    for node in nodes {
+        match node {
+            Node::Plain => out.push_str(&format!("{pad}_p = 1\n")),
+            Node::If(body, orelse) => {
+                out.push_str(&format!("{pad}if c:\n"));
+                render_py(body, depth + 1, out);
+                render_else_py(orelse, depth, out);
+            }
+            Node::Loop(kind, body) => {
+                out.push_str(&format!(
+                    "{pad}{}\n",
+                    match kind {
+                        0 => "for _i in xs:",
+                        1 => "while c:",
+                        _ => "while True:",
+                    }
+                ));
+                render_py(body, depth + 1, out);
+            }
+            Node::Closure(body) => {
+                out.push_str(&format!("{pad}def _c():\n"));
+                render_py(body, depth + 1, out);
+            }
+            Node::Logical(ops) => {
+                out.push_str(&format!("{pad}_l = a"));
+                for op in ops {
+                    out.push_str(if *op { " and a" } else { " or a" });
+                }
+                out.push('\n');
+            }
+        }
+    }
+}
+
+fn render_else_py(orelse: &Else, depth: usize, out: &mut String) {
+    let pad = "    ".repeat(depth);
+    match orelse {
+        Else::None => {}
+        Else::Block(body) => {
+            out.push_str(&format!("{pad}else:\n"));
+            render_py(body, depth + 1, out);
+        }
+        Else::If(body, rest) => {
+            out.push_str(&format!("{pad}elif c:\n"));
+            render_py(body, depth + 1, out);
+            render_else_py(rest, depth, out);
+        }
+    }
+}
+
 /// Definición de la spec: `+1 + nivel` por estructura, `+1` por `else if` y
 /// `else`, el cuerpo de un `else` sube el nivel, los cierres lo suben y cada
 /// secuencia de operadores iguales suma 1.
@@ -130,12 +187,25 @@ fn reference_else(orelse: &Else, level: u64) -> u64 {
     }
 }
 
-fn function(body: &str) -> String {
-    format!("fn f(c: bool, a: bool, xs: &[i32]) {{ {body} }}\n")
+/// Un lenguaje de los que se generan programas.
+trait Lang {
+    const GRAMMAR: Grammar;
+    fn program(nodes: &[Node]) -> String;
+    /// Programa con `nodes` envuelto por `before` y `after` (a nivel de función).
+    fn wrapped(nodes: &[Node], wrap: Wrap) -> String;
+    fn two_functions(first: &[Node], second: &[Node]) -> String;
 }
 
-fn value_of(source: &str) -> u64 {
-    match analyze_grammar(Grammar::Rust, source, &Limits::default()) {
+#[derive(Clone, Copy)]
+enum Wrap {
+    Nothing,
+    TrailingIf,
+    InIf,
+    InClosure,
+}
+
+fn value_of(grammar: Grammar, source: &str) -> u64 {
+    match analyze_grammar(grammar, source, &Limits::default()) {
         Structure::Parsed(s) => {
             assert!(!s.partial, "el programa generado no es válido:\n{source}");
             s.value
@@ -144,42 +214,139 @@ fn value_of(source: &str) -> u64 {
     }
 }
 
-proptest! {
-    #[test]
-    fn req_10_the_engine_matches_the_reference_on_random_programs(nodes in arb_nodes()) {
-        let mut body = String::new();
-        render(&nodes, &mut body);
-        prop_assert_eq!(value_of(&function(&body)), reference(&nodes, 0));
-    }
+#[cfg(feature = "rust")]
+struct RustLang;
 
-    #[test]
-    fn req_10_an_extra_top_level_if_adds_exactly_one(nodes in arb_nodes()) {
-        let mut body = String::new();
-        render(&nodes, &mut body);
-        let base = value_of(&function(&body));
-        prop_assert_eq!(value_of(&function(&format!("{body} if c {{ }}"))), base + 1);
+#[cfg(feature = "rust")]
+impl Lang for RustLang {
+    const GRAMMAR: Grammar = Grammar::Rust;
+    fn program(nodes: &[Node]) -> String {
+        Self::wrapped(nodes, Wrap::Nothing)
     }
-
-    #[test]
-    fn req_10_wrapping_in_a_structure_never_lowers_the_value(nodes in arb_nodes()) {
+    fn wrapped(nodes: &[Node], wrap: Wrap) -> String {
         let mut body = String::new();
-        render(&nodes, &mut body);
-        let base = value_of(&function(&body));
-        let in_if = function(&format!("if c {{ {body} }}"));
-        let in_closure = function(&format!("let _c = || {{ {body} }};"));
-        prop_assert!(value_of(&in_if) > base);
-        prop_assert!(value_of(&in_closure) >= base);
+        render(nodes, &mut body);
+        let body = match wrap {
+            Wrap::Nothing => body,
+            Wrap::TrailingIf => format!("{body} if c {{ }}"),
+            Wrap::InIf => format!("if c {{ {body} }}"),
+            Wrap::InClosure => format!("let _c = || {{ {body} }};"),
+        };
+        format!("fn f(c: bool, a: bool, xs: &[i32]) {{ {body} }}\n")
     }
-
-    #[test]
-    fn req_10_the_order_of_the_functions_does_not_change_the_file_value(
-        first in arb_nodes(), second in arb_nodes(),
-    ) {
+    fn two_functions(first: &[Node], second: &[Node]) -> String {
         let (mut a, mut b) = (String::new(), String::new());
-        render(&first, &mut a);
-        render(&second, &mut b);
-        let one = format!("fn one(c: bool, a: bool, xs: &[i32]) {{ {a} }}\nfn two(c: bool, a: bool, xs: &[i32]) {{ {b} }}\n");
-        let other = format!("fn two(c: bool, a: bool, xs: &[i32]) {{ {b} }}\nfn one(c: bool, a: bool, xs: &[i32]) {{ {a} }}\n");
-        prop_assert_eq!(value_of(&one), value_of(&other));
+        render(first, &mut a);
+        render(second, &mut b);
+        format!(
+            "fn one(c: bool, a: bool, xs: &[i32]) {{ {a} }}\nfn two(c: bool, a: bool, xs: &[i32]) {{ {b} }}\n"
+        )
     }
 }
+
+#[cfg(feature = "python")]
+struct PythonLang;
+
+#[cfg(feature = "python")]
+impl Lang for PythonLang {
+    const GRAMMAR: Grammar = Grammar::Python;
+    fn program(nodes: &[Node]) -> String {
+        Self::wrapped(nodes, Wrap::Nothing)
+    }
+    fn wrapped(nodes: &[Node], wrap: Wrap) -> String {
+        let mut body = String::new();
+        render_py(nodes, 1, &mut body);
+        let body = match wrap {
+            Wrap::Nothing => body,
+            Wrap::TrailingIf => format!("{body}    if c:\n        pass\n"),
+            Wrap::InIf => {
+                let mut inner = String::new();
+                render_py(nodes, 2, &mut inner);
+                format!("    if c:\n{inner}")
+            }
+            Wrap::InClosure => {
+                let mut inner = String::new();
+                render_py(nodes, 2, &mut inner);
+                format!("    def _w():\n{inner}")
+            }
+        };
+        format!("def f(c, a, xs):\n{body}")
+    }
+    fn two_functions(first: &[Node], second: &[Node]) -> String {
+        let (mut a, mut b) = (String::new(), String::new());
+        render_py(first, 1, &mut a);
+        render_py(second, 1, &mut b);
+        format!("def one(c, a, xs):\n{a}def two(c, a, xs):\n{b}")
+    }
+}
+
+fn matches_the_reference<L: Lang>(nodes: &[Node]) -> Result<(), TestCaseError> {
+    prop_assert_eq!(
+        value_of(L::GRAMMAR, &L::program(nodes)),
+        reference(nodes, 0)
+    );
+    Ok(())
+}
+
+fn extra_if_adds_one<L: Lang>(nodes: &[Node]) -> Result<(), TestCaseError> {
+    let base = value_of(L::GRAMMAR, &L::program(nodes));
+    prop_assert_eq!(
+        value_of(L::GRAMMAR, &L::wrapped(nodes, Wrap::TrailingIf)),
+        base + 1
+    );
+    Ok(())
+}
+
+fn wrapping_never_lowers<L: Lang>(nodes: &[Node]) -> Result<(), TestCaseError> {
+    let base = value_of(L::GRAMMAR, &L::program(nodes));
+    prop_assert!(value_of(L::GRAMMAR, &L::wrapped(nodes, Wrap::InIf)) > base);
+    prop_assert!(value_of(L::GRAMMAR, &L::wrapped(nodes, Wrap::InClosure)) >= base);
+    Ok(())
+}
+
+fn function_order_is_irrelevant<L: Lang>(
+    first: &[Node],
+    second: &[Node],
+) -> Result<(), TestCaseError> {
+    prop_assert_eq!(
+        value_of(L::GRAMMAR, &L::two_functions(first, second)),
+        value_of(L::GRAMMAR, &L::two_functions(second, first))
+    );
+    Ok(())
+}
+
+macro_rules! language_properties {
+    ($module:ident, $feature:literal, $lang:ty) => {
+        #[cfg(feature = $feature)]
+        mod $module {
+            use super::*;
+
+            proptest! {
+                #[test]
+                fn req_10_the_engine_matches_the_reference_on_random_programs(nodes in arb_nodes()) {
+                    matches_the_reference::<$lang>(&nodes)?;
+                }
+
+                #[test]
+                fn req_10_an_extra_top_level_if_adds_exactly_one(nodes in arb_nodes()) {
+                    extra_if_adds_one::<$lang>(&nodes)?;
+                }
+
+                #[test]
+                fn req_10_wrapping_in_a_structure_never_lowers_the_value(nodes in arb_nodes()) {
+                    wrapping_never_lowers::<$lang>(&nodes)?;
+                }
+
+                #[test]
+                fn req_10_the_order_of_the_functions_does_not_change_the_file_value(
+                    first in arb_nodes(), second in arb_nodes(),
+                ) {
+                    function_order_is_irrelevant::<$lang>(&first, &second)?;
+                }
+            }
+        }
+    };
+}
+
+language_properties!(rust_programs, "rust", RustLang);
+language_properties!(python_programs, "python", PythonLang);

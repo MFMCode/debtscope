@@ -132,3 +132,11 @@ fn req_10_rust_corpus_gives_the_expected_values() {
         check(&path);
     }
 }
+
+#[test]
+#[cfg(feature = "python")]
+fn req_10_python_corpus_gives_the_expected_values() {
+    for path in cases("python") {
+        check(&path);
+    }
+}

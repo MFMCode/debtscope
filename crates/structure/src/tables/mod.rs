@@ -1,5 +1,6 @@
 //! Una tabla por lenguaje.
 
+pub mod python;
 pub mod rust;
 
 use crate::Grammar;
@@ -9,6 +10,7 @@ use crate::table::Table;
 pub fn table_for(grammar: Grammar) -> Option<&'static Table> {
     match grammar {
         Grammar::Rust => Some(&rust::TABLE),
+        Grammar::Python => Some(&python::TABLE),
         _ => None,
     }
 }
