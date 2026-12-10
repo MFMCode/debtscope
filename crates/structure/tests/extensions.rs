@@ -78,3 +78,38 @@ fn req_10_every_extension_with_a_grammar_is_known_to_core_or_pending() {
         );
     }
 }
+
+/// Familia de gramática de cada lenguaje de `core` que tiene alguna: una extensión
+/// mal asignada puntuaría un archivo con las reglas de otro lenguaje.
+#[test]
+fn req_10_each_code_language_maps_to_the_grammar_family_of_its_own_language() {
+    let families: &[(&str, &[Grammar])] = &[
+        ("Rust", &[Grammar::Rust]),
+        ("Python", &[Grammar::Python]),
+        ("TypeScript", &[Grammar::TypeScript, Grammar::Tsx]),
+        ("JavaScript", &[Grammar::JavaScript]),
+        ("Java", &[Grammar::Java]),
+    ];
+    for spec in LANGUAGES.iter().filter(|s| s.kind == LanguageKind::Code) {
+        let Some((_, allowed)) = families.iter().find(|(name, _)| *name == spec.name) else {
+            continue;
+        };
+        for extension in spec.extensions {
+            let grammar = Grammar::for_path(&format!("f.{extension}")).unwrap();
+            assert!(
+                allowed.contains(&grammar),
+                "{}: .{extension} usa {grammar:?}",
+                spec.name
+            );
+        }
+    }
+    // Todo lenguaje de código con gramática está en la lista de familias.
+    for spec in LANGUAGES.iter().filter(|s| s.kind == LanguageKind::Code) {
+        let has_grammar = spec
+            .extensions
+            .iter()
+            .any(|e| Grammar::for_path(&format!("f.{e}")).is_some());
+        let listed = families.iter().any(|(name, _)| *name == spec.name);
+        assert_eq!(has_grammar, listed, "{}", spec.name);
+    }
+}

@@ -103,9 +103,11 @@ fn line_of(node: Node<'_>) -> u32 {
     u32::try_from(node.start_position().row.saturating_add(1)).unwrap_or(u32::MAX)
 }
 
+/// El texto del nodo, acotado. Un nodo vacío (la recuperación de errores deja nodos
+/// ausentes, sin texto) no es un nombre: el esquema del informe exige al menos un carácter.
 fn text_of(node: Option<Node<'_>>, source: &str) -> Option<String> {
     let text = node?.utf8_text(source.as_bytes()).ok()?;
-    Some(text.chars().take(MAX_NAME_CHARS).collect())
+    Some(text.chars().take(MAX_NAME_CHARS).collect()).filter(|name: &String| !name.is_empty())
 }
 
 fn name_of(node: Node<'_>, names: &[NameFrom], source: &str) -> String {

@@ -83,7 +83,7 @@ Una tabla por gramática, en datos (`&'static`), con **nombres de nodo**, nunca 
 
 ```rust
 pub struct Table {
-    pub functions: &'static [FnRule],        // { kind, name: NameRule }
+    pub functions: &'static [FnRule],        // { kind, name: &[NameSource] }
     pub structural: &'static [StructRule],   // { kind, requires_field: Option<&str> }
     pub if_like: &'static [&'static str],    // estructurales que admiten else / else if
     pub hybrid: &'static [&'static str],     // else_clause, elif_clause, token `else`
@@ -93,21 +93,21 @@ pub struct Table {
     pub transparent: &'static [&'static str],// paréntesis
     pub opaque: &'static [&'static str],     // no se recorren (token_tree de Rust)
 }
-pub enum NameRule { Field(&str), ParentField(&str /*kind del padre*/, &str /*campo*/), Fixed(&str) } // sin nombre: "<anonymous>"
-pub enum LabelRule { Field(&str), ChildKind(&str), ChildTextPrefix(&str, &[&str]) }
+pub enum NameSource { Field(&str), ParentField { parent: &str /*kind del padre*/, field: &str } } // se prueban en orden; sin ninguno: "<anonymous>"
+pub enum LabelRule { Field(&str), ChildKind(&str) }
 ```
 
 Al primer uso se **compila** (`OnceLock`) a un vector indexado por *kind id* (`Language::id_for_node_kind`; un mismo nombre puede existir como nodo con nombre y como *token* anónimo y se registran ambos): cada nodo del recorrido cuesta una indexación, no una comparación de cadenas. La compilación falla (y la prueba de F3-SC-23 con ella) si un nombre de la tabla no existe en la gramática o un campo no existe.
 
 ### 3.3 Algoritmo (iterativo, sin recursión)
 
-Una pila explícita de marcos `(nodo, nivel, unidad)`; los hijos se apilan en orden inverso, de modo que se desapilan en orden de código. Las unidades se crean por tanto en orden de código.
+Una pila explícita de marcos `(nodo, nivel, unidad, in_if, after_else)`; los hijos se apilan en orden inverso, de modo que se desapilan en orden de código. Las unidades se crean por tanto en orden de código.
 
 Para cada marco, según el papel del nodo:
 
 | Papel | Incremento | Nivel de los hijos |
 |---|---|---|
-| **Función** | Si `unidad = <module>`: abre una unidad nueva (nombre por `NameRule`, línea de inicio) y los hijos van con nivel 0. Si no: función anidada, sin incremento | nivel + 1 |
+| **Función** | Si `unidad = <module>`: abre una unidad nueva (nombre por la primera `NameSource` que dé un texto no vacío, acotado a 100 caracteres; línea de inicio) y los hijos van con nivel 0. Si no: función anidada, sin incremento | nivel + 1 |
 | **Estructural** (con `requires_field`, solo si el nodo lo tiene) | `1 + nivel` | nivel + 1 |
 | **Continuación de `else if`**: nodo `if_like` cuyo padre es `hybrid` o cuyo hermano anterior es un `hybrid` | `0`; su nivel efectivo es `nivel − 1` (el del `if` original) | el nivel del marco (efectivo + 1) |
 | **Híbrido** con padre `if_like` | `1` | sin cambio (ya viene a nivel + 1 desde el `if`) |
@@ -118,7 +118,7 @@ Para cada marco, según el papel del nodo:
 
 Detalles:
 
-- **Una sola comprobación de «padre `if_like`».** `else` de un `for`, de un `try` o de un `guard` no cuenta porque su padre no es `if_like` (`guard` es solo estructural). Esto cubre `else_clause` de Rust, TypeScript y Python, `elif_clause` de Python y el *token* `else` de Java, Kotlin y Swift.
+- **Dos banderas en cada marco, sin pedir el padre al árbol.** `in_if` dice que el padre es un condicional (`if_like`) y `after_else` que el nodo es directamente la rama de un `else` (su padre es un híbrido que ya contó, o su hermano anterior lo es). Un híbrido solo suma si `in_if`: el `else` de un `for`, de un `try` o de un `guard` no cuenta porque su padre no es `if_like` (`guard` es solo estructural). Un condicional con `after_else` es un `else if`: no suma por su cuenta y conserva el nivel del `if` inicial. Esto cubre `else_clause` de Rust, TypeScript y Python, `elif_clause` de Python y el *token* `else` de Java, Kotlin y Swift.
 - **Secuencias lógicas.** Al llegar a un nodo lógico (con un operador de `logical_ops`), se recorre su cadena en orden con una pila local: en cada nodo lógico, primero el hijo izquierdo, luego su operador y luego el derecho; los nodos `transparent` se atraviesan y todo lo demás es un operando que se apila en la pila principal (así una llamada, una negación o un `+` *cortan* la cadena y lo de dentro empieza otra). Las cadenas nunca se recorren dos veces: los nodos internos ya no se desapilan. Se cuenta 1 por el primer operador y 1 por cada cambio entre `&&` y `||`. Un nodo binario cuyo operador no está en `logical_ops` (`+`, `??`, `?:`) es un nodo cualquiera.
 - **Saltos.** `JumpRule.keywords` (vacío = cualquiera) limita el nodo a los que empiezan por ese *token* (necesario en Swift, donde `return x` y `break x` comparten nodo) y `label` dice dónde está la etiqueta.
 - **Acumulador.** `u64` con `saturating_add`; el nivel es `u64` con `saturating_add`. 20 000 `if` anidados dan 200 millones, lejos del tope, pero el contrato es no desbordar nunca.
@@ -180,13 +180,13 @@ Una prueba recorre la tabla de lenguajes de `core` y exige que cada extensión d
 - **`docs/report-schema.json`** pasa a la versión 3 con `complexity` (con `oneOf` por `kind`, `additionalProperties: false`), `summary.complexity` y `top_functions` (`maxItems: 20`). Las deformaciones de F3-SC-21 se cierran con `if/then` del esquema.
 - **Terminal.** Sección nueva «Cognitive complexity»:
   ```
-  Cognitive complexity
-    Structural analysis: 91.4 % of code files (3 partial)
-    Most complex functions
-      42  src/engine.rs:120  analyze
-      ...
+  Cognitive complexity: 91.4 % of code files analyzed structurally (3 partial)
+  Most complex functions
+  Value  Location           Function
+  -----  -----------------  --------
+     42  src/engine.rs:120  analyze
   ```
-  Las 10 primeras. Todo texto de archivo pasa por `printable()` (nombres de función incluidos, como en la fase 2). En la sección de hotspots el motivo termina en `(cognitive complexity)` o `(lines of code, approximate)`, que ya existía.
+  Las 10 primeras; sin archivos de código no se escribe la sección, y sin funciones con valor mayor que 0 dice `Most complex functions: none`. Todo texto de archivo pasa por `printable()` (nombres de función incluidos, como en la fase 2). En la sección de hotspots el motivo termina en `(cognitive complexity)` o `(lines of code, approximate)`, que ya existía.
 
 ## 7. Plan de pruebas
 
@@ -215,7 +215,7 @@ El corpus es el único sitio donde viven los totales esperados; los ejemplos del
 | Riesgo de la gramática | Efecto | Qué se hace |
 |---|---|---|
 | **Kotlin** (`tree-sitter-kotlin-ng` 1.1.0): una clase con el cuerpo en una sola línea (`class K { fun m() { } }`) da `MISSING _class_member_semi` | El archivo sale `partial: true` aunque la estructura es correcta | Se acepta: está en el corpus de Kotlin como caso conocido y no cambia el valor. Si en archivos reales fuera muy frecuente, se recorta Kotlin (primero en el orden de recorte) |
-| **Kotlin**: `break@etiqueta` se representa como `labeled_expression` con un hijo `label`, no como un nodo propio | La tabla identifica el salto por el texto del `label` (`ChildTextPrefix`) | Lo decide el corpus de Kotlin en 3.2. Si no se puede expresar con una fila, los saltos con etiqueta de Kotlin no suman y se documenta como diferencia conocida; el resto de Kotlin sigue |
+| **Kotlin**: `break@etiqueta` se representa como `labeled_expression` con un hijo `label`, no como un nodo propio | La tabla identifica el salto por el tipo del hijo `label` (`LabelRule::ChildKind`) | Lo decide el corpus de Kotlin en 3.2. Si no se puede expresar con una fila, los saltos con etiqueta de Kotlin no suman y se documenta como diferencia conocida; el resto de Kotlin sigue |
 | **Swift**: `break`, `continue` y `return` comparten `control_transfer_statement`, y `else` es un nodo con nombre (en Java y Kotlin es un *token*) | `JumpRule.keywords` y el registro de ambos tipos de nodo en la compilación | Ya contemplado en el formato de tabla |
 | **Swift**: los paréntesis puede que no sean `parenthesized_expression` (podrían ser `tuple_expression`) | `transparent` los atraviesa solo si tienen un único hijo con nombre | Lo decide el corpus de Swift en 3.2 (caso de paréntesis de F3-SC-05) |
 | **Java**: el nodo de `switch` como sentencia podría ser `switch_expression` y no `switch_statement` | La prueba de nombres lo detecta | Se pone en la tabla el nombre que exista |
