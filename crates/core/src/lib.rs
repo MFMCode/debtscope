@@ -13,6 +13,7 @@ pub mod churn;
 pub mod counts;
 pub mod exclude;
 pub mod history;
+pub mod hotspot;
 pub mod language;
 pub mod marker;
 pub mod report;
@@ -27,6 +28,9 @@ pub use counts::LineCounts;
 pub use exclude::{GENERATED_HEADER_LINES, is_excluded_path, is_generated_text};
 pub use history::{
     Author, Commit, FileChange, HistoryError, HistoryQuery, HistorySource, InMemoryHistory,
+};
+pub use hotspot::{
+    Complexity, DEFAULT_THRESHOLD, HotspotScore, Quadrant, percentile_ranks, score_files,
 };
 pub use language::{
     BlockComment, LANGUAGES, LanguageKind, LanguageSpec, StringDelimiter, detect_language,
