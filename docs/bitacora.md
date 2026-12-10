@@ -95,3 +95,21 @@ Registro por ciclo: qué se pidió al agente, qué se verificó, qué salió mal
 **ADR de la fase.** Las tres decisiones de la fase que condicionan módulos posteriores se registraron como ADR-0003 (cómo se cuenta una línea y cómo se valida), ADR-0004 (el informe JSON como contrato versionado) y ADR-0005 (recorrido secuencial y análisis paralelo). Las decisiones de las fases siguientes se registrarán con sus mediciones.
 
 **Siguiente.** Fase 2: historia de Git (puerto `HistorySource`, ventana dinámica, hotspots, autores y acoplamiento).
+
+## Revisión posterior a la fase 1: condiciones de carrera y comentarios
+
+**Alcance.** Comprobar que la implementación paralela no introduce condiciones de carrera y unificar el idioma de los comentarios.
+
+**Qué se comprobó y con qué resultado.**
+1. **Estado compartido:** no hay `unsafe` (el crate `scan` lo prohíbe con `forbid(unsafe_code)`), ni `static mut`, `Mutex`, `RwLock`, atómicos, `thread_local`, `OnceLock`, `set_var` ni `set_current_dir`. Cada archivo se procesa con una función pura y los resultados se reúnen en orden de ruta. Una carrera de datos no es posible por construcción.
+2. **Pruebas sin interferencias:** cada prueba usa su propio directorio temporal; la prueba del ignore global pasa `HOME` solo al proceso hijo; el guardián de permisos restaura siempre el modo. 8 ejecuciones de `cargo test` con 16 hilos y 5 de `nextest`: 111 correctas en todas.
+3. **Determinismo:** 12 ejecuciones con `--jobs` aleatorio (1 a 16) sobre este repositorio y 12 sobre `TheBigSchool`: un único hash de salida en cada conjunto.
+4. **Modificación concurrente del árbol:** 339 análisis (con 1, 3 y 8 hilos) mientras otro proceso hacía 657 739 operaciones aleatorias (borrar, truncar, crecer, quitar permisos, sustituir por enlaces simbólicos, borrar carpetas). Resultado: 0 errores de salida, 0 pánicos y 0 informes incoherentes (totales que cuadran, rutas ordenadas, únicas y relativas).
+
+**Hallazgos.**
+- **CI (corregido):** `cancel-in-progress: true` cancelaba también las ejecuciones de `main` cuando llegaba otro `push` (un trabajo de macOS apareció como "cancelado"). Ahora solo se cancela en *pull requests*.
+- **Comentarios:** todos los comentarios del código, el `justfile`, `deny.toml` y los flujos de trabajo ya estaban en español. Las únicas líneas en inglés son los `///` de `main.rs`, que `clap` muestra como ayuda de la CLI y son texto de producto (decisión 15). Se añadió un comentario en español que lo explica.
+
+**Limitaciones conocidas, de bajo riesgo y sin corregir.**
+- **Enlace simbólico intercambiado entre el listado y la lectura:** `File::open` sigue enlaces y la biblioteca estándar no ofrece `O_NOFOLLOW` sin `unsafe`. Solo afectaría a los recuentos de un archivo y exige a un atacante con escritura en el árbol analizado. No se lee nada fuera del límite de tamaño.
+- **Nombres de archivo que no son UTF-8 (Linux):** se convierten con pérdida para el informe, y esa ruta ya no coincide con el archivo real, así que se informaría como no legible. No se ha probado, porque macOS no permite crear esos nombres.

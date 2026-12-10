@@ -9,6 +9,8 @@ use debtscope_core::{Reporter, ToolInfo, build_report};
 use debtscope_report::{JsonReporter, TerminalReporter};
 use debtscope_scan::{DEFAULT_MAX_FILE_SIZE, ScanOptions, scan_repository};
 
+// Los `///` de este archivo son el texto de ayuda de `clap`: es texto de
+// producto y se mantiene en inglés (decisión 15 de la especificación).
 /// Technical debt analyzer for repositories.
 #[derive(Debug, Parser)]
 #[command(name = "debtscope", version, about, arg_required_else_help = true)]
