@@ -16,6 +16,7 @@ pub mod language;
 pub mod marker;
 pub mod report;
 pub mod time;
+pub mod window;
 pub use analyze::{TextAnalysis, analyze_text};
 pub use counts::LineCounts;
 pub use exclude::{GENERATED_HEADER_LINES, is_excluded_path, is_generated_text};
@@ -30,4 +31,8 @@ pub use marker::{Marker, MarkerKind};
 pub use report::{
     DirectoryStats, FileMetrics, FileOutcome, LanguageStats, MarkerHit, Report, ReportError,
     Reporter, SCHEMA_VERSION, SkipReason, SkippedFile, Summary, ToolInfo, build_report,
+};
+pub use window::{
+    DEFAULT_MAX_COMMITS, DEFAULT_MIN_COMMITS, TWELVE_MONTHS_SECONDS, Window, WindowParams,
+    WindowReason, WindowRequest, select_window,
 };

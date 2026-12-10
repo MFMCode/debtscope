@@ -27,7 +27,7 @@
 **Dado** un repositorio con 30 commits en los últimos 12 meses y 120 anteriores
 **Cuando** se ejecuta `analyze` con la ventana `auto`
 **Entonces** la ventana DEBE ampliarse hacia atrás hasta contener exactamente los 100 commits más recientes
-**Y** el motivo DEBE ser `extended_to_100_commits`
+**Y** el motivo DEBE ser `extended_to_min_commits`
 **Y** si el repositorio tiene menos de 100 commits en total, DEBE contener todos y el motivo DEBE ser `whole_history`.
 
 ## F2-SC-04: Tope de commits (REQ-06)
