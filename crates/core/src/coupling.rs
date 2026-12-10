@@ -2,6 +2,8 @@
 
 use std::collections::{BTreeMap, HashMap};
 
+use serde::Serialize;
+
 use crate::churn::{ResolvedCommit, round6};
 
 /// Commits compartidos mínimos para considerar una pareja.
@@ -30,7 +32,7 @@ impl Default for CouplingParams {
 }
 
 /// Pareja de archivos acoplados, con `a < b` por orden de ruta.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct CoupledPair {
     pub a: String,
     pub b: String,
@@ -43,7 +45,7 @@ pub struct CoupledPair {
 }
 
 /// Resultado del acoplamiento.
-#[derive(Debug, Clone, PartialEq, Default)]
+#[derive(Debug, Clone, PartialEq, Default, Serialize)]
 pub struct Coupling {
     /// Parejas que cumplen los umbrales, antes de recortar la lista.
     pub pairs_total: usize,

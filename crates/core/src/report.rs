@@ -10,10 +10,11 @@ use thiserror::Error;
 
 use crate::analyze::TextAnalysis;
 use crate::counts::LineCounts;
+use crate::history_report::{History, UnavailableReason};
 use crate::marker::MarkerKind;
 
 /// Versión del formato del informe. Solo cambia si se rompe el esquema.
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 
 /// Herramienta que generó el informe.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -104,7 +105,7 @@ pub struct MarkerHit {
 }
 
 /// Informe completo.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Report {
     pub schema_version: u32,
     pub tool: ToolInfo,
@@ -114,6 +115,9 @@ pub struct Report {
     pub files: Vec<FileMetrics>,
     pub markers: Vec<MarkerHit>,
     pub skipped: Vec<SkippedFile>,
+    /// Historia de Git. `build_report` la deja como no solicitada; quien la
+    /// calcula la sustituye con `build_history`.
+    pub history: History,
 }
 
 /// Error al presentar un informe.
@@ -232,6 +236,9 @@ pub fn build_report(outcomes: impl IntoIterator<Item = FileOutcome>, tool: ToolI
         files,
         markers,
         skipped,
+        history: History::Unavailable {
+            reason: UnavailableReason::Disabled,
+        },
     }
 }
 

@@ -6,6 +6,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use serde::Serialize;
+
 use crate::churn::{ResolvedCommit, round6};
 
 /// Nombres (en minúsculas) de cuentas automáticas sin `[bot]` en el nombre.
@@ -20,7 +22,7 @@ pub fn is_bot(name: &str, email: &str) -> bool {
 }
 
 /// Propiedad de un archivo.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct FileAuthors {
     pub count: usize,
     /// Nombre del autor con más commits en el archivo.
@@ -32,7 +34,7 @@ pub struct FileAuthors {
 }
 
 /// Totales de un autor en la ventana.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct AuthorTotals {
     pub name: String,
     pub commits: u64,

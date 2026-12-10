@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "debtscope report",
-  "description": "Informe de análisis de debtscope. Versión 1 del esquema.",
+  "description": "Informe de análisis de debtscope. Versión 2 del esquema.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -12,12 +12,13 @@
     "directories",
     "files",
     "markers",
-    "skipped"
+    "skipped",
+    "history"
   ],
   "properties": {
     "schema_version": {
       "description": "Versión del formato. Solo cambia si se rompe el esquema.",
-      "const": 1
+      "const": 2
     },
     "tool": {
       "type": "object",
@@ -128,10 +129,208 @@
           "reason": { "enum": ["binary", "too_large", "not_utf8", "unreadable"] }
         }
       }
+    },
+    "history": {
+      "description": "Historia de Git: disponible, o el motivo por el que no lo está.",
+      "oneOf": [
+        { "$ref": "#/$defs/historyUnavailable" },
+        { "$ref": "#/$defs/historyAvailable" }
+      ]
     }
   },
   "$defs": {
     "count": { "type": "integer", "minimum": 0 },
+    "ratio": { "type": "number", "minimum": 0, "maximum": 1 },
+    "percentile": {
+      "description": "Rango percentil de rango medio, siempre dentro del intervalo abierto (0, 1).",
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "exclusiveMaximum": 1
+    },
+    "timestamp": {
+      "description": "Instante UTC con la forma AAAA-MM-DDTHH:MM:SSZ.",
+      "type": "string",
+      "pattern": "^[0-9]{4,}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "historyUnavailable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "reason"],
+      "properties": {
+        "status": { "const": "unavailable" },
+        "reason": {
+          "enum": [
+            "disabled",
+            "not_a_repository",
+            "git_not_found",
+            "repository_unusable",
+            "no_commits"
+          ]
+        }
+      }
+    },
+    "historyAvailable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "window", "commits", "quadrants", "files", "authors", "coupling"],
+      "properties": {
+        "status": { "const": "available" },
+        "window": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["since", "until", "reason", "half_life_days"],
+          "properties": {
+            "since": { "$ref": "#/$defs/timestamp" },
+            "until": { "$ref": "#/$defs/timestamp" },
+            "reason": {
+              "enum": [
+                "last_12_months",
+                "extended_to_min_commits",
+                "whole_history",
+                "capped_at_max_commits",
+                "user_range"
+              ]
+            },
+            "half_life_days": { "type": "number", "exclusiveMinimum": 0 }
+          }
+        },
+        "commits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["used", "discarded_too_large", "max_files_per_commit"],
+          "properties": {
+            "used": { "$ref": "#/$defs/count" },
+            "discarded_too_large": { "$ref": "#/$defs/count" },
+            "max_files_per_commit": { "$ref": "#/$defs/count" }
+          }
+        },
+        "quadrants": {
+          "description": "Archivos elegibles (código, no generado) por cuadrante.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["hotspot", "active_simple", "complex_stable", "stable"],
+          "properties": {
+            "hotspot": { "$ref": "#/$defs/count" },
+            "active_simple": { "$ref": "#/$defs/count" },
+            "complex_stable": { "$ref": "#/$defs/count" },
+            "stable": { "$ref": "#/$defs/count" }
+          }
+        },
+        "files": {
+          "description": "Archivos con al menos un commit en la ventana, por score descendente.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "commits", "added", "deleted", "churn"],
+            "properties": {
+              "path": { "$ref": "#/$defs/relativePath" },
+              "commits": { "type": "integer", "minimum": 1 },
+              "added": { "$ref": "#/$defs/count" },
+              "deleted": { "$ref": "#/$defs/count" },
+              "churn": { "type": "number", "minimum": 0 },
+              "authors": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["count", "top", "top_share", "bus_factor"],
+                "properties": {
+                  "count": { "type": "integer", "minimum": 1 },
+                  "top": { "type": "string" },
+                  "top_share": { "type": "number", "exclusiveMinimum": 0, "maximum": 1 },
+                  "bus_factor": { "type": "integer", "minimum": 1 }
+                }
+              },
+              "hotspot": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "complexity",
+                  "complexity_percentile",
+                  "churn_percentile",
+                  "score",
+                  "quadrant",
+                  "reason"
+                ],
+                "properties": {
+                  "complexity": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["kind", "value"],
+                    "properties": {
+                      "kind": { "enum": ["structural", "approximate"] },
+                      "value": { "$ref": "#/$defs/count" }
+                    }
+                  },
+                  "complexity_percentile": { "$ref": "#/$defs/percentile" },
+                  "churn_percentile": { "$ref": "#/$defs/percentile" },
+                  "score": { "$ref": "#/$defs/ratio" },
+                  "quadrant": {
+                    "enum": ["hotspot", "active_simple", "complex_stable", "stable"]
+                  },
+                  "reason": { "type": "string", "minLength": 1 }
+                }
+              }
+            }
+          }
+        },
+        "authors": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["total", "top"],
+          "properties": {
+            "total": { "$ref": "#/$defs/count" },
+            "top": {
+              "type": "array",
+              "maxItems": 20,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name", "commits", "files"],
+                "properties": {
+                  "name": { "type": "string" },
+                  "commits": { "type": "integer", "minimum": 1 },
+                  "files": { "$ref": "#/$defs/count" }
+                }
+              }
+            }
+          }
+        },
+        "coupling": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["pairs_total", "pairs"],
+          "properties": {
+            "pairs_total": { "$ref": "#/$defs/count" },
+            "pairs": {
+              "type": "array",
+              "maxItems": 100,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "a",
+                  "b",
+                  "shared",
+                  "commits_a",
+                  "commits_b",
+                  "degree",
+                  "cross_directory"
+                ],
+                "properties": {
+                  "a": { "$ref": "#/$defs/relativePath" },
+                  "b": { "$ref": "#/$defs/relativePath" },
+                  "shared": { "type": "integer", "minimum": 1 },
+                  "commits_a": { "type": "integer", "minimum": 1 },
+                  "commits_b": { "type": "integer", "minimum": 1 },
+                  "degree": { "$ref": "#/$defs/ratio" },
+                  "cross_directory": { "type": "boolean" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "relativePath": {
       "description": "Ruta relativa a la raíz analizada, con '/' como separador.",
       "type": "string",

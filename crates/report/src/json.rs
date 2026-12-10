@@ -19,7 +19,7 @@ impl Reporter for JsonReporter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixtures::{empty, sample};
+    use crate::fixtures::{empty, sample, sample_with_history};
     use serde_json::{Value, json};
     use std::path::Path;
 
@@ -66,7 +66,7 @@ mod tests {
         let mut missing = valid.clone();
         missing.as_object_mut().unwrap().remove("markers");
         let mut version = valid.clone();
-        version["schema_version"] = json!(2);
+        version["schema_version"] = json!(3);
         let mut reason = valid.clone();
         reason["skipped"][0]["reason"] = json!("corrupt");
         let mut kind = valid.clone();
@@ -125,7 +125,7 @@ mod tests {
     #[test]
     fn req_04_the_report_has_version_tool_and_counters_at_the_same_level_as_their_names() {
         let value = parsed(&sample());
-        assert_eq!(value["schema_version"], json!(1));
+        assert_eq!(value["schema_version"], json!(2));
         assert_eq!(
             value["tool"],
             json!({"name": "debtscope", "version": "0.0.0-test"})
@@ -143,7 +143,7 @@ mod tests {
             json!({"path": "big.rs", "reason": "too_large"})
         );
         let keys: Vec<_> = value.as_object().unwrap().keys().cloned().collect();
-        assert_eq!(keys.len(), 8);
+        assert_eq!(keys.len(), 9);
 
         let text = render(&sample());
         let positions: Vec<_> = [
@@ -155,6 +155,7 @@ mod tests {
             "files",
             "markers",
             "skipped",
+            "history",
         ]
         .iter()
         .map(|key| text.find(&format!("\n  \"{key}\":")).unwrap())
@@ -183,5 +184,153 @@ mod tests {
     #[test]
     fn req_04_the_json_text_matches_the_reference_snapshot() {
         insta::assert_snapshot!(render(&sample()));
+    }
+
+    #[test]
+    fn req_06_a_report_with_history_validates_against_the_schema() {
+        let schema = schema();
+        let value = parsed(&sample_with_history());
+        assert_eq!(value["history"]["status"], json!("available"));
+        assert_valid(&schema, &value);
+
+        for reason in [
+            "disabled",
+            "not_a_repository",
+            "git_not_found",
+            "repository_unusable",
+            "no_commits",
+        ] {
+            let mut unavailable = parsed(&sample());
+            unavailable["history"] = json!({"status": "unavailable", "reason": reason});
+            assert_valid(&schema, &unavailable);
+        }
+    }
+
+    #[test]
+    fn req_06_the_history_block_uses_the_published_names() {
+        let value = parsed(&sample_with_history());
+        let history = &value["history"];
+        assert_eq!(history["window"]["reason"], json!("whole_history"));
+        assert_eq!(history["window"]["half_life_days"], json!(90.0));
+        assert_eq!(history["commits"]["used"], json!(12));
+        let hotspot = &history["files"][0]["hotspot"];
+        assert_eq!(hotspot["complexity"]["kind"], json!("approximate"));
+        assert!(hotspot["quadrant"].is_string() && hotspot["reason"].is_string());
+        assert_eq!(history["coupling"]["pairs_total"], json!(1));
+        assert_eq!(
+            history["coupling"]["pairs"][0]["cross_directory"],
+            json!(true)
+        );
+    }
+
+    #[test]
+    fn req_08_no_email_reaches_the_json_output() {
+        let text = render(&sample_with_history());
+        assert!(
+            !text.contains("example.com") && !text.contains('@'),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn req_04_the_schema_rejects_malformed_history_blocks() {
+        let schema = schema();
+        let valid = parsed(&sample_with_history());
+        let mutate = |edit: &dyn Fn(&mut Value)| {
+            let mut value = valid.clone();
+            edit(&mut value);
+            value
+        };
+        let cases = [
+            (
+                "propiedad añadida",
+                mutate(&|v| v["history"]["extra"] = json!(1)),
+            ),
+            (
+                "email en un autor",
+                mutate(&|v| v["history"]["authors"]["top"][0]["email"] = json!("a@b.c")),
+            ),
+            (
+                "percentil 1",
+                mutate(&|v| v["history"]["files"][0]["hotspot"]["churn_percentile"] = json!(1.0)),
+            ),
+            (
+                "percentil 0",
+                mutate(&|v| {
+                    v["history"]["files"][0]["hotspot"]["complexity_percentile"] = json!(0.0)
+                }),
+            ),
+            (
+                "score mayor que 1",
+                mutate(&|v| v["history"]["files"][0]["hotspot"]["score"] = json!(1.5)),
+            ),
+            (
+                "motivo de ventana desconocido",
+                mutate(&|v| v["history"]["window"]["reason"] = json!("always")),
+            ),
+            (
+                "estado desconocido",
+                mutate(&|v| v["history"]["status"] = json!("maybe")),
+            ),
+            (
+                "cuadrante desconocido",
+                mutate(&|v| v["history"]["files"][0]["hotspot"]["quadrant"] = json!("hot")),
+            ),
+            (
+                "complejidad como cadena",
+                mutate(&|v| v["history"]["files"][0]["hotspot"]["complexity"] = json!("high")),
+            ),
+            (
+                "tipo de complejidad desconocido",
+                mutate(&|v| {
+                    v["history"]["files"][0]["hotspot"]["complexity"]["kind"] = json!("guess")
+                }),
+            ),
+            (
+                "fecha mal formada",
+                mutate(&|v| v["history"]["window"]["since"] = json!("2026-12-10")),
+            ),
+            (
+                "vida media 0",
+                mutate(&|v| v["history"]["window"]["half_life_days"] = json!(0)),
+            ),
+            (
+                "ruta absoluta en el acoplamiento",
+                mutate(&|v| v["history"]["coupling"]["pairs"][0]["a"] = json!("/etc/passwd")),
+            ),
+            (
+                "grado mayor que 1",
+                mutate(&|v| v["history"]["coupling"]["pairs"][0]["degree"] = json!(2)),
+            ),
+            (
+                "bus factor 0",
+                mutate(&|v| v["history"]["files"][0]["authors"]["bus_factor"] = json!(0)),
+            ),
+            (
+                "sin historia",
+                mutate(&|v| {
+                    v.as_object_mut().unwrap().remove("history");
+                }),
+            ),
+            (
+                "no disponible con ventana",
+                mutate(&|v| {
+                    v["history"] =
+                        json!({"status": "unavailable", "reason": "disabled", "window": {}})
+                }),
+            ),
+        ];
+        assert!(schema.is_valid(&valid));
+        for (name, instance) in cases {
+            assert!(
+                !schema.is_valid(&instance),
+                "el esquema debería rechazar: {name}"
+            );
+        }
+    }
+
+    #[test]
+    fn req_06_the_json_text_with_history_matches_the_reference_snapshot() {
+        insta::assert_snapshot!(render(&sample_with_history()));
     }
 }

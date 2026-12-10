@@ -3,7 +3,7 @@ source: crates/report/src/json.rs
 expression: render(&sample())
 ---
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "tool": {
     "name": "debtscope",
     "version": "0.0.0-test"
@@ -128,5 +128,9 @@ expression: render(&sample())
       "path": "bin.rs",
       "reason": "binary"
     }
-  ]
+  ],
+  "history": {
+    "status": "unavailable",
+    "reason": "disabled"
+  }
 }

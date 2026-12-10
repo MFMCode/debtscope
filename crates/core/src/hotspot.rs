@@ -50,6 +50,18 @@ pub enum Quadrant {
     Stable,
 }
 
+impl Quadrant {
+    /// Nombre con el que el cuadrante se escribe en el informe.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Hotspot => "hotspot",
+            Self::ActiveSimple => "active_simple",
+            Self::ComplexStable => "complex_stable",
+            Self::Stable => "stable",
+        }
+    }
+}
+
 /// Rango percentil de cada valor, en el mismo orden que la entrada.
 ///
 /// `p = (menores + 0,5 × iguales) / n`, con los valores redondeados a 6

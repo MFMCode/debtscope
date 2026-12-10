@@ -94,6 +94,47 @@ pub(crate) mod fixtures {
         )
     }
 
+    /// El informe de `sample()` con historia: 12 commits de dos autores sobre sus archivos.
+    /// Las edades son múltiplos de la vida media para que el churn sea exacto en cualquier sistema.
+    pub(crate) fn sample_with_history() -> Report {
+        use debtscope_core::{Author, Commit, FileChange, HistoryOptions, build_history};
+
+        const END: i64 = 1_800_000_000;
+        let ana = Author {
+            name: "Ana".to_string(),
+            email: "ana@example.com".to_string(),
+        };
+        let luis = Author {
+            name: "Luis".to_string(),
+            email: "luis@example.com".to_string(),
+        };
+        let commit = |id: usize, half_lives_ago: i64, author: &Author, paths: &[&str]| Commit {
+            id: format!("{id:04}"),
+            time: END - half_lives_ago * 90 * 86_400,
+            author: author.clone(),
+            files_changed: paths.len(),
+            changes: paths
+                .iter()
+                .map(|path| FileChange {
+                    path: path.to_string(),
+                    previous_path: None,
+                    added: 6,
+                    deleted: 2,
+                })
+                .collect(),
+        };
+        let mut commits: Vec<Commit> = (0..6)
+            .map(|i| commit(i, i as i64 % 3, &ana, &["src/main.rs", "web/app.js"]))
+            .collect();
+        commits.extend((6..9).map(|i| commit(i, i as i64 % 3, &luis, &["src/util/io.rs"])));
+        commits
+            .extend((9..12).map(|i| commit(i, i as i64 % 3, &ana, &["README.md", "src/main.rs"])));
+
+        let mut report = sample();
+        report.history = build_history(&report.files, &commits, &HistoryOptions::default());
+        report
+    }
+
     /// Informe sin ningún archivo.
     pub(crate) fn empty() -> Report {
         build_report(Vec::new(), tool())

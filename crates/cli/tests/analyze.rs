@@ -64,7 +64,7 @@ fn req_04_analyze_prints_the_json_report_of_a_directory() {
     assert_eq!(
         report,
         json!({
-            "schema_version": 1,
+            "schema_version": 2,
             "tool": {"name": "debtscope", "version": VERSION},
             "summary": {"files": 2, "skipped_files": 0, "unrecognized_files": 0, "code": 1, "comments": 2, "blank": 0},
             "languages": [
@@ -77,7 +77,8 @@ fn req_04_analyze_prints_the_json_report_of_a_directory() {
                 {"path": "b.py", "language": "Python", "code": 0, "comments": 1, "blank": 0}
             ],
             "markers": [{"path": "a.rs", "line": 2, "kind": "todo", "text": "TODO: x"}],
-            "skipped": []
+            "skipped": [],
+            "history": {"status": "unavailable", "reason": "disabled"}
         })
     );
 }

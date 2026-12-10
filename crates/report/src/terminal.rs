@@ -5,10 +5,16 @@
 
 use std::fmt::Write;
 
-use debtscope_core::{MarkerKind, Report, ReportError, Reporter, SkipReason};
+use debtscope_core::{
+    Complexity, History, HistoryReport, MarkerKind, Report, ReportError, Reporter, SkipReason,
+    UnavailableReason,
+};
 
 /// Número máximo de archivos omitidos que se listan.
 pub const MAX_LISTED_SKIPPED: usize = 10;
+
+/// Filas de cada lista de la sección de historia (hotspots, autores y parejas).
+pub const MAX_LISTED_HISTORY: usize = 10;
 
 const HEADERS: [&str; 5] = ["Language", "Files", "Code", "Comments", "Blank"];
 
@@ -34,6 +40,7 @@ impl Reporter for TerminalReporter {
             "Unrecognized files: {}",
             report.summary.unrecognized_files
         );
+        out.push_str(&history_section(&report.history));
         Ok(out)
     }
 }
@@ -156,10 +163,186 @@ fn skipped_section(report: &Report) -> String {
     out
 }
 
+fn unavailable_label(reason: UnavailableReason) -> &'static str {
+    match reason {
+        UnavailableReason::Disabled => "disabled",
+        UnavailableReason::NotARepository => "not a git repository",
+        UnavailableReason::GitNotFound => "git not found",
+        UnavailableReason::RepositoryUnusable => "repository cannot be read",
+        UnavailableReason::NoCommits => "no commits",
+    }
+}
+
+/// Sección de historia. Con la historia desactivada no se escribe nada.
+fn history_section(history: &History) -> String {
+    match history {
+        History::Unavailable {
+            reason: UnavailableReason::Disabled,
+        } => String::new(),
+        History::Unavailable { reason } => {
+            format!("\nHistory: unavailable ({})\n", unavailable_label(*reason))
+        }
+        History::Available(report) => available_history(report),
+    }
+}
+
+fn day(timestamp: &str) -> &str {
+    timestamp.get(..10).unwrap_or(timestamp)
+}
+
+fn available_history(history: &HistoryReport) -> String {
+    let window_reason = history.window.reason.as_str();
+    let mut out = String::new();
+    let _ = writeln!(
+        out,
+        "\nHistory: {} .. {} ({window_reason}), half-life {} days",
+        day(&history.window.since),
+        day(&history.window.until),
+        history.window.half_life_days
+    );
+    let _ = writeln!(
+        out,
+        "Commits: {} used, {} discarded for touching more than {} files",
+        history.commits.used,
+        history.commits.discarded_too_large,
+        history.commits.max_files_per_commit
+    );
+    let q = &history.quadrants;
+    let _ = writeln!(
+        out,
+        "Quadrants: {} hotspot, {} active_simple, {} complex_stable, {} stable",
+        q.hotspot, q.active_simple, q.complex_stable, q.stable
+    );
+
+    out.push_str(&hotspot_table(history));
+    out.push_str(&authors_list(history));
+    out.push_str(&coupling_list(history));
+    out
+}
+
+fn hotspot_table(history: &HistoryReport) -> String {
+    let rows: Vec<Vec<String>> = history
+        .files
+        .iter()
+        .filter_map(|file| file.hotspot.as_ref().map(|hotspot| (file, hotspot)))
+        .take(MAX_LISTED_HISTORY)
+        .map(|(file, hotspot)| {
+            let complexity = match hotspot.complexity {
+                Complexity::Structural(value) => format!("{value} cognitive"),
+                Complexity::Approximate(value) => format!("{value} loc"),
+            };
+            vec![
+                file.path.clone(),
+                format!("{:.3}", hotspot.score),
+                format!("{:.1}", file.churn),
+                file.commits.to_string(),
+                complexity,
+                format!("{:.2}", hotspot.churn_percentile),
+                format!("{:.2}", hotspot.complexity_percentile),
+                hotspot.quadrant.as_str().to_string(),
+            ]
+        })
+        .collect();
+    if rows.is_empty() {
+        return "\nHotspots: none\n".to_string();
+    }
+    let header = [
+        "File",
+        "Score",
+        "Churn",
+        "Commits",
+        "Complexity",
+        "Churn pct",
+        "Complexity pct",
+        "Quadrant",
+    ]
+    .map(String::from)
+    .to_vec();
+    format!(
+        "\nTop hotspots by score\n{}",
+        table(&header, &rows, &[0, 7])
+    )
+}
+
+/// Tabla de texto: las columnas indicadas en `left` van a la izquierda y el
+/// resto a la derecha; el ancho sale de los datos.
+fn table(header: &[String], rows: &[Vec<String>], left: &[usize]) -> String {
+    let widths: Vec<usize> = (0..header.len())
+        .map(|column| {
+            std::iter::once(header)
+                .chain(rows.iter().map(Vec::as_slice))
+                .map(|row| row[column].chars().count())
+                .max()
+                .unwrap_or(0)
+        })
+        .collect();
+    let rule: Vec<String> = widths.iter().map(|width| "-".repeat(*width)).collect();
+    let mut out = String::new();
+    for row in std::iter::once(header)
+        .chain(std::iter::once(rule.as_slice()))
+        .chain(rows.iter().map(Vec::as_slice))
+    {
+        let cells: Vec<String> = row
+            .iter()
+            .enumerate()
+            .map(|(column, cell)| {
+                if left.contains(&column) {
+                    format!("{cell:<width$}", width = widths[column])
+                } else {
+                    format!("{cell:>width$}", width = widths[column])
+                }
+            })
+            .collect();
+        out.push_str(cells.join("  ").trim_end());
+        out.push('\n');
+    }
+    out
+}
+
+fn authors_list(history: &HistoryReport) -> String {
+    if history.authors.top.is_empty() {
+        return "\nAuthors: none\n".to_string();
+    }
+    let mut out = format!("\nTop authors ({} in total)\n", history.authors.total);
+    for author in history.authors.top.iter().take(MAX_LISTED_HISTORY) {
+        let _ = writeln!(
+            out,
+            "  {}: {} commits, {} files",
+            author.name, author.commits, author.files
+        );
+    }
+    out
+}
+
+fn coupling_list(history: &HistoryReport) -> String {
+    let crossing: Vec<_> = history
+        .coupling
+        .pairs
+        .iter()
+        .filter(|pair| pair.cross_directory)
+        .take(MAX_LISTED_HISTORY)
+        .collect();
+    if crossing.is_empty() {
+        return "\nCoupled files in different folders: none\n".to_string();
+    }
+    let mut out = format!(
+        "\nCoupled files in different folders ({} pairs coupled in total)\n",
+        history.coupling.pairs_total
+    );
+    for pair in crossing {
+        let _ = writeln!(
+            out,
+            "  {} <-> {}  degree {:.2} ({} shared commits)",
+            pair.a, pair.b, pair.degree, pair.shared
+        );
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixtures::{analyzed, empty, marker, sample, skipped, tool};
+    use crate::fixtures::{analyzed, empty, marker, sample, sample_with_history, skipped, tool};
     use debtscope_core::{MarkerKind, SkipReason, build_report};
 
     fn render(report: &Report) -> String {
@@ -290,5 +473,127 @@ Unrecognized files: 0
         );
         let text = render(&report);
         assert!(text.find("Rust").unwrap() < text.find("Python").unwrap());
+    }
+
+    fn history_of(report: &Report) -> &HistoryReport {
+        match &report.history {
+            History::Available(history) => history,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn req_06_the_terminal_report_with_history_matches_the_reference_snapshot() {
+        insta::assert_snapshot!(render(&sample_with_history()));
+    }
+
+    #[test]
+    fn req_06_history_that_is_disabled_adds_nothing_and_any_other_reason_is_explained() {
+        let mut report = sample();
+        let base = render(&report);
+        assert!(!base.contains("History"));
+
+        for (reason, label) in [
+            (UnavailableReason::NotARepository, "not a git repository"),
+            (UnavailableReason::GitNotFound, "git not found"),
+            (
+                UnavailableReason::RepositoryUnusable,
+                "repository cannot be read",
+            ),
+            (UnavailableReason::NoCommits, "no commits"),
+        ] {
+            report.history = History::Unavailable { reason };
+            let text = render(&report);
+            assert!(text.starts_with(&base), "{reason:?}");
+            assert_eq!(
+                &text[base.len()..],
+                format!("\nHistory: unavailable ({label})\n")
+            );
+        }
+    }
+
+    #[test]
+    fn req_06_the_window_commits_and_quadrants_are_shown_with_their_reason() {
+        let text = render(&sample_with_history());
+        assert!(
+            text.contains(
+                "\nHistory: 2026-07-19 .. 2027-01-15 (whole_history), half-life 90 days\n"
+            )
+        );
+        assert!(text.contains("\nCommits: 12 used, 0 discarded for touching more than 50 files\n"));
+        assert!(
+            text.contains("\nQuadrants: 1 hotspot, 0 active_simple, 0 complex_stable, 2 stable\n")
+        );
+    }
+
+    #[test]
+    fn req_07_only_the_ten_best_hotspots_are_listed_and_files_without_hotspot_are_skipped() {
+        let mut report = sample_with_history();
+        let template = history_of(&report).files[0].clone();
+        let mut many = Vec::new();
+        for index in 0..14 {
+            let mut file = template.clone();
+            file.path = format!("f{index:02}.rs");
+            many.push(file);
+        }
+        let mut plain = template;
+        plain.path = "plain.md".to_string();
+        plain.hotspot = None;
+        many.insert(0, plain);
+        if let History::Available(history) = &mut report.history {
+            history.files = many;
+        }
+        let text = render(&report);
+        assert_eq!(text.matches(" loc  ").count(), 10);
+        assert!(text.contains("f09.rs") && !text.contains("f10.rs") && !text.contains("plain.md"));
+    }
+
+    #[test]
+    fn req_09_pairs_in_the_same_folder_are_not_listed_and_the_section_says_so() {
+        let mut report = sample_with_history();
+        if let History::Available(history) = &mut report.history {
+            history.coupling.pairs[0].cross_directory = false;
+        }
+        assert!(render(&report).contains("\nCoupled files in different folders: none\n"));
+    }
+
+    #[test]
+    fn req_07_a_history_without_hotspots_or_authors_says_none() {
+        let mut report = sample_with_history();
+        if let History::Available(history) = &mut report.history {
+            history.files.clear();
+            history.authors.top.clear();
+            history.coupling.pairs.clear();
+        }
+        let text = render(&report);
+        assert!(text.contains("\nHotspots: none\n") && text.contains("\nAuthors: none\n"));
+    }
+
+    #[test]
+    fn req_04_the_history_section_has_no_escape_sequences_and_no_emails() {
+        let text = render(&sample_with_history());
+        assert!(!text.contains('\u{1b}') && !text.contains('@'));
+    }
+
+    #[test]
+    fn req_06_the_labels_match_the_names_used_in_the_json() {
+        use debtscope_core::{Quadrant, WindowReason};
+        for quadrant in [
+            Quadrant::Hotspot,
+            Quadrant::ActiveSimple,
+            Quadrant::ComplexStable,
+            Quadrant::Stable,
+        ] {
+            assert_eq!(serde_json::to_value(quadrant).unwrap(), quadrant.as_str());
+        }
+        for reason in [
+            WindowReason::Last12Months,
+            WindowReason::ExtendedToMinCommits,
+            WindowReason::WholeHistory,
+            WindowReason::CappedAtMaxCommits,
+            WindowReason::UserRange,
+        ] {
+            assert_eq!(serde_json::to_value(reason).unwrap(), reason.as_str());
+        }
     }
 }

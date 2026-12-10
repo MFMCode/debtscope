@@ -15,6 +15,7 @@ pub mod counts;
 pub mod coupling;
 pub mod exclude;
 pub mod history;
+pub mod history_report;
 pub mod hotspot;
 pub mod language;
 pub mod marker;
@@ -35,6 +36,10 @@ pub use coupling::{
 pub use exclude::{GENERATED_HEADER_LINES, is_excluded_path, is_generated_text};
 pub use history::{
     Author, Commit, FileChange, HistoryError, HistoryQuery, HistorySource, InMemoryHistory,
+};
+pub use history_report::{
+    AuthorsSummary, CommitStats, FileHistory, History, HistoryOptions, HistoryReport,
+    MAX_AUTHORS_LISTED, QuadrantCounts, UnavailableReason, WindowInfo, build_history,
 };
 pub use hotspot::{
     Complexity, DEFAULT_THRESHOLD, HotspotScore, Quadrant, percentile_ranks, score_files,

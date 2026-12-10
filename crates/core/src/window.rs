@@ -61,6 +61,19 @@ pub enum WindowReason {
     UserRange,
 }
 
+impl WindowReason {
+    /// Nombre con el que el motivo se escribe en el informe.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Last12Months => "last_12_months",
+            Self::ExtendedToMinCommits => "extended_to_min_commits",
+            Self::WholeHistory => "whole_history",
+            Self::CappedAtMaxCommits => "capped_at_max_commits",
+            Self::UserRange => "user_range",
+        }
+    }
+}
+
 /// Ventana elegida, en instantes Unix.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Window {

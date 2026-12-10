@@ -126,11 +126,12 @@ pub fn percentile_ranks(values: &[f64]) -> Vec<f64>
 ## 10. Ensamblado (`core::history_report`)
 
 ```rust
-pub struct HistoryOptions { pub window: WindowParams, pub max_files_per_commit: usize, pub half_life_days: f64, pub anonymize_authors: bool }
-pub fn build_history(files: &[FileMetrics], commits: Vec<Commit>, options: &HistoryOptions) -> History
+pub struct HistoryOptions { pub window: WindowParams, pub max_files_per_commit: usize, pub half_life: HalfLife,
+                            pub anonymize_authors: bool, pub hotspot_threshold: f64, pub coupling: CouplingParams }
+pub fn build_history(files: &[FileMetrics], commits: &[Commit], options: &HistoryOptions) -> History
 ```
 
-Es **pura** y no depende del orden de `commits` ni de `files`. `Report.history` es siempre un `History`:
+Es **pura** y no depende del orden de `commits` ni de `files`. `Report.history` es siempre un `History` (`build_report` lo deja como `Unavailable { Disabled }` y quien calcula la historia lo sustituye). `HalfLife` es un tipo validado: un número finito mayor que cero.
 
 ```rust
 #[serde(tag = "status", rename_all = "snake_case")]
