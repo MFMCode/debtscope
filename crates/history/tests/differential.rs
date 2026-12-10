@@ -217,6 +217,46 @@ fn req_08_both_adapters_apply_the_mailmap() {
 }
 
 #[test]
+fn rnf_04_both_adapters_ignore_the_mailmap_settings_of_the_repository_configuration() {
+    let outside = tempfile::tempdir().unwrap();
+    let file = outside.path().join("outside.txt");
+    std::fs::write(&file, "Leaked File <leak@example.com> <ana@example.com>\n").unwrap();
+
+    let repo = TestRepo::init();
+    repo.write("a.rs", "x\n");
+    repo.write(
+        "authors.txt",
+        "Leaked Blob <blob@example.com> <ana@example.com>\n",
+    );
+    repo.commit(1_700_000_000, ANA, "first");
+    repo.git(&["config", "mailmap.file", &file.display().to_string()]);
+    repo.git(&["config", "mailmap.blob", "HEAD:authors.txt"]);
+
+    let commits = assert_same(&repo, &query());
+    assert_eq!(commits[0].author.name, "Ana");
+    assert_eq!(commits[0].author.email, "ana@example.com");
+}
+
+#[cfg(unix)]
+#[test]
+fn rnf_04_both_adapters_apply_a_regular_mailmap_but_not_a_symbolic_link() {
+    let regular = TestRepo::init();
+    regular.write(".mailmap", "Ana Garcia <ana@example.com>\n");
+    regular.write("a.rs", "x\n");
+    regular.commit(1_700_000_000, ANA, "first");
+    assert_eq!(assert_same(&regular, &query())[0].author.name, "Ana Garcia");
+
+    let outside = tempfile::tempdir().unwrap();
+    let target = outside.path().join("map.txt");
+    std::fs::write(&target, "Leaked Link <ana@example.com>\n").unwrap();
+    let linked = TestRepo::init();
+    linked.write("a.rs", "x\n");
+    std::os::unix::fs::symlink(&target, linked.path().join(".mailmap")).unwrap();
+    linked.commit(1_700_000_000, ANA, "first");
+    assert_eq!(assert_same(&linked, &query())[0].author.name, "Ana");
+}
+
+#[test]
 fn req_06_both_adapters_see_the_same_history_of_a_subfolder() {
     let repo = TestRepo::init();
     repo.write("src/a.rs", "x\n");

@@ -87,6 +87,13 @@ impl GitCli {
                 // detección de renombrados de un commit enorme.
                 "-c",
                 "diff.renameLimit=1000",
+                // `mailmap.file` podría apuntar a un archivo cualquiera del equipo y
+                // `mailmap.blob` a un blob del repositorio; solo vale el `.mailmap` del
+                // árbol de trabajo. Un valor vacío anula la configuración del repositorio.
+                "-c",
+                "mailmap.file=",
+                "-c",
+                "mailmap.blob=",
             ])
             .args(log_arguments(query))
             .env("GIT_CONFIG_GLOBAL", NULL_DEVICE)
@@ -321,6 +328,60 @@ mod tests {
         let change = &commits(&repo)[0].changes[0];
         assert_eq!(change.path, "src/new.rs");
         assert_eq!(change.previous_path.as_deref(), Some("old.rs"));
+    }
+
+    /// Repositorio con una configuración hostil de `mailmap`: un archivo fuera del
+    /// repositorio (`mailmap.file`) y un blob del repositorio (`mailmap.blob`), cada uno
+    /// con una correspondencia distinta para el mismo autor.
+    fn repo_with_hostile_mailmap_configuration() -> (TestRepo, tempfile::TempDir) {
+        let outside = tempfile::tempdir().unwrap();
+        let file = outside.path().join("outside.txt");
+        std::fs::write(&file, "Leaked File <leak@example.com> <ana@example.com>\n").unwrap();
+
+        let repo = TestRepo::init();
+        repo.write("a.rs", "x\n");
+        repo.write(
+            "authors.txt",
+            "Leaked Blob <blob@example.com> <ana@example.com>\n",
+        );
+        repo.commit(1_700_000_000, ANA, "first");
+        repo.git(&["config", "mailmap.file", &file.display().to_string()]);
+        (repo, outside)
+    }
+
+    #[test]
+    fn rnf_04_mailmap_settings_in_the_repository_configuration_are_not_applied() {
+        let (repo, _outside) = repo_with_hostile_mailmap_configuration();
+
+        // Control: sin la defensa, `git log` sí aplica el archivo externo y el blob.
+        assert_eq!(repo.git(&["log", "-1", "--format=%aN"]), "Leaked File");
+        repo.git(&["config", "--unset", "mailmap.file"]);
+        repo.git(&["config", "mailmap.blob", "HEAD:authors.txt"]);
+        assert_eq!(repo.git(&["log", "-1", "--format=%aN"]), "Leaked Blob");
+
+        repo.git(&["config", "mailmap.file", "/definitely/not/here"]);
+        let author = &commits(&repo)[0].author;
+        assert_eq!(
+            (author.name.as_str(), author.email.as_str()),
+            ("Ana", "ana@example.com")
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rnf_04_a_mailmap_that_is_a_symbolic_link_is_not_read() {
+        let outside = tempfile::tempdir().unwrap();
+        let target = outside.path().join("map.txt");
+        std::fs::write(
+            &target,
+            "Leaked Link <link@example.com> <ana@example.com>\n",
+        )
+        .unwrap();
+        let repo = TestRepo::init();
+        repo.write("a.rs", "x\n");
+        std::os::unix::fs::symlink(&target, repo.path().join(".mailmap")).unwrap();
+        repo.commit(1_700_000_000, ANA, "first");
+        assert_eq!(commits(&repo)[0].author.name, "Ana");
     }
 
     #[test]
@@ -589,6 +650,8 @@ mod tests {
             "diff.external=",
             "log.showSignature=false",
             "diff.renameLimit=1000",
+            "mailmap.file=",
+            "mailmap.blob=",
             "--no-ext-diff",
             "--no-textconv",
             "--no-merges",

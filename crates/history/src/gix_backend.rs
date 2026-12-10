@@ -4,6 +4,7 @@
 //! Cumple el contrato del puerto (ver `debtscope_core::history`). Los recuentos de
 //! líneas salen de comparar los blobs con el algoritmo de Myers, como `git`.
 
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use debtscope_core::{Author, Commit, FileChange, HistoryError, HistoryQuery, HistorySource};
@@ -11,6 +12,9 @@ use gix::bstr::ByteSlice;
 use gix::diff::blob::{Algorithm, Diff, InternedInput, sources::byte_lines};
 use gix::object::tree::EntryMode;
 use gix::object::tree::diff::ChangeDetached;
+
+/// Tamaño máximo del `.mailmap` que se lee; uno mayor se ignora entero.
+const MAX_MAILMAP_BYTES: u64 = 4 * 1024 * 1024;
 
 /// Bytes iniciales que se examinan para decidir si un archivo es binario (igual que `git`).
 const BINARY_SNIFF_BYTES: usize = 8000;
@@ -81,7 +85,7 @@ impl HistorySource for Gix {
                 .is_some_and(|boundary| boundary.iter().any(|known| known == id))
         };
 
-        let mailmap = repo.open_mailmap();
+        let mailmap = read_mailmap(&repo);
         let sorting = gix::revision::walk::Sorting::ByCommitTime(
             gix::traverse::commit::simple::CommitTimeOrder::NewestFirst,
         );
@@ -148,6 +152,34 @@ impl HistorySource for Gix {
             return Err(HistoryError::NoCommits);
         }
         Ok(commits)
+    }
+}
+
+/// `.mailmap` de la raíz del árbol de trabajo, y nada más.
+///
+/// `Repository::open_mailmap` leería además `mailmap.file` y `mailmap.blob` de la
+/// configuración del repositorio, que es entrada no confiable. Un enlace simbólico, un
+/// archivo que no es regular o uno demasiado grande se ignoran.
+fn read_mailmap(repo: &gix::Repository) -> gix::mailmap::Snapshot {
+    let Some(workdir) = repo.workdir() else {
+        return gix::mailmap::Snapshot::default();
+    };
+    read_mailmap_file(&workdir.join(".mailmap"))
+}
+
+fn read_mailmap_file(path: &Path) -> gix::mailmap::Snapshot {
+    let regular = std::fs::symlink_metadata(path).is_ok_and(|metadata| metadata.is_file());
+    if !regular {
+        return gix::mailmap::Snapshot::default();
+    }
+    let mut bytes = Vec::new();
+    let read = std::fs::File::open(path)
+        .and_then(|file| file.take(MAX_MAILMAP_BYTES + 1).read_to_end(&mut bytes));
+    match read {
+        Ok(_) if bytes.len() as u64 <= MAX_MAILMAP_BYTES => {
+            gix::mailmap::Snapshot::from_bytes(&bytes)
+        }
+        _ => gix::mailmap::Snapshot::default(),
     }
 }
 
@@ -338,6 +370,42 @@ mod tests {
         assert_eq!(content(&opened, None).unwrap(), b"");
         let blob = EntryMode::from(gix::object::tree::EntryKind::Blob);
         assert!(content(&opened, Some((blob, id))).is_err());
+    }
+
+    #[test]
+    fn req_08_the_mailmap_reader_accepts_regular_files_and_rejects_the_rest() {
+        let dir = tempfile::tempdir().unwrap();
+        let resolve = |snapshot: &gix::mailmap::Snapshot| -> String {
+            let signature = gix::actor::SignatureRef {
+                name: "ana".into(),
+                email: "ana@example.com".into(),
+                time: "0 +0000",
+            };
+            snapshot.resolve(signature).name.to_string()
+        };
+
+        let regular = dir.path().join("regular");
+        std::fs::write(&regular, "Ana Garcia <ana@example.com>\n").unwrap();
+        assert_eq!(resolve(&read_mailmap_file(&regular)), "Ana Garcia");
+
+        assert_eq!(
+            resolve(&read_mailmap_file(&dir.path().join("missing"))),
+            "ana"
+        );
+        assert_eq!(resolve(&read_mailmap_file(dir.path())), "ana");
+
+        let big = dir.path().join("big");
+        let mut text = "Ana Garcia <ana@example.com>\n".to_string();
+        text.push_str(&"#".repeat(usize::try_from(MAX_MAILMAP_BYTES).unwrap()));
+        std::fs::write(&big, &text).unwrap();
+        assert_eq!(resolve(&read_mailmap_file(&big)), "ana");
+
+        let at_limit = dir.path().join("limit");
+        let mut text = "Ana Garcia <ana@example.com>\n".to_string();
+        text.push_str(&"#".repeat(usize::try_from(MAX_MAILMAP_BYTES).unwrap() - text.len()));
+        std::fs::write(&at_limit, &text).unwrap();
+        assert_eq!(u64::try_from(text.len()).unwrap(), MAX_MAILMAP_BYTES);
+        assert_eq!(resolve(&read_mailmap_file(&at_limit)), "Ana Garcia");
     }
 
     #[test]
