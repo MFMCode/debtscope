@@ -121,9 +121,9 @@
 
 ## F2-SC-14: Acoplamiento temporal (REQ-09)
 
-**Dado** un historial sintético donde `a.rs` y `b.rs` cambian juntos en 8 commits (de 10 y 9 propios), `c.rs` cambia con `a.rs` en 3, y `x/d.rs` y `y/e.rs` cambian juntos en 6 commits
+**Dado** un historial sintético donde `a.rs` y `b.rs` cambian juntos en 8 commits (`a.rs` tiene 13 en total, 8 con `b.rs`, 2 solos y 3 con `c.rs`; `b.rs` tiene 9), `c.rs` cambia con `a.rs` en 3, y `x/d.rs` y `y/e.rs` cambian juntos en 6 commits y nunca por separado
 **Cuando** se calcula el acoplamiento
-**Entonces** DEBEN aparecer `a.rs`–`b.rs` con grado 8 / 9,5 ≈ 0,84 y `x/d.rs`–`y/e.rs`
+**Entonces** DEBEN aparecer `x/d.rs`–`y/e.rs` con grado 1 y `a.rs`–`b.rs` con grado 8 / 11 ≈ 0,73
 **Y** `a.rs`–`c.rs` NO DEBE aparecer por tener menos de 5 commits compartidos
 **Y** las parejas de carpetas distintas DEBEN marcarse como tales
 **Y** los commits con más de 50 archivos NO DEBEN contar

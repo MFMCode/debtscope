@@ -74,7 +74,7 @@ Orden: T-01 a T-09 (núcleo puro, sin Git), T-10 y T-11 (adaptador y CLI), T-12 
 **Qué.** `core::coupling` con poda, grado, mínimos, parejas de carpetas distintas y orden.
 
 **Aceptación.**
-- Escenario F2-SC-14 con los números exactos (8 / 9,5 ≈ 0,84; 3 compartidos no aparece).
+- Escenario F2-SC-14 con los números exactos (8 / 11 ≈ 0,73; 3 compartidos no aparece).
 - Simetría y no dependencia del orden de archivos (propiedad).
 - Un commit de 50 archivos cuenta; uno de 51 no; los archivos con menos de 5 commits no forman parejas (prueba de la poda sin cambio de resultado frente a no podar).
 - Sin parejas falsas: archivos que nunca coinciden en un commit no aparecen.

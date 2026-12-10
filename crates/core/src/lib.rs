@@ -12,6 +12,7 @@ pub mod analyze;
 pub mod authors;
 pub mod churn;
 pub mod counts;
+pub mod coupling;
 pub mod exclude;
 pub mod history;
 pub mod hotspot;
@@ -27,6 +28,10 @@ pub use churn::{
     Resolved, ResolvedChange, ResolvedCommit, churn_by_file, resolve_commits,
 };
 pub use counts::LineCounts;
+pub use coupling::{
+    CoupledPair, Coupling, CouplingParams, DEFAULT_MIN_DEGREE, DEFAULT_MIN_SHARED,
+    MAX_PAIRS_LISTED, compute_coupling, coupling_degree,
+};
 pub use exclude::{GENERATED_HEADER_LINES, is_excluded_path, is_generated_text};
 pub use history::{
     Author, Commit, FileChange, HistoryError, HistoryQuery, HistorySource, InMemoryHistory,
