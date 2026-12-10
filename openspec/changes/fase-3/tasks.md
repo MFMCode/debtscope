@@ -158,7 +158,7 @@ Orden de recorte, de primero a último: T-19 (métricas extra), T-16 (Kotlin), T
 
 ## T-16: Kotlin (hito 3.2)
 
-**Qué.** Corpus y tabla de Kotlin.
+**Qué.** Dar de alta Kotlin en `core::LANGUAGES` (extensiones `kt` y `kts`, comentarios y cadenas; hoy `core` no lo reconoce y sus archivos no llegarían al motor), retirar `kt` y `kts` de `PENDING_IN_CORE` en `tests/extensions.rs`, y escribir el corpus y la tabla de Kotlin.
 
 **Aceptación.**
 - Escenario F3-SC-24, apartado de Kotlin (total 5).
@@ -168,7 +168,7 @@ Orden de recorte, de primero a último: T-19 (métricas extra), T-16 (Kotlin), T
 
 ## T-17: Swift (hito 3.2)
 
-**Qué.** Corpus y tabla de Swift.
+**Qué.** Dar de alta Swift en `core::LANGUAGES` (extensión `swift`; hoy `core` no lo reconoce), retirar `swift` de `PENDING_IN_CORE` en `tests/extensions.rs`, y escribir el corpus y la tabla de Swift.
 
 **Aceptación.**
 - Escenario F3-SC-24, apartado de Swift (total 7).
