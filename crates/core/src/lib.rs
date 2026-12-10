@@ -10,12 +10,16 @@
 
 pub mod analyze;
 pub mod counts;
+pub mod history;
 pub mod language;
 pub mod marker;
 pub mod report;
 pub mod time;
 pub use analyze::{TextAnalysis, analyze_text};
 pub use counts::LineCounts;
+pub use history::{
+    Author, Commit, FileChange, HistoryError, HistoryQuery, HistorySource, InMemoryHistory,
+};
 pub use language::{BlockComment, LANGUAGES, LanguageSpec, StringDelimiter, detect_language};
 pub use marker::{Marker, MarkerKind};
 pub use report::{
