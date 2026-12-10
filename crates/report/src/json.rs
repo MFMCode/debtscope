@@ -106,6 +106,23 @@ mod tests {
     }
 
     #[test]
+    fn req_07_the_generated_flag_only_appears_when_true_and_the_schema_accepts_it() {
+        let schema = schema();
+        let mut report = sample();
+        let plain = parsed(&report);
+        assert!(plain["files"][0].get("generated").is_none());
+
+        report.files[0].generated = true;
+        let flagged = parsed(&report);
+        assert_eq!(flagged["files"][0]["generated"], json!(true));
+        assert_valid(&schema, &flagged);
+
+        let mut explicit_false = plain;
+        explicit_false["files"][0]["generated"] = json!(false);
+        assert!(!schema.is_valid(&explicit_false));
+    }
+
+    #[test]
     fn req_04_the_report_has_version_tool_and_counters_at_the_same_level_as_their_names() {
         let value = parsed(&sample());
         assert_eq!(value["schema_version"], json!(1));

@@ -46,6 +46,8 @@ pub enum FileOutcome {
         path: String,
         language: String,
         analysis: TextAnalysis,
+        /// Si la cabecera del archivo lo declara generado.
+        generated: bool,
     },
     Skipped(SkippedFile),
     Unrecognized,
@@ -87,6 +89,9 @@ pub struct FileMetrics {
     pub language: String,
     #[serde(flatten)]
     pub counts: LineCounts,
+    /// Archivo generado según su cabecera. Se omite del JSON si es `false`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub generated: bool,
 }
 
 /// Marcador con el archivo donde se encontró.
@@ -136,6 +141,7 @@ pub fn build_report(outcomes: impl IntoIterator<Item = FileOutcome>, tool: ToolI
                 path,
                 language,
                 analysis,
+                generated,
             } => {
                 markers.extend(analysis.markers.into_iter().map(|marker| MarkerHit {
                     path: path.clone(),
@@ -147,6 +153,7 @@ pub fn build_report(outcomes: impl IntoIterator<Item = FileOutcome>, tool: ToolI
                     path,
                     language,
                     counts: analysis.counts,
+                    generated,
                 });
             }
             FileOutcome::Skipped(file) => skipped.push(file),
@@ -262,6 +269,7 @@ mod tests {
             path: path.to_string(),
             language: language.to_string(),
             analysis: analysis(code, comments, blank),
+            generated: false,
         }
     }
 
@@ -413,6 +421,7 @@ mod tests {
                 counts: LineCounts::default(),
                 markers,
             },
+            generated: false,
         };
         let report = build_report(
             vec![

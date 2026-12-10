@@ -23,10 +23,19 @@ pub struct StringDelimiter {
     pub multiline: bool,
 }
 
+/// Si el lenguaje describe lógica (`Code`) o datos y prosa (`Data`). Los datos no
+/// entran en el ranking de hotspots.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LanguageKind {
+    Code,
+    Data,
+}
+
 /// Descripción de un lenguaje.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LanguageSpec {
     pub name: &'static str,
+    pub kind: LanguageKind,
     pub extensions: &'static [&'static str],
     pub file_names: &'static [&'static str],
     pub line_comments: &'static [&'static str],
@@ -72,6 +81,7 @@ const fn literal(delimiter: &'static str, multiline: bool) -> StringDelimiter {
 const fn base(name: &'static str) -> LanguageSpec {
     LanguageSpec {
         name,
+        kind: LanguageKind::Code,
         extensions: &[],
         file_names: &[],
         line_comments: &[],
@@ -152,6 +162,7 @@ pub static LANGUAGES: &[LanguageSpec] = &[
     LanguageSpec {
         extensions: &["yml", "yaml"],
         line_comments: HASH_COMMENT,
+        kind: LanguageKind::Data,
         ..base("YAML")
     },
     LanguageSpec {
@@ -163,10 +174,12 @@ pub static LANGUAGES: &[LanguageSpec] = &[
             quote("\"", false),
             literal("'", false),
         ],
+        kind: LanguageKind::Data,
         ..base("TOML")
     },
     LanguageSpec {
         extensions: &["json"],
+        kind: LanguageKind::Data,
         ..base("JSON")
     },
     LanguageSpec {
@@ -188,6 +201,7 @@ pub static LANGUAGES: &[LanguageSpec] = &[
     LanguageSpec {
         extensions: &["md", "markdown"],
         text_is_comment: true,
+        kind: LanguageKind::Data,
         ..base("Markdown")
     },
 ];
@@ -216,6 +230,14 @@ pub fn detect_language(relative_path: &str) -> Option<&'static LanguageSpec> {
             .iter()
             .any(|known| known.eq_ignore_ascii_case(extension))
     })
+}
+
+/// Tipo del lenguaje con ese nombre, si existe en la tabla.
+pub fn language_kind(name: &str) -> Option<LanguageKind> {
+    LANGUAGES
+        .iter()
+        .find(|spec| spec.name == name)
+        .map(|spec| spec.kind)
 }
 
 #[cfg(test)]
@@ -308,5 +330,19 @@ mod tests {
                 assert!(spec.line_comments.is_empty() && spec.block_comments.is_empty());
             }
         }
+    }
+
+    #[test]
+    fn req_11_only_markdown_json_yaml_and_toml_are_data() {
+        let data: BTreeSet<&str> = LANGUAGES
+            .iter()
+            .filter(|spec| spec.kind == LanguageKind::Data)
+            .map(|spec| spec.name)
+            .collect();
+        assert_eq!(data, BTreeSet::from(["JSON", "Markdown", "TOML", "YAML"]));
+        assert_eq!(language_kind("Shell"), Some(LanguageKind::Code));
+        assert_eq!(language_kind("HTML"), Some(LanguageKind::Code));
+        assert_eq!(language_kind("Markdown"), Some(LanguageKind::Data));
+        assert_eq!(language_kind("Klingon"), None);
     }
 }

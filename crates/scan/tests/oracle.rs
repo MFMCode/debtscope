@@ -117,6 +117,7 @@ fn analyze(root: &Path) -> BTreeMap<String, (String, Counts)> {
             path,
             language,
             analysis,
+            ..
         } = outcome
         {
             let c = analysis.counts;

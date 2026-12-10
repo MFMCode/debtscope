@@ -93,7 +93,11 @@
           "language": { "type": "string", "minLength": 1 },
           "code": { "$ref": "#/$defs/count" },
           "comments": { "$ref": "#/$defs/count" },
-          "blank": { "$ref": "#/$defs/count" }
+          "blank": { "$ref": "#/$defs/count" },
+          "generated": {
+            "description": "Archivo generado según su cabecera. Solo aparece cuando es true.",
+            "const": true
+          }
         }
       }
     },
