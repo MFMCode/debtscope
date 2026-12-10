@@ -5,3 +5,5 @@ lcov.info
 .idea/
 .vscode/
 *.swp
+mutants.out/
+mutants.out.old/
