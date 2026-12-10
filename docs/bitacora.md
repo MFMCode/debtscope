@@ -232,3 +232,24 @@ El binario pasa de 2,3 a 5,5 MB con `gix`, se añaden 89 crates y unos 85 s de C
 **Una nota de proceso.** El ADR-0007 ya se había publicado cuando lo edité en la revisión de la fase 2 (apartado de red). Los ADR no se reescriben: esta vez las novedades van en un ADR nuevo (0008) que complementa el 0007.
 
 **Pendiente.** CI de los tres sistemas con este cambio (empujar); las pruebas con un `git` de mentira solo se ejecutan en Unix. Siguiente: fase 3 (complejidad cognitiva con `tree-sitter`).
+
+## Fase 3: propuesta, especificación y diseño (complejidad cognitiva)
+
+**Pedido.** Arrancar la fase 3 con el flujo SDD: propuesta, spec, diseño y tareas en `openspec/changes/fase-3/`. Solo documentos; no hay código todavía.
+
+**Qué se hizo.**
+1. **Fuente de la métrica.** Descargué y leí el documento de SonarSource (versión 1.7, 29 de agosto de 2023), extraje los totales publicados de sus ejemplos (`getWords` 1, `sumOfPrimes` 7, `myMethod` 9, `myMethod2` 2, `overriddenSymbolFrom` 19, `addVersion` 35, `toRegexp` 20, `save` 20) y borré el PDF. La spec los usa como oráculo con código reescrito, sin copiar su texto.
+2. **Comprobación previa de las gramáticas** con programas de prueba descartados: las seis compilan juntas con `tree-sitter` 0.27.2 y son MIT; se listaron los nombres de nodo reales de las seis y se midió el tamaño de cada una.
+3. **Decisiones del autor.** Sin recursión de ninguna clase (D-01), tras explicarle que la directa de métodos exige conocer el tipo del receptor y la indirecta un grafo entre archivos; sin las excepciones del apéndice A; el código de pruebas cuenta; macros de Rust sin inspeccionar; el resto de decisiones de la propuesta, aprobadas.
+
+**Lo que encontró el sondeo de gramáticas** (y que cambió el diseño):
+- `else if` se representa de cuatro formas distintas (`else_clause` con un `if` dentro en Rust y TypeScript, `elif_clause` en Python, `if` directo tras un *token* `else` en Java y Kotlin, y un nodo `else` con nombre en Swift). El motor lo resuelve con una sola regla (padre `if_like` para los híbridos y hermano anterior híbrido para la continuación).
+- `return x` y `break x` comparten nodo en Swift, y `break@etiqueta` es un `labeled_expression` en Kotlin: la tabla admite palabra clave y tres formas de localizar la etiqueta.
+- `tree-sitter-kotlin-ng` marca como error una clase con el cuerpo en una sola línea (`MISSING _class_member_semi`) aunque la estructura sale bien. Con las muestras de una línea de Swift también salió «error», pero era mi muestra (los `;`): en varias líneas parsea sin errores. Lo comprobé aislando cada construcción en vez de suponerlo.
+- **Tamaños** que añade cada gramática (0,34 MB la base): Rust 1,21, Python 0,53, TypeScript con TSX 2,96, JavaScript 0,50, Java 0,50, Kotlin 3,55, Swift 4,28 (13,4 MB con todas). Kotlin y Swift son el 96 % del hito 3.2.
+
+**Diseño.** Nuevo crate `structure` con un motor iterativo dirigido por tablas de datos (compiladas a un vector por identificador de nodo), resultado definido en `core` (que no gana dependencias), un máximo de 20 funciones por archivo para acotar la memoria y límite de 5 s con retroceso a `approximate`. Las tareas T-01 a T-23 incluyen un punto de control tras el hito 3.1 con el hash del motor, para poder demostrar en 3.2 que añadir tres lenguajes cambia cero líneas del motor.
+
+**Una decisión que tomé yo y hay que revisar** (D-05): el nivel de anidamiento sube para todo el subárbol de una estructura, condición incluida. Difiere de SonarSource solo si hay una función anónima o una estructura dentro de una condición. Evita campos por lenguaje en la tabla.
+
+**Pendiente.** Aprobación del diseño y las tareas; después, T-01.
