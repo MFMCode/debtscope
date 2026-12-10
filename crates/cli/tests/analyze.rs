@@ -258,6 +258,7 @@ fn req_04_help_lists_the_command_and_its_options() {
         "--max-commits",
         "--half-life",
         "--max-files-per-commit",
+        "--hotspot-threshold",
         "--anonymize-authors",
     ] {
         assert!(

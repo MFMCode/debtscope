@@ -8,7 +8,7 @@ use serde::Serialize;
 use crate::churn::{round_significant, round6};
 
 /// Umbral de «alto» en cada eje.
-pub const DEFAULT_THRESHOLD: f64 = 0.75;
+pub const DEFAULT_THRESHOLD: f64 = 0.9;
 
 /// Complejidad de un archivo y su origen. Nunca es una cadena (REQ-11).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -175,6 +175,9 @@ mod tests {
     use super::*;
     use proptest::prelude::*;
 
+    /// Umbral para el que están diseñados los datos de estas pruebas.
+    const THRESHOLD: f64 = 0.75;
+
     fn lines(value: u64) -> Complexity {
         Complexity::Approximate(value)
     }
@@ -229,7 +232,7 @@ mod tests {
     #[test]
     fn req_07_each_file_lands_in_the_quadrant_its_two_percentiles_say() {
         let files = eight_files();
-        let scores = score_files(&files, DEFAULT_THRESHOLD);
+        let scores = score_files(&files, THRESHOLD);
         let quadrants: Vec<Quadrant> = scores.iter().map(|s| s.quadrant).collect();
         assert_eq!(
             quadrants,
@@ -249,7 +252,7 @@ mod tests {
     #[test]
     fn req_07_the_score_is_the_product_of_the_percentiles_and_the_reason_cites_them() {
         let files = eight_files();
-        let scores = score_files(&files, DEFAULT_THRESHOLD);
+        let scores = score_files(&files, THRESHOLD);
         let hotspot = &scores[0];
         assert_eq!(hotspot.churn_percentile, 0.9375);
         assert_eq!(hotspot.complexity_percentile, 0.9375);
@@ -289,7 +292,7 @@ mod tests {
     fn req_07_files_without_churn_are_never_hotspots_or_active() {
         let mut files: Vec<(f64, Complexity)> = (0..9).map(|i| (0.0, lines(i * 10))).collect();
         files.push((5.0, lines(100)));
-        let scores = score_files(&files, DEFAULT_THRESHOLD);
+        let scores = score_files(&files, THRESHOLD);
         for score in &scores[..9] {
             assert!(score.churn_percentile <= 0.5);
             assert!(matches!(
@@ -309,12 +312,32 @@ mod tests {
             (4.0, Complexity::Structural(2)),
             (5.0, Complexity::Structural(3)),
         ];
-        let scores = score_files(&files, DEFAULT_THRESHOLD);
+        let scores = score_files(&files, THRESHOLD);
         let percentiles: Vec<f64> = scores.iter().map(|s| s.complexity_percentile).collect();
         assert_eq!(percentiles, [0.25, 0.75, 0.166_667, 0.5, 0.833_333]);
         assert_eq!(scores[2].complexity, Complexity::Structural(1));
         assert!(scores[2].reason.ends_with("(cognitive complexity)"));
         assert!(scores[0].reason.ends_with("(lines of code, approximate)"));
+    }
+
+    #[test]
+    fn req_07_the_default_threshold_is_the_ninetieth_percentile() {
+        assert_eq!(DEFAULT_THRESHOLD, 0.9);
+        let files = [
+            (1.0, lines(1)),
+            (2.0, lines(2)),
+            (3.0, lines(3)),
+            (4.0, lines(4)),
+        ];
+        // Con 4 archivos el mejor tiene 0,875: no llega a 0,9.
+        assert_eq!(
+            score_files(&files, DEFAULT_THRESHOLD)[3].quadrant,
+            Quadrant::Stable
+        );
+        assert_eq!(
+            score_files(&files, THRESHOLD)[3].quadrant,
+            Quadrant::Hotspot
+        );
     }
 
     #[test]
@@ -371,10 +394,10 @@ mod tests {
             let mut files: Vec<(f64, Complexity)> =
                 others.iter().map(|(c, l)| (*c, lines(*l))).collect();
             files.push((churn, lines(lines_of_code)));
-            let before = score_files(&files, DEFAULT_THRESHOLD).pop().unwrap();
+            let before = score_files(&files, THRESHOLD).pop().unwrap();
             let last = files.len() - 1;
             files[last].0 = churn + extra;
-            let after = score_files(&files, DEFAULT_THRESHOLD).pop().unwrap();
+            let after = score_files(&files, THRESHOLD).pop().unwrap();
             prop_assert!(after.score >= before.score);
             prop_assert!(after.churn_percentile >= before.churn_percentile);
         }

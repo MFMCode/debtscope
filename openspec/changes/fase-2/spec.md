@@ -97,8 +97,8 @@
 **Cuando** se calculan los percentiles
 **Entonces** cada percentil DEBE estar en el intervalo (0, 1) con empates en el rango medio
 **Y** `score = churn_p × complexity_p`
-**Y** cada archivo DEBE tener un cuadrante: `hotspot` si ambos percentiles son ≥ 0,75, `active_simple` si solo lo es el churn, `complex_stable` si solo lo es la complejidad y `stable` en otro caso
-**Y** cada archivo con historia DEBE incluir un motivo en texto que cite sus dos percentiles y el umbral
+**Y** cada archivo DEBE tener un cuadrante: `hotspot` si ambos percentiles son ≥ 0,90 (valor por defecto, que cambia `--hotspot-threshold`), `active_simple` si solo lo es el churn, `complex_stable` si solo lo es la complejidad y `stable` en otro caso
+**Y** cada archivo con historia DEBE incluir un motivo en texto que cite sus dos percentiles y el umbral usado
 **Y** aumentar el churn de un archivo sin cambiar los demás NO DEBE reducir su score (propiedad).
 
 ## F2-SC-12: Complejidad aproximada y datos fuera del ranking (REQ-11.2 y 11.4, SC-05)

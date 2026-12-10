@@ -489,7 +489,11 @@ mod tests {
                 commits.push(commit(i * 10 + k, 1, ANA, &[name]));
             }
         }
-        let report = build(&files, &commits);
+        let options = HistoryOptions {
+            hotspot_threshold: 0.75,
+            ..HistoryOptions::default()
+        };
+        let report = available(build_history(&files, &commits, &options));
         let top = &report.files[0];
         assert_eq!(top.path, "f7.rs");
         let hotspot = top.hotspot.as_ref().unwrap();

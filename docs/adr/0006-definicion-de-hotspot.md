@@ -17,13 +17,22 @@ Un hotspot es un archivo que cambia mucho y es difícil de entender. Hay que con
 
 ## Decisión
 
-Opción 3 con decaimiento exponencial. El churn de cada archivo es la suma de `(líneas añadidas + borradas) × 0,5^(edad / 90 días)`, con la edad medida desde el **fin de la ventana**. Se convierte a **rango percentil de rango medio** (`(menores + 0,5 × iguales) / n`) sobre todos los archivos elegibles, también los de churn 0. La complejidad se convierte igual, **dentro de su grupo** (estructural o aproximado). `score = churn_p × complejidad_p`. Con el umbral 0,75 en cada eje hay cuatro cuadrantes (`hotspot`, `active_simple`, `complex_stable`, `stable`) y cada archivo lleva su motivo en texto. Markdown, JSON, YAML y TOML no entran en el ranking.
+Opción 3 con decaimiento exponencial. El churn de cada archivo es la suma de `(líneas añadidas + borradas) × 0,5^(edad / 90 días)`, con la edad medida desde el **fin de la ventana**. Se convierte a **rango percentil de rango medio** (`(menores + 0,5 × iguales) / n`) sobre todos los archivos elegibles, también los de churn 0. La complejidad se convierte igual, **dentro de su grupo** (estructural o aproximado). `score = churn_p × complejidad_p`. Con el umbral **0,90** por defecto en cada eje (cambiable con `--hotspot-threshold`) hay cuatro cuadrantes (`hotspot`, `active_simple`, `complex_stable`, `stable`) y cada archivo lleva su motivo en texto. Markdown, JSON, YAML y TOML no entran en el ranking.
 
 ## Justificación
 
 - El rango medio queda siempre en (0, 1); un archivo sin cambios nunca supera 0,5 y por tanto nunca llega al umbral.
 - **Medido en `rustc-serialize`** (último commit hace tres años): con redondeo a 6 decimales, los cambios de hace años pesaban menos de 1e-6 y casi todos los archivos empataban en churn 0. Se redondea a **9 cifras significativas**, que conserva el orden.
-- **Calibración en `cargo`** (1397 archivos elegibles, 12 meses): con 0,75 son hotspot el 19,2 %; con 0,80, el 14,4 %; con 0,85, el 9,7 %; con 0,90, el 6,0 %; con 0,95, el 2,6 %.
+- **Calibración** (archivos elegibles que salen como hotspot, ventana de 12 meses):
+
+| Umbral | `cargo` (1397) | `ripgrep` (108) | `tokio` (816) |
+|---|---|---|---|
+| 0,75 (valor inicial de la spec) | 19,2 % | 19,4 % | 15,1 % |
+| 0,85 | 9,7 % | 9,3 % | 7,6 % |
+| **0,90 (elegido)** | **6,0 %** | **7,4 %** | **3,9 %** |
+| 0,95 | 2,6 % | 1,9 % | 1,3 % |
+
+- Con 0,75, «churn alto» abarcaba casi tres de cada cuatro archivos que habían cambiado, porque el percentil incluye los archivos sin cambios: ese eje apenas filtraba.
 
 ## Consecuencias
 
@@ -32,7 +41,7 @@ Opción 3 con decaimiento exponencial. El churn de cada archivo es la suma de `(
 - La fase 3 solo añade la variante `Structural`; el cálculo no cambia.
 
 **Negativas**
-- Con 0,75, el 19 % de un repositorio grande es hotspot: una lista larga. Es una decisión abierta (el umbral es un parámetro, no una opción de la CLI todavía).
+- El 0,90 sale de tres repositorios de Rust y de la complejidad aproximada (las líneas de código correlacionan con el churn). Se **recalibrará al cerrar la fase 3**, con la complejidad cognitiva.
 - En una ventana ampliada sobre un repositorio dormido, solo pesan los últimos meses antes del último commit.
 - Percentil significa posición relativa: no indica si un archivo es grave en términos absolutos.
 

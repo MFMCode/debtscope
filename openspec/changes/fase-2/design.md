@@ -103,8 +103,8 @@ pub fn percentile_ranks(values: &[f64]) -> Vec<f64>
 - **Población:** todos los archivos elegibles (también los de churn 0), para que el percentil refleje su posición real en el repositorio.
 - **Complejidad en la fase 2:** `Approximate(líneas_de_código)` para todos. `percentile_ranks` se aplica **por grupo de variante** (`Structural` y `Approximate` por separado); con un solo grupo da el ranking global.
 - `score = churn_p × complexity_p`.
-- **Cuadrante** (umbral 0,75): ambos altos → `Hotspot`; solo churn → `ActiveSimple`; solo complejidad → `ComplexStable`; ninguno → `Stable`.
-- **Motivo en texto** (RNF-06), con etiquetas en inglés en un único módulo. Ejemplo: `churn percentile 0.91 >= 0.75 and complexity percentile 0.88 >= 0.75 (lines of code, approximate)`.
+- **Cuadrante** (umbral 0,90 por defecto, cambiable con `--hotspot-threshold`; la calibración inicial con 0,75 daba el 15–19 % de hotspots): ambos altos → `Hotspot`; solo churn → `ActiveSimple`; solo complejidad → `ComplexStable`; ninguno → `Stable`.
+- **Motivo en texto** (RNF-06), con etiquetas en inglés en un único módulo. Ejemplo: `churn percentile 0.97 >= 0.9 and complexity percentile 0.94 >= 0.9 (lines of code, approximate)`.
 
 ## 8. Autores (`core::authors`)
 
@@ -183,7 +183,7 @@ git -C <ruta> -c core.fsmonitor=false -c core.quotepath=false -c diff.external= 
 ```
 debtscope analyze [PATH] [--format terminal|json] [--jobs N] [--max-file-size BYTES] [--hidden]
     [--no-history] [--since AAAA-MM-DD] [--until AAAA-MM-DD] [--max-commits N]
-    [--half-life DÍAS] [--max-files-per-commit N] [--anonymize-authors]
+    [--half-life DÍAS] [--max-files-per-commit N] [--hotspot-threshold P] [--anonymize-authors]
 ```
 
 - Valores por defecto: ventana `auto`, `--max-commits 5000`, `--half-life 90`, `--max-files-per-commit 50`.

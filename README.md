@@ -17,7 +17,7 @@ Herramienta de línea de comandos, escrita en Rust, que analiza un repositorio y
 
 **Disponibles (fase 2): historia de Git**
 - Ventana de análisis `auto`: termina en el **último commit** (no en hoy), cubre 12 meses, se amplía hasta 100 commits y se limita a 5000. El informe indica la ventana y por qué.
-- **Hotspots** con churn ponderado por edad (vida media de 90 días), percentiles, `score` y cuadrantes (`hotspot`, `active_simple`, `complex_stable`, `stable`), cada uno con su motivo en texto. En esta fase la complejidad es aproximada (líneas de código); la fase 3 añadirá la estructural.
+- **Hotspots** con churn ponderado por edad (vida media de 90 días), percentiles, `score` y cuadrantes (`hotspot`, `active_simple`, `complex_stable`, `stable`; umbral 0,90), cada uno con su motivo en texto. En esta fase la complejidad es aproximada (líneas de código); la fase 3 añadirá la estructural.
 - **Autores:** número de autores, proporción del principal y *bus factor* por archivo; respeta `.mailmap`, excluye bots y puede anonimizar nombres. Los emails nunca salen en el informe.
 - **Acoplamiento temporal:** archivos que cambian juntos, con las parejas de carpetas distintas destacadas.
 - Se ignoran merges, commits que tocan más de 50 archivos, lockfiles, carpetas vendorizadas y archivos generados. Sin historia (no es un repositorio, falta `git`...) el análisis sigue y lo indica.
@@ -33,7 +33,8 @@ Herramienta de línea de comandos, escrita en Rust, que analiza un repositorio y
 ```sh
 debtscope analyze [RUTA] [--format terminal|json] [--jobs N] [--max-file-size BYTES] [--hidden]
                   [--no-history] [--since AAAA-MM-DD] [--until AAAA-MM-DD] [--max-commits N]
-                  [--half-life DÍAS] [--max-files-per-commit N] [--anonymize-authors]
+                  [--half-life DÍAS] [--max-files-per-commit N] [--hotspot-threshold P]
+                  [--anonymize-authors]
                   [--git-backend git|gix]
 ```
 
@@ -49,6 +50,7 @@ debtscope analyze [RUTA] [--format terminal|json] [--jobs N] [--max-file-size BY
 | `--max-commits` | Máximo de commits, los más recientes; por defecto, 5000 |
 | `--half-life` | Días tras los cuales un cambio pesa la mitad; por defecto, 90 |
 | `--max-files-per-commit` | Se ignoran los commits que tocan más archivos; por defecto, 50 |
+| `--hotspot-threshold` | Percentil desde el que churn y complejidad son «altos» (0 a 1, sin incluirlos); por defecto, 0,90 |
 | `--anonymize-authors` | Sustituye los nombres por `author-1`, `author-2`… |
 | `--git-backend` | `git` (por defecto) o `gix`, si se compiló con `--features gix` |
 
@@ -78,13 +80,13 @@ Sobre un repositorio de Git, el informe añade la historia (aquí, recortada):
 
 ```
 History: 2026-12-09 .. 2026-12-10 (whole_history), half-life 90 days
-Commits: 41 used, 1 discarded for touching more than 50 files
-Quadrants: 14 hotspot, 0 active_simple, 0 complex_stable, 42 stable
+Commits: 42 used, 2 discarded for touching more than 50 files
+Quadrants: 6 hotspot, 0 active_simple, 0 complex_stable, 50 stable
 
 Top hotspots by score
 File                        Score  Churn  Commits  Complexity  Churn pct  Complexity pct  Quadrant
 --------------------------  -----  -----  -------  ----------  ---------  --------------  --------
-crates/core/src/analyze.rs  0.982  810.5        6     676 loc       0.99            0.99  hotspot
+crates/core/src/analyze.rs  0.982  810.4        6     676 loc       0.99            0.99  hotspot
 ...
 ```
 
@@ -154,7 +156,7 @@ Los demás crates (`structure`, `deps`, `secrets`, `registry`) se crean cuando e
 - El conteo es heurístico y no interpreta lenguajes incrustados: el código de un bloque de Markdown o de un `<script>` se cuenta como parte del archivo que lo contiene.
 - Frente a `tokei`, en un árbol real el conteo de JavaScript queda un 3 % por debajo en líneas de código, por errores de `tokei` en *bundles* grandes; el análisis y el método están documentados.
 - El rendimiento se midió en una sola máquina y con la caché del sistema caliente.
-- Con el umbral por defecto (0,75 en cada eje) un repositorio grande como `cargo` clasifica el 19 % de sus archivos como hotspot; el umbral aún no es una opción de la CLI ([ADR-0006](docs/adr/0006-definicion-de-hotspot.md)).
+- El umbral de hotspot por defecto es el percentil 0,90 (entre el 4 % y el 7 % de los archivos en `cargo`, `ripgrep` y `tokio`); se cambia con `--hotspot-threshold` y se recalibrará con la complejidad de la fase 3 ([ADR-0006](docs/adr/0006-definicion-de-hotspot.md)).
 - En la fase 2 la complejidad es aproximada (líneas de código). Con historias de 5000 commits, la lectura de `git` domina el tiempo y se usan unos 190 MB.
 - Los commits que comparten el tiempo del último del tope pueden elegirse de forma distinta según el adaptador.
 

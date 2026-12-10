@@ -7,9 +7,9 @@ use anyhow::{Context, Result};
 use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum, error::ErrorKind as UsageError};
 use debtscope_core::time::{SECONDS_PER_DAY, parse_date};
 use debtscope_core::{
-    DEFAULT_MAX_COMMITS, DEFAULT_MAX_FILES_PER_COMMIT, DEFAULT_MIN_COMMITS, HalfLife, History,
-    HistoryOptions, HistoryQuery, HistorySource, Report, Reporter, ToolInfo, UnavailableReason,
-    WindowParams, WindowRequest, build_history, build_report,
+    DEFAULT_MAX_COMMITS, DEFAULT_MAX_FILES_PER_COMMIT, DEFAULT_MIN_COMMITS, DEFAULT_THRESHOLD,
+    HalfLife, History, HistoryOptions, HistoryQuery, HistorySource, Report, Reporter, ToolInfo,
+    UnavailableReason, WindowParams, WindowRequest, build_history, build_report,
 };
 use debtscope_history::GitCli;
 use debtscope_report::{JsonReporter, TerminalReporter};
@@ -77,6 +77,10 @@ struct AnalyzeArgs {
     #[arg(long, value_name = "N", default_value_t = nonzero(DEFAULT_MAX_FILES_PER_COMMIT))]
     max_files_per_commit: NonZeroUsize,
 
+    /// Percentile from which churn and complexity count as high (0 to 1, both excluded).
+    #[arg(long, value_name = "P", default_value_t = DEFAULT_THRESHOLD, value_parser = parse_threshold)]
+    hotspot_threshold: f64,
+
     /// Replace author names with author-1, author-2...
     #[arg(long)]
     anonymize_authors: bool,
@@ -106,6 +110,15 @@ fn parse_since(text: &str) -> Result<i64, String> {
 /// El día indicado se incluye entero: hasta las 23:59:59.
 fn parse_until(text: &str) -> Result<i64, String> {
     parse_since(text).map(|start| start + SECONDS_PER_DAY - 1)
+}
+
+fn parse_threshold(text: &str) -> Result<f64, String> {
+    match text.parse::<f64>() {
+        Ok(value) if value > 0.0 && value < 1.0 => Ok(value),
+        _ => Err(format!(
+            "`{text}` is not a number between 0 and 1 (both excluded)"
+        )),
+    }
 }
 
 fn parse_half_life(text: &str) -> Result<HalfLife, String> {
@@ -155,6 +168,7 @@ impl AnalyzeArgs {
             max_files_per_commit: self.max_files_per_commit.get(),
             half_life: self.half_life,
             anonymize_authors: self.anonymize_authors,
+            hotspot_threshold: self.hotspot_threshold,
             ..HistoryOptions::default()
         }
     }
@@ -281,6 +295,7 @@ mod tests {
             max_commits: nonzero(DEFAULT_MAX_COMMITS),
             half_life: HalfLife::default(),
             max_files_per_commit: nonzero(DEFAULT_MAX_FILES_PER_COMMIT),
+            hotspot_threshold: DEFAULT_THRESHOLD,
             anonymize_authors: false,
             git_backend: GitBackend::Git,
         }
@@ -504,6 +519,29 @@ mod tests {
         assert_eq!(args.validate(), Ok(()));
         args.since = None;
         assert_eq!(args.validate(), Ok(()));
+    }
+
+    #[test]
+    fn req_07_the_threshold_must_be_strictly_between_zero_and_one() {
+        assert_eq!(parse_threshold("0.9"), Ok(0.9));
+        assert_eq!(parse_threshold("0.01"), Ok(0.01));
+        for bad in ["0", "1", "-0.5", "1.5", "abc", "NaN", ""] {
+            assert!(parse_threshold(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn req_07_the_threshold_reaches_the_quadrants() {
+        let dir = tree();
+        let source = InMemoryHistory::new(vec![commit("one", 1_700_000_000)]);
+        let mut args = args_for(&dir);
+        let report = |args: &AnalyzeArgs| -> serde_json::Value {
+            serde_json::from_str(&analyze_with(args, &source).0).unwrap()
+        };
+        // Un solo archivo elegible tiene percentil 0,5 en los dos ejes.
+        assert_eq!(report(&args)["history"]["quadrants"]["stable"], 1);
+        args.hotspot_threshold = 0.4;
+        assert_eq!(report(&args)["history"]["quadrants"]["hotspot"], 1);
     }
 
     #[test]

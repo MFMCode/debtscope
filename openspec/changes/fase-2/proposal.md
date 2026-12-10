@@ -23,7 +23,7 @@ Requisitos que cubre: REQ-06, REQ-07, REQ-08 y REQ-09 de [`docs/spec.md`](../../
 - Complejidad cognitiva con `tree-sitter` (fase 3). En esta fase la complejidad de **todos** los archivos es `Approximate` (líneas de código); la fase 3 añade `Structural` sin cambiar el cálculo de hotspots.
 - Hotspots por función y búsqueda de secretos en la historia (trabajo futuro de la spec).
 - Informe HTML (fase 5).
-- Exponer por línea de comandos los umbrales de cuadrante y de acoplamiento: quedan como parámetros con valor por defecto (sección 4.2 de la spec).
+- Exponer por línea de comandos el umbral de acoplamiento: queda como parámetro con valor por defecto. El umbral de cuadrante sí se expone (`--hotspot-threshold`, por defecto 0,90) tras la calibración de la fase 2.
 
 ## Decisiones de alcance
 

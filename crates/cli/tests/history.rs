@@ -292,7 +292,7 @@ fn rnf_04_author_names_and_messages_with_instructions_are_only_data() {
 fn req_06_invalid_history_options_are_usage_errors_that_name_the_option() {
     let repo = synthetic_repo();
     let path = path_of(&repo);
-    let cases: [(&[&str], &str); 7] = [
+    let cases: [(&[&str], &str); 8] = [
         (
             &["--since", "2025-12-31", "--until", "2025-01-01"],
             "--since",
@@ -303,6 +303,7 @@ fn req_06_invalid_history_options_are_usage_errors_that_name_the_option() {
         (&["--half-life", "0"], "--half-life"),
         (&["--half-life", "mucho"], "--half-life"),
         (&["--max-files-per-commit", "0"], "--max-files-per-commit"),
+        (&["--hotspot-threshold", "1"], "--hotspot-threshold"),
     ];
     for (extra, option) in cases {
         let mut args = vec!["analyze", path];
@@ -366,4 +367,26 @@ fn req_06_the_gix_backend_is_a_usage_error_when_it_is_not_built() {
     let result = run(&["analyze", path_of(&repo), "--git-backend", "gix"], None);
     assert_eq!(result.code, 2);
     assert!(result.stderr.contains("--git-backend"), "{}", result.stderr);
+}
+
+#[test]
+fn req_07_the_hotspot_threshold_is_ninety_percent_by_default_and_can_be_changed() {
+    let repo = synthetic_repo();
+    let quadrants = |extra: &[&str]| {
+        let mut args = vec!["analyze", path_of(&repo), "-f", "json"];
+        args.extend(extra);
+        analyze_json(&args)["history"].clone()
+    };
+    let default = quadrants(&[]);
+    assert_eq!(default["quadrants"]["hotspot"], 0);
+    let reason = default["files"][0]["hotspot"]["reason"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    assert!(reason.contains("< 0.9"), "{reason}");
+
+    let lowered = quadrants(&["--hotspot-threshold", "0.8"]);
+    assert_eq!(lowered["quadrants"]["hotspot"], 1);
+    assert_eq!(lowered["files"][0]["path"], "src/lib.rs");
+    assert_eq!(lowered["files"][0]["hotspot"]["quadrant"], "hotspot");
 }

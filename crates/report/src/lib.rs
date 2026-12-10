@@ -131,7 +131,11 @@ pub(crate) mod fixtures {
             .extend((9..12).map(|i| commit(i, i as i64 % 3, &ana, &["README.md", "src/main.rs"])));
 
         let mut report = sample();
-        report.history = build_history(&report.files, &commits, &HistoryOptions::default());
+        let options = HistoryOptions {
+            hotspot_threshold: 0.75,
+            ..HistoryOptions::default()
+        };
+        report.history = build_history(&report.files, &commits, &options);
         report
     }
 
