@@ -540,6 +540,7 @@ dependencies = [
 name = "debtscope-structure"
 version = "0.1.0"
 dependencies = [
+ "thiserror",
  "tree-sitter",
  "tree-sitter-java",
  "tree-sitter-javascript",
