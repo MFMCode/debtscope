@@ -1,0 +1,17 @@
+{
+  "pins": [
+    {
+      "identity": "swift-argument-parser",
+      "kind": "remoteSourceControl",
+      "location": "https://github.com/apple/swift-argument-parser.git",
+      "state": { "revision": "abc", "version": "1.2.3" }
+    },
+    {
+      "identity": "vapor",
+      "kind": "remoteSourceControl",
+      "location": "https://github.com/vapor/vapor",
+      "state": { "revision": "def", "version": "4.50.0" }
+    }
+  ],
+  "version": 2
+}

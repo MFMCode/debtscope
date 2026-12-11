@@ -1,0 +1,14 @@
+[versions]
+kotlin = "1.9.22"
+okhttp = { strictly = "4.12.0" }
+junit = "5.10.1"
+
+[libraries]
+okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
+junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
+guava = "com.google.guava:guava:33.0.0-jre"
+timber = { module = "com.jakewharton.timber:timber" }
+dynamic = { module = "org.example:dynamic", version = "2.+" }
+
+[plugins]
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }

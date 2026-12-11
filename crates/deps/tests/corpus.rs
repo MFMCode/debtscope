@@ -65,11 +65,11 @@ fn locked(path: &str) -> Vec<(String, String)> {
 #[test]
 fn req_13_every_corpus_file_is_recognized_and_read() {
     let files = corpus();
-    assert_eq!(files.len(), 13);
+    assert_eq!(files.len(), 21);
     for (path, text) in &files {
         let parsed = read(path, text);
         let size = match parsed {
-            Parsed::Manifest(manifest) => manifest.declared.len(),
+            Parsed::Manifest(manifest) => manifest.declared.len() + manifest.catalog.len(),
             Parsed::Lock(lock) => lock.packages.len(),
         };
         assert!(size > 0, "{path} no dio nada");
@@ -92,6 +92,11 @@ fn req_13_the_corpus_manifests_give_the_expected_dependencies() {
         2
     );
     assert_eq!(declared("python-poetry/pyproject.toml").len(), 8);
+    // Las referencias `libs.…` quedan por resolver y lo dinámico no cuenta.
+    assert_eq!(declared("gradle/build.gradle.kts").len(), 8);
+    for version in ["swift-v1", "swift-v2", "swift-v3"] {
+        assert_eq!(declared(&format!("{version}/Package.swift")).len(), 4);
+    }
 }
 
 #[test]
@@ -103,6 +108,10 @@ fn req_13_the_corpus_lockfiles_give_the_expected_packages() {
     assert_eq!(locked("npm-v3/package-lock.json").len(), 4);
     assert_eq!(locked("pnpm-v6/pnpm-lock.yaml").len(), 3);
     assert_eq!(locked("pnpm-v9/pnpm-lock.yaml").len(), 4);
+    // `private-kit` está fijado a una rama, sin versión.
+    assert_eq!(locked("swift-v1/Package.resolved").len(), 2);
+    assert_eq!(locked("swift-v2/Package.resolved").len(), 2);
+    assert_eq!(locked("swift-v3/Package.resolved").len(), 2);
 }
 
 fn assembled() -> DependencyReport {
@@ -146,6 +155,52 @@ fn req_13_the_assembled_corpus_resolves_and_finds_duplicates() {
     assert_eq!(
         resolved("python-requirements/requirements.txt", "flask").as_deref(),
         Some("2.3.1")
+    );
+    // Gradle: el catálogo resuelve `libs.…`, lo que no está en él no se inventa.
+    let gradle = by_path("gradle/build.gradle.kts");
+    assert!(gradle.partial && gradle.lockfile.is_none());
+    let names: Vec<_> = gradle.declared.iter().map(|d| d.name.as_str()).collect();
+    assert!(
+        names.contains(&"com.squareup.okhttp3:okhttp")
+            && names.contains(&"org.junit.jupiter:junit-jupiter")
+            && names.contains(&"com.google.guava:guava")
+            && !names.iter().any(|name| name.starts_with("libs.")),
+        "{names:?}"
+    );
+    assert_eq!(
+        resolved("gradle/build.gradle.kts", "com.squareup.okhttp3:okhttp").as_deref(),
+        Some("4.12.0")
+    );
+    assert_eq!(
+        resolved("gradle/build.gradle.kts", "org.slf4j:slf4j-api").as_deref(),
+        Some("2.0.9")
+    );
+    assert!(
+        !report
+            .manifests
+            .iter()
+            .any(|m| m.path.ends_with(".toml") && m.path.starts_with("gradle/"))
+    );
+    // Swift: el `Package.resolved` de cada formato resuelve por identidad.
+    for (version, argument_parser) in [
+        ("swift-v1", "1.2.3"),
+        ("swift-v2", "1.2.3"),
+        ("swift-v3", "1.3.0"),
+    ] {
+        let manifest = format!("{version}/Package.swift");
+        assert!(by_path(&manifest).partial);
+        assert_eq!(
+            by_path(&manifest).lockfile.as_deref(),
+            Some(format!("{version}/Package.resolved").as_str())
+        );
+        assert_eq!(
+            resolved(&manifest, "swift-argument-parser").as_deref(),
+            Some(argument_parser)
+        );
+    }
+    assert_eq!(
+        resolved("swift-v3/Package.swift", "vapor").as_deref(),
+        Some("4.89.0")
     );
     let duplicated = |lockfile: &str, name: &str| {
         report

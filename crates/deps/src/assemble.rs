@@ -1,20 +1,24 @@
 //! Une lo que se ha leído de cada archivo: empareja manifiestos y lockfiles, resuelve
 //! las versiones y detecta los duplicados.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use debtscope_core::{
     DepError, DepSource, Dependency, DependencyReport, Duplicate, Ecosystem, Lockfile, Manifest,
-    find_duplicates,
+    Pin, find_duplicates,
 };
 
-use crate::{FileKind, LockedProject, Parsed, ParsedFile, ParsedLock, ParsedManifest, is_lock};
+use crate::{
+    CatalogEntry, FileKind, LockedProject, Parsed, ParsedFile, ParsedLock, ParsedManifest, is_lock,
+};
 
 fn ecosystem(kind: FileKind) -> Ecosystem {
     match kind {
         FileKind::CargoToml | FileKind::CargoLock => Ecosystem::Rust,
         FileKind::PackageJson | FileKind::PackageLock | FileKind::PnpmLock => Ecosystem::Node,
         FileKind::RequirementsTxt | FileKind::PyprojectToml => Ecosystem::Python,
+        FileKind::GradleCatalog | FileKind::GradleBuild => Ecosystem::Gradle,
+        FileKind::PackageSwift | FileKind::PackageResolved => Ecosystem::Swift,
     }
 }
 
@@ -86,14 +90,30 @@ pub fn assemble(mut files: Vec<ParsedFile>, errors: Vec<DepError>) -> Dependency
         }
     }
 
+    let mut catalogs: Catalogs = BTreeMap::new();
+    for file in &files {
+        if let (FileKind::GradleCatalog, Parsed::Manifest(catalog)) = (file.kind, &file.parsed) {
+            catalogs
+                .entry(catalog_root(&file.path))
+                .or_insert_with(|| aliases(catalog));
+        }
+    }
+
     let mut used: BTreeSet<(Ecosystem, &str)> = BTreeSet::new();
     let manifests = files
         .iter()
-        .filter(|file| !is_lock(file.kind))
+        .filter(|file| !is_lock(file.kind) && file.kind != FileKind::GradleCatalog)
         .filter_map(|file| match &file.parsed {
-            Parsed::Manifest(manifest) => {
-                Some(build(file, manifest, &locks, &workspaces, &mut used))
-            }
+            Parsed::Manifest(manifest) => Some(build(
+                file,
+                manifest,
+                &Context {
+                    locks: &locks,
+                    workspaces: &workspaces,
+                    catalogs: &catalogs,
+                },
+                &mut used,
+            )),
             Parsed::Lock(_) => None,
         })
         .collect();
@@ -112,24 +132,95 @@ pub fn assemble(mut files: Vec<ParsedFile>, errors: Vec<DepError>) -> Dependency
     DependencyReport::new(manifests, lockfiles, errors)
 }
 
+/// Lo que se necesita de los demás archivos para completar un manifiesto.
+struct Context<'c, 'a> {
+    locks: &'c Locks<'a>,
+    workspaces: &'c BTreeMap<&'a str, &'a ParsedManifest>,
+    catalogs: &'c Catalogs<'a>,
+}
+
+/// Las bibliotecas de cada catálogo de Gradle por su alias normalizado, para resolver
+/// cada referencia sin recorrer el catálogo.
+type Catalogs<'a> = BTreeMap<&'a str, HashMap<String, &'a CatalogEntry>>;
+
+/// Gradle trata `-`, `_` y `.` como el mismo separador en un alias. Gana la primera.
+fn aliases(catalog: &ParsedManifest) -> HashMap<String, &CatalogEntry> {
+    let mut map = HashMap::new();
+    for entry in &catalog.catalog {
+        let alias = entry.alias.replace(['-', '_'], ".");
+        map.entry(alias).or_insert(entry);
+    }
+    map
+}
+
+/// La carpeta a la que sirve un catálogo de Gradle: la que contiene a su carpeta
+/// `gradle/` (`gradle/libs.versions.toml`), o la suya si está suelto.
+fn catalog_root(path: &str) -> &str {
+    let dir = dir_of(path);
+    match dir.rsplit_once('/') {
+        Some((parent, "gradle")) => parent,
+        None if dir == "gradle" => "",
+        _ => dir,
+    }
+}
+
+/// Sustituye las referencias `libs.x.y` por la biblioteca del catálogo más cercano. Las
+/// que no se resuelven se descartan: no se inventa un nombre.
+fn resolve_catalog(declared: Vec<Dependency>, dir: &str, catalogs: &Catalogs) -> Vec<Dependency> {
+    let mut current = Some(dir);
+    let catalog = loop {
+        let Some(candidate) = current else {
+            break None;
+        };
+        if let Some(catalog) = catalogs.get(candidate) {
+            break Some(catalog);
+        }
+        current = parent_of(candidate);
+    };
+    declared
+        .into_iter()
+        .filter_map(|mut dependency| {
+            let Some(alias) = dependency.name.strip_prefix("libs.") else {
+                return Some(dependency);
+            };
+            let entry = catalog?.get(alias)?;
+            dependency.name.clone_from(&entry.name);
+            dependency.requirement.clone_from(&entry.requirement);
+            dependency.pin = entry.pin;
+            dependency.resolved = entry
+                .requirement
+                .clone()
+                .filter(|_| entry.pin == Some(Pin::Exact));
+            Some(dependency)
+        })
+        .collect()
+}
+
 fn build<'a>(
     file: &ParsedFile,
     parsed: &ParsedManifest,
-    locks: &Locks<'a>,
-    workspaces: &BTreeMap<&str, &ParsedManifest>,
+    context: &Context<'_, 'a>,
     used: &mut BTreeSet<(Ecosystem, &'a str)>,
 ) -> Manifest {
+    let Context {
+        locks,
+        workspaces,
+        catalogs,
+    } = context;
     let ecosystem = ecosystem(file.kind);
     let dir = dir_of(&file.path);
     let mut declared = parsed.declared.clone();
     if file.kind == FileKind::CargoToml {
         inherit(&mut declared, &parsed.inherited, dir, workspaces);
     }
+    if file.kind == FileKind::GradleBuild {
+        declared = resolve_catalog(declared, dir, catalogs);
+    }
 
     let mut manifest = Manifest {
         path: file.path.clone(),
         ecosystem,
-        partial: false,
+        partial: matches!(ecosystem, Ecosystem::Gradle | Ecosystem::Swift),
         lockfile: None,
         declared,
     };
@@ -740,5 +831,49 @@ source = "registry+x"
         assert_eq!(report.manifests.len(), 2);
         assert_eq!(manifest(&report, "a/Cargo.toml").lockfile, None);
         assert_eq!(manifest(&report, "b/Cargo.toml").lockfile, None);
+    }
+
+    #[test]
+    fn req_13_a_gradle_build_uses_the_nearest_catalog_and_its_aliases_with_any_separator() {
+        let catalog = "[versions]\nv = \"1.5\"\n[libraries]\nsome-lib = { module = \"g:a\", version.ref = \"v\" }\nother_lib = \"g:b:2.+\"\n";
+        let nested = "[libraries]\nsome-lib = \"g:nested:9\"\n";
+        let build = "dependencies {\n implementation(libs.some.lib)\n implementation(libs.other.lib)\n implementation(libs.missing)\n}\n";
+        let report = report(vec![
+            file("gradle/libs.versions.toml", catalog),
+            file("app/build.gradle", build),
+            file("tools/gradle/libs.versions.toml", nested),
+            file("tools/x/build.gradle.kts", build),
+        ]);
+        assert_eq!(report.manifests.len(), 2, "el catálogo no es un manifiesto");
+        let app = manifest(&report, "app/build.gradle");
+        assert!(app.partial && app.lockfile.is_none());
+        let mut names: Vec<_> = app.declared.iter().map(|d| d.name.as_str()).collect();
+        names.sort_unstable();
+        assert_eq!(names, ["g:a", "g:b"], "lo no resoluble se descarta");
+        assert_eq!(dep(app, "g:a").resolved.as_deref(), Some("1.5"));
+        assert_eq!(dep(app, "g:a").pin, Some(Pin::Exact));
+        assert_eq!(dep(app, "g:b").pin, Some(Pin::Range));
+        assert_eq!(dep(app, "g:b").resolved, None);
+        let tools = manifest(&report, "tools/x/build.gradle.kts");
+        assert_eq!(dep(tools, "g:nested").resolved.as_deref(), Some("9"));
+    }
+
+    #[test]
+    fn req_13_a_swift_package_is_resolved_with_the_package_resolved_next_to_it() {
+        let resolved =
+            "{\"version\":2,\"pins\":[{\"identity\":\"vapor\",\"state\":{\"version\":\"4.1.0\"}}]}";
+        let package = ".package(url: \"https://github.com/vapor/vapor\", from: \"4.0.0\")";
+        let report = report(vec![
+            file("app/Package.swift", package),
+            file("app/Package.resolved", resolved),
+            file("lib/Package.swift", package),
+        ]);
+        let app = manifest(&report, "app/Package.swift");
+        assert!(app.partial);
+        assert_eq!(app.lockfile.as_deref(), Some("app/Package.resolved"));
+        assert_eq!(dep(app, "vapor").resolved.as_deref(), Some("4.1.0"));
+        assert_eq!(manifest(&report, "lib/Package.swift").lockfile, None);
+        assert_eq!(report.lockfiles.len(), 1);
+        assert_eq!(report.lockfiles[0].ecosystem, Ecosystem::Swift);
     }
 }

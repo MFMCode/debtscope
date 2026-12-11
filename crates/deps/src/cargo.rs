@@ -106,6 +106,7 @@ pub fn parse_manifest(text: &str) -> Result<ParsedManifest, ParseError> {
         declared,
         inherited,
         workspace,
+        catalog: Vec::new(),
     })
 }
 

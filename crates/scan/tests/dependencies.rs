@@ -459,5 +459,42 @@ fn req_13_nothing_in_a_repository_is_ever_executed() {
     );
     let output = scan(dir.path(), &ScanOptions::default()).unwrap();
     assert!(!marker.exists(), "algo del repositorio se ejecutó");
-    assert_eq!(output.dependencies.manifests.len(), 3);
+    assert_eq!(output.dependencies.manifests.len(), 4);
+}
+
+#[test]
+fn req_13_gradle_and_swift_manifests_are_read_as_partial_with_their_catalog_and_lockfile() {
+    let dir = TempDir::new().unwrap();
+    write(
+        dir.path(),
+        "gradle/libs.versions.toml",
+        b"[libraries]\nlib = \"g:a:1.0\"\n",
+    );
+    write(
+        dir.path(),
+        "app/build.gradle.kts",
+        b"dependencies { implementation(libs.lib) }\n",
+    );
+    write(
+        dir.path(),
+        "ios/Package.swift",
+        b".package(url: \"https://github.com/o/kit.git\", from: \"1.0.0\")\n",
+    );
+    write(
+        dir.path(),
+        "ios/Package.resolved",
+        br#"{"version":2,"pins":[{"identity":"kit","state":{"version":"1.2.0"}}]}"#,
+    );
+    let output = scan(dir.path(), &ScanOptions::default()).unwrap();
+    let report = output.dependencies;
+    assert_eq!(report.errors, []);
+    let paths: Vec<_> = report.manifests.iter().map(|m| m.path.as_str()).collect();
+    assert_eq!(paths, ["app/build.gradle.kts", "ios/Package.swift"]);
+    assert!(report.manifests.iter().all(|m| m.partial));
+    assert_eq!(report.manifests[0].declared[0].name, "g:a");
+    assert_eq!(
+        report.manifests[1].declared[0].resolved.as_deref(),
+        Some("1.2.0")
+    );
+    assert_eq!(report.lockfiles[0].path, "ios/Package.resolved");
 }

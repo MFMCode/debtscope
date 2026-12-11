@@ -244,3 +244,91 @@ fn req_13_assembling_a_workspace_with_tens_of_thousands_of_members_is_fast() {
         Some("1.0.1")
     );
 }
+
+#[test]
+fn req_13_gradle_and_swift_text_of_one_enormous_line_or_endless_nesting_is_read_fast() {
+    let calls = "implementation(".repeat(100_000);
+    let quotes = "\"".repeat(300_000);
+    let packages = ".package(url: ".repeat(100_000);
+    let nested = format!(".package({}", "(".repeat(200_000));
+    let one_line = format!("implementation(\"a:b:{}\")", "9".repeat(1_000_000));
+    let comments = "/*".repeat(200_000);
+    for (kind, text) in [
+        (FileKind::GradleBuild, calls),
+        (FileKind::GradleBuild, quotes.clone()),
+        (FileKind::GradleBuild, one_line),
+        (FileKind::GradleBuild, comments.clone()),
+        (FileKind::PackageSwift, packages),
+        (FileKind::PackageSwift, nested),
+        (FileKind::PackageSwift, quotes),
+        (FileKind::PackageSwift, comments),
+    ] {
+        let started = Instant::now();
+        let parsed = on_small_stack(move || parse(kind, &text).is_ok());
+        assert!(parsed, "{kind:?} nunca falla");
+        assert!(
+            started.elapsed() < seconds(10),
+            "{kind:?} {:?}",
+            started.elapsed()
+        );
+    }
+}
+
+#[test]
+fn req_13_a_catalog_or_resolved_file_with_extreme_nesting_or_size_is_malformed_or_fast() {
+    let deep = format!("{}1{}", "[".repeat(100_000), "]".repeat(100_000));
+    assert_eq!(
+        read_within(FileKind::PackageResolved, deep, seconds(10)).unwrap_err(),
+        DepErrorReason::Malformed
+    );
+    let tables = format!("a = {}1{}", "{ b = ".repeat(100_000), "}".repeat(100_000));
+    assert_eq!(
+        read_within(FileKind::GradleCatalog, tables, seconds(10)).unwrap_err(),
+        DepErrorReason::Malformed
+    );
+    let pins: Vec<String> = (0..100_000)
+        .map(|i| format!("{{\"identity\":\"p{i}\",\"state\":{{\"version\":\"1.0.{i}\"}}}}"))
+        .collect();
+    let resolved = format!("{{\"version\":2,\"pins\":[{}]}}", pins.join(","));
+    match read_within(FileKind::PackageResolved, resolved, seconds(10)) {
+        Ok(Parsed::Lock(lock)) => assert_eq!(lock.packages.len(), 100_000),
+        other => panic!("{:?}", other.map(|_| ())),
+    }
+}
+
+#[test]
+fn req_13_assembling_many_gradle_builds_against_a_huge_catalog_is_linear() {
+    let libraries: String = (0..50_000)
+        .map(|i| format!("lib-{i} = \"org.example:lib{i}:1.{i}\"\n"))
+        .collect();
+    let catalog = format!("[libraries]\n{libraries}");
+    let build = format!(
+        "dependencies {{\n{}}}\n",
+        (0..50_000)
+            .map(|i| format!("  implementation(libs.lib.{i})\n"))
+            .collect::<String>()
+    );
+    let mut files = vec![file(
+        "gradle/libs.versions.toml",
+        FileKind::GradleCatalog,
+        &catalog,
+    )];
+    for module in 0..4 {
+        files.push(file(
+            &format!("m{module}/build.gradle"),
+            FileKind::GradleBuild,
+            &build,
+        ));
+    }
+    let started = Instant::now();
+    let report = assemble(files, Vec::new());
+    assert!(started.elapsed() < seconds(20), "{:?}", started.elapsed());
+    assert_eq!(report.manifests.len(), 4);
+    assert_eq!(report.manifests[0].declared.len(), 50_000);
+    assert!(
+        report.manifests[0]
+            .declared
+            .iter()
+            .all(|d| d.resolved.is_some())
+    );
+}

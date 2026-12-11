@@ -22,7 +22,7 @@ const SECTIONS: [(&str, DepKind); 4] = [
 ];
 
 /// JSON sin el mensaje del error: solo dónde falló.
-fn parse_json(text: &str) -> Result<Value, ParseError> {
+pub(crate) fn parse_json(text: &str) -> Result<Value, ParseError> {
     serde_json::from_str::<Value>(text).map_err(|error| ParseError {
         line: u32::try_from(error.line()).ok(),
         column: u32::try_from(error.column()).ok(),

@@ -9,21 +9,26 @@
 
 use std::collections::BTreeMap;
 
-use debtscope_core::{DepError, DepErrorReason, Dependency};
+use debtscope_core::{DepError, DepErrorReason, Dependency, Pin};
 
 pub mod assemble;
 pub mod cargo;
+pub mod gradle;
 mod location;
 pub mod node;
 pub mod pin;
 pub mod pnpm;
 pub mod python;
+pub mod swift;
 
 /// Si la clase de archivo es un lockfile.
 pub(crate) fn is_lock(kind: FileKind) -> bool {
     matches!(
         kind,
-        FileKind::CargoLock | FileKind::PackageLock | FileKind::PnpmLock
+        FileKind::CargoLock
+            | FileKind::PackageLock
+            | FileKind::PnpmLock
+            | FileKind::PackageResolved
     )
 }
 
@@ -49,6 +54,11 @@ pub enum FileKind {
     PnpmLock,
     RequirementsTxt,
     PyprojectToml,
+    /// `libs.versions.toml`: solo es una fuente de datos para los `build.gradle`.
+    GradleCatalog,
+    GradleBuild,
+    PackageSwift,
+    PackageResolved,
 }
 
 /// Reconoce un manifiesto o un lockfile por el nombre de su archivo (la última
@@ -62,6 +72,10 @@ pub fn classify(path: &str) -> Option<FileKind> {
         "pnpm-lock.yaml" => Some(FileKind::PnpmLock),
         "requirements.txt" => Some(FileKind::RequirementsTxt),
         "pyproject.toml" => Some(FileKind::PyprojectToml),
+        "libs.versions.toml" => Some(FileKind::GradleCatalog),
+        "build.gradle" | "build.gradle.kts" => Some(FileKind::GradleBuild),
+        "Package.swift" => Some(FileKind::PackageSwift),
+        "Package.resolved" => Some(FileKind::PackageResolved),
         _ => None,
     }
 }
@@ -127,6 +141,23 @@ pub struct ParsedManifest {
     pub inherited: Vec<usize>,
     /// `workspace.dependencies` por el nombre con el que se heredan.
     pub workspace: BTreeMap<String, Dependency>,
+    /// Bibliotecas de un catálogo de Gradle (`libs.versions.toml`), por alias. Los
+    /// `build.gradle` las referencian como `libs.alias` y `assemble` las resuelve.
+    pub catalog: Vec<CatalogEntry>,
+}
+
+/// Una biblioteca de un catálogo de versiones de Gradle.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CatalogEntry {
+    /// El alias tal como está en el catálogo (`some-lib`, `some.lib`).
+    pub alias: String,
+    /// `grupo:artefacto`.
+    pub name: String,
+    /// La versión declarada, ya resuelta con `[versions]`; ausente si no tiene o no
+    /// se puede resolver.
+    pub requirement: Option<String>,
+    /// `Any` si la biblioteca no declara versión; ausente si no se pudo resolver.
+    pub pin: Option<Pin>,
 }
 
 /// Un paquete del lockfile.
@@ -183,6 +214,10 @@ pub fn parse(kind: FileKind, text: &str) -> Result<Parsed, ParseError> {
         FileKind::PnpmLock => pnpm::parse_lock(text).map(Parsed::Lock),
         FileKind::RequirementsTxt => Ok(Parsed::Manifest(python::parse_requirements(text))),
         FileKind::PyprojectToml => python::parse_pyproject(text).map(Parsed::Manifest),
+        FileKind::GradleCatalog => gradle::parse_catalog(text).map(Parsed::Manifest),
+        FileKind::GradleBuild => Ok(Parsed::Manifest(gradle::parse_build(text))),
+        FileKind::PackageSwift => Ok(Parsed::Manifest(swift::parse_package(text))),
+        FileKind::PackageResolved => swift::parse_resolved(text).map(Parsed::Lock),
     }
 }
 
@@ -209,6 +244,20 @@ mod tests {
             classify("svc/pyproject.toml"),
             Some(FileKind::PyprojectToml)
         );
+        assert_eq!(
+            classify("gradle/libs.versions.toml"),
+            Some(FileKind::GradleCatalog)
+        );
+        assert_eq!(classify("build.gradle"), Some(FileKind::GradleBuild));
+        assert_eq!(
+            classify("app/build.gradle.kts"),
+            Some(FileKind::GradleBuild)
+        );
+        assert_eq!(classify("Package.swift"), Some(FileKind::PackageSwift));
+        assert_eq!(
+            classify("a/Package.resolved"),
+            Some(FileKind::PackageResolved)
+        );
         for other in [
             "cargo.toml",
             "Cargo.toml.bak",
@@ -224,6 +273,18 @@ mod tests {
             "requirements-dev.txt",
             "Requirements.txt",
             "pyproject.toml.bak",
+            "libs.versions.toml.bak",
+            "versions.toml",
+            "Libs.versions.toml",
+            "build.gradle.kt",
+            "build.gradle.bak",
+            "settings.gradle",
+            "Build.gradle",
+            "package.swift",
+            "Package.swift.bak",
+            "Package.resolved.bak",
+            "package.resolved",
+            "Package.pins",
         ] {
             assert_eq!(classify(other), None, "{other}");
         }

@@ -170,6 +170,34 @@ fn is_semver(version: &str) -> bool {
     is_full_version(core) && pre.is_none_or(identifiers) && build.is_none_or(identifiers)
 }
 
+/// Versión de una dependencia de Gradle (`1.2.3`, `1.+`, `[1.0,2.0)`, `latest.release`).
+///
+/// Es `Exact` una versión sin comodines ni intervalos (también `[1.0]` y `1.0!!`,
+/// que Gradle lee como una sola versión); `+`, los intervalos y los prefijos con `+`
+/// admiten varias; el texto vacío y `latest.*` son `Any`.
+pub fn gradle_version(version: &str) -> Pin {
+    let version = version.trim();
+    if version.is_empty() || version.starts_with("latest.") {
+        return Pin::Any;
+    }
+    let version = version.strip_suffix("!!").unwrap_or(version);
+    if let Some(inner) = version
+        .strip_prefix('[')
+        .and_then(|rest| rest.strip_suffix(']'))
+    {
+        return if inner.contains(',') {
+            Pin::Range
+        } else {
+            Pin::Exact
+        };
+    }
+    if version.starts_with(['[', '(', ']']) || version.ends_with('+') || version.contains(',') {
+        Pin::Range
+    } else {
+        Pin::Exact
+    }
+}
+
 /// Clasificación de un requisito de Python.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PythonSpec {
@@ -411,6 +439,52 @@ mod tests {
     fn req_13_a_wildcard_or_an_empty_cargo_requirement_is_any() {
         for any in ["*", " * ", "", "   "] {
             assert_eq!(cargo_requirement(any), Pin::Any, "{any:?}");
+        }
+    }
+
+    #[test]
+    fn req_13_gradle_plain_versions_are_exact() {
+        for exact in [
+            "1.2.3",
+            " 1.2.3 ",
+            "1.0-SNAPSHOT",
+            "2.0.0-rc.1",
+            "1.0.0+build",
+            "[1.0]",
+            "1.0!!",
+            "33.0.0-jre",
+        ] {
+            assert_eq!(gradle_version(exact), Pin::Exact, "{exact}");
+        }
+    }
+
+    #[test]
+    fn req_13_gradle_wildcards_and_intervals_are_a_range() {
+        for range in [
+            "1.+",
+            "1.2.+",
+            "+",
+            "[1.0,2.0)",
+            "(1.0,2.0]",
+            "]1.0,2.0[",
+            "[1.0,)",
+            "(,2.0]",
+            "1.0,2.0",
+        ] {
+            assert_eq!(gradle_version(range), Pin::Range, "{range}");
+        }
+    }
+
+    #[test]
+    fn req_13_gradle_dynamic_labels_and_empty_versions_are_any() {
+        for any in [
+            "",
+            "  ",
+            "latest.release",
+            "latest.integration",
+            "latest.milestone",
+        ] {
+            assert_eq!(gradle_version(any), Pin::Any, "{any:?}");
         }
     }
 }

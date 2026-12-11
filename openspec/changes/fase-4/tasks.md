@@ -131,6 +131,8 @@ Cambio de modelo que salió de aquí: **los datos de un lockfile (`packages` y `
 - Instantáneas actualizadas y revisadas.
 - Las pruebas e2e de `crates/cli/tests/analyze.rs` esperan la versión 4.
 
+**Hecha** (commit de T-10). Detalle en el informe de verificación del hito.
+
 ## T-11: Oráculos `cargo metadata` y `npm ls`
 
 **Qué.** Pruebas **en vivo** (ignoradas por defecto, con `just oracle-deps <ruta>`) y una comparación guardada: sobre este repositorio y los de calibración, el conjunto `(nombre, versión)` de `Cargo.lock` frente a `cargo metadata --locked`; sobre un proyecto de Node con `package-lock.json`, frente a `npm ls --all --package-lock-only --json`.
@@ -148,6 +150,8 @@ Cambio de modelo que salió de aquí: **los datos de un lockfile (`packages` y `
 - La tabla de `pin` de Gradle (`1.2.3` exacto; `1.+`, `[1.0,2.0)` rango; `latest.release` cualquiera).
 - Entrada hostil: un `build.gradle` de 1 MiB de una línea no cuelga las expresiones regulares.
 
+**Hecha** junto con T-13 (commit de T-12/T-13).
+
 ## T-13: Swift (recortable)
 
 **Qué.** `parse` de `Package.swift` y de `Package.resolved` (1, 2 y 3), con `partial: true`.
@@ -155,6 +159,8 @@ Cambio de modelo que salió de aquí: **los datos de un lockfile (`packages` y `
 **Aceptación.**
 - F4-SC-08: `from:` rango, `exact:` exacto, `branch:` cualquiera, `revision:` exacto; `resolved` del `Package.resolved` en los tres formatos.
 - Un `Package.resolved` de versión desconocida da `UnsupportedVersion`.
+
+**Hecha** junto con T-12 (commit de T-12/T-13).
 
 ## T-14: Verificación del hito 4.1
 

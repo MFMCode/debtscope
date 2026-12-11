@@ -1,0 +1,22 @@
+{
+  "object": {
+    "pins": [
+      {
+        "package": "swift-argument-parser",
+        "repositoryURL": "https://github.com/apple/swift-argument-parser.git",
+        "state": { "branch": null, "revision": "abc", "version": "1.2.3" }
+      },
+      {
+        "package": "Vapor",
+        "repositoryURL": "https://github.com/vapor/vapor",
+        "state": { "branch": null, "revision": "def", "version": "4.50.0" }
+      },
+      {
+        "package": "private-kit",
+        "repositoryURL": "https://user:SENTINELTOKEN123@example.invalid/org/private-kit.git",
+        "state": { "branch": "main", "revision": "ghi", "version": null }
+      }
+    ]
+  },
+  "version": 1
+}
