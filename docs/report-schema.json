@@ -16,6 +16,7 @@
     "skipped",
     "dependencies",
     "secrets",
+    "hygiene",
     "history"
   ],
   "properties": {
@@ -177,6 +178,7 @@
     },
     "dependencies": { "$ref": "#/$defs/dependencies" },
     "secrets": { "$ref": "#/$defs/secrets" },
+    "hygiene": { "$ref": "#/$defs/hygiene" },
     "history": {
       "description": "Historia de Git: disponible, o el motivo por el que no lo está.",
       "oneOf": [
@@ -187,6 +189,35 @@
   },
   "$defs": {
     "ecosystem": { "enum": ["rust", "node", "python", "gradle", "swift"] },
+    "hygiene": {
+      "description": "Higiene del repositorio: una lista de comprobaciones de un punto cada una; la puntuación es earned sobre possible (las aplicables).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["earned", "possible", "percent", "checks"],
+      "properties": {
+        "earned": { "$ref": "#/$defs/count" },
+        "possible": { "$ref": "#/$defs/count" },
+        "percent": { "type": "number", "minimum": 0, "maximum": 100 },
+        "checks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "status", "detail"],
+            "properties": {
+              "id": {
+                "enum": [
+                  "readme", "license", "contributing", "security", "tests",
+                  "ci", "gitignore", "lockfiles", "tracked_files"
+                ]
+              },
+              "status": { "enum": ["pass", "fail", "not_applicable"] },
+              "detail": { "type": "string" }
+            }
+          }
+        }
+      }
+    },
     "secrets": {
       "description": "Secretos encontrados, siempre enmascarados: el valor completo no sale nunca.",
       "type": "object",

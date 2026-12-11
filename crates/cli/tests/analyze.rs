@@ -73,6 +73,17 @@ fn req_04_analyze_prints_the_json_report_of_a_directory() {
             "skipped": [],
             "dependencies": {"manifests": [], "lockfiles": [], "errors": [], "summary": {"ecosystems": [], "errors": 0}},
             "secrets": {"summary": {"total": 0, "high": 0, "medium": 0, "low": 0, "suppressed": 0, "files_scanned": 2}, "findings": []},
+            "hygiene": {"earned": 0, "possible": 7, "percent": 0.0, "checks": [
+                {"id": "readme", "status": "fail", "detail": "no README in the root"},
+                {"id": "license", "status": "fail", "detail": "no LICENSE, LICENCE, COPYING or UNLICENSE in the root"},
+                {"id": "contributing", "status": "fail", "detail": "no CONTRIBUTING in the root, .github/ or docs/"},
+                {"id": "security", "status": "fail", "detail": "no SECURITY.md in the root, .github/ or docs/"},
+                {"id": "tests", "status": "fail", "detail": "no test folder or test files"},
+                {"id": "ci", "status": "fail", "detail": "no CI configuration (GitHub Actions, GitLab, Jenkins, CircleCI, Azure, Travis, Bitbucket or Buildkite)"},
+                {"id": "gitignore", "status": "fail", "detail": "no .gitignore in the root"},
+                {"id": "lockfiles", "status": "not_applicable", "detail": "no manifests that need a lockfile"},
+                {"id": "tracked_files", "status": "not_applicable", "detail": "not a Git repository, or git is not available"}
+            ]},
             "history": {"status": "unavailable", "reason": "not_a_repository"}
         })
     );
@@ -145,6 +156,19 @@ Value  Location  Function
     1  a.rs:1    a
 
 Secrets: 0 found (0 high, 0 medium, 0 low), 0 suppressed, 2 files scanned
+
+Hygiene: 0 of 7 checks pass (0.0 %)
+Status          Check          Detail
+--------------  -------------  ------------------------------------------------------------------------------------------------------
+fail            readme         no README in the root
+fail            license        no LICENSE, LICENCE, COPYING or UNLICENSE in the root
+fail            contributing   no CONTRIBUTING in the root, .github/ or docs/
+fail            security       no SECURITY.md in the root, .github/ or docs/
+fail            tests          no test folder or test files
+fail            ci             no CI configuration (GitHub Actions, GitLab, Jenkins, CircleCI, Azure, Travis, Bitbucket or Buildkite)
+fail            gitignore      no .gitignore in the root
+not_applicable  lockfiles      no manifests that need a lockfile
+not_applicable  tracked_files  not a Git repository, or git is not available
 
 History: unavailable (not a git repository)
 "

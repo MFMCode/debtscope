@@ -6,8 +6,8 @@
 use std::fmt::Write;
 
 use debtscope_core::{
-    Complexity, Confidence, DepErrorReason, Ecosystem, History, HistoryReport, MarkerKind, Report,
-    ReportError, Reporter, SkipReason, UnavailableReason,
+    CheckStatus, Complexity, Confidence, DepErrorReason, Ecosystem, History, HistoryReport,
+    MarkerKind, Report, ReportError, Reporter, SkipReason, UnavailableReason,
 };
 
 /// Número máximo de archivos omitidos que se listan.
@@ -52,6 +52,7 @@ impl Reporter for TerminalReporter {
         out.push_str(&complexity_section(report));
         out.push_str(&dependencies_section(report));
         out.push_str(&secrets_section(report));
+        out.push_str(&hygiene_section(report));
         out.push_str(&history_section(&report.history));
         Ok(out)
     }
@@ -209,6 +210,39 @@ fn complexity_section(report: &Report) -> String {
         .collect();
     out.push_str("Most complex functions\n");
     out.push_str(&table(&header, &rows, &[1, 2]));
+    out
+}
+
+fn status_label(status: CheckStatus) -> &'static str {
+    match status {
+        CheckStatus::Pass => "pass",
+        CheckStatus::Fail => "fail",
+        CheckStatus::NotApplicable => "not_applicable",
+    }
+}
+
+fn hygiene_section(report: &Report) -> String {
+    let hygiene = &report.hygiene;
+    if hygiene.checks.is_empty() {
+        return String::new();
+    }
+    let mut out = format!(
+        "\nHygiene: {} of {} checks pass ({:.1} %)\n",
+        hygiene.earned, hygiene.possible, hygiene.percent
+    );
+    let header = ["Status", "Check", "Detail"].map(String::from).to_vec();
+    let rows: Vec<Vec<String>> = hygiene
+        .checks
+        .iter()
+        .map(|check| {
+            vec![
+                status_label(check.status).to_string(),
+                check.id.to_string(),
+                printable(&check.detail),
+            ]
+        })
+        .collect();
+    out.push_str(&table(&header, &rows, &[0, 1, 2]));
     out
 }
 
@@ -593,7 +627,7 @@ mod tests {
     use super::*;
     use crate::fixtures::{
         analyzed, coded, empty, marker, parsed, sample, sample_with_dependencies,
-        sample_with_history, sample_with_secrets, skipped, tool,
+        sample_with_history, sample_with_hygiene, sample_with_secrets, skipped, tool,
     };
     use debtscope_core::{MarkerKind, SkipReason, build_report};
 
@@ -747,6 +781,18 @@ Unrecognized files: 0
         let text = render(&sample_with_dependencies());
         assert!(!text.contains('\u{1b}'), "{text}");
         insta::assert_snapshot!(text);
+    }
+
+    #[test]
+    fn req_16_the_terminal_report_with_hygiene_matches_the_reference_snapshot() {
+        let text = render(&sample_with_hygiene());
+        assert!(!text.contains('\u{1b}'), "{text}");
+        insta::assert_snapshot!(text);
+    }
+
+    #[test]
+    fn req_16_the_terminal_has_no_hygiene_section_before_the_checks_are_evaluated() {
+        assert!(!render(&sample()).contains("Hygiene"));
     }
 
     #[test]

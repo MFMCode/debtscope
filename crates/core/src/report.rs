@@ -14,6 +14,7 @@ use crate::counts::LineCounts;
 use crate::deps::DependencyReport;
 use crate::exclude::is_excluded_path;
 use crate::history_report::{History, UnavailableReason};
+use crate::hygiene::HygieneReport;
 use crate::marker::MarkerKind;
 use crate::secrets::SecretReport;
 
@@ -171,6 +172,8 @@ pub struct Report {
     pub dependencies: DependencyReport,
     /// Secretos. `build_report` la deja vacía; quien los busca la sustituye.
     pub secrets: SecretReport,
+    /// Higiene. `build_report` la deja sin comprobaciones; quien la evalúa la sustituye.
+    pub hygiene: HygieneReport,
     /// Historia de Git. `build_report` la deja como no solicitada; quien la
     /// calcula la sustituye con `build_history`.
     pub history: History,
@@ -318,6 +321,7 @@ pub fn build_report(outcomes: impl IntoIterator<Item = FileOutcome>, tool: ToolI
         skipped,
         dependencies: DependencyReport::new(Vec::new(), Vec::new(), Vec::new()),
         secrets: SecretReport::new(Vec::new(), 0, 0),
+        hygiene: HygieneReport::new(Vec::new()),
         history: History::Unavailable {
             reason: UnavailableReason::Disabled,
         },
@@ -798,6 +802,14 @@ mod tests {
         assert!(report.dependencies.manifests.is_empty());
         assert!(report.dependencies.lockfiles.is_empty());
         assert_eq!(report.dependencies.summary.errors, 0);
+    }
+
+    #[test]
+    fn req_16_a_report_starts_without_hygiene_checks() {
+        let report = build_report(Vec::new(), tool());
+        assert!(report.hygiene.checks.is_empty());
+        assert_eq!((report.hygiene.earned, report.hygiene.possible), (0, 0));
+        assert!(report.hygiene.percent.abs() < f64::EPSILON);
     }
 
     #[test]

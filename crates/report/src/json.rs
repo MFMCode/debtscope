@@ -20,7 +20,8 @@ impl Reporter for JsonReporter {
 mod tests {
     use super::*;
     use crate::fixtures::{
-        empty, sample, sample_with_dependencies, sample_with_history, sample_with_secrets,
+        empty, sample, sample_with_dependencies, sample_with_history, sample_with_hygiene,
+        sample_with_secrets,
     };
     use serde_json::{Value, json};
     use std::path::Path;
@@ -286,6 +287,90 @@ mod tests {
     }
 
     #[test]
+    fn req_16_the_hygiene_block_validates_and_the_schema_rejects_its_deformations() {
+        let schema = schema();
+        let valid = parsed(&sample_with_hygiene());
+        assert_valid(&schema, &valid);
+        assert_eq!(valid["hygiene"]["checks"].as_array().unwrap().len(), 9);
+        assert_eq!(
+            valid["hygiene"]["checks"][8]["status"],
+            json!("not_applicable")
+        );
+        assert_eq!(
+            (
+                valid["hygiene"]["earned"].as_u64(),
+                valid["hygiene"]["possible"].as_u64()
+            ),
+            (Some(5), Some(8))
+        );
+
+        let mutate = |edit: &dyn Fn(&mut Value)| {
+            let mut instance = valid.clone();
+            edit(&mut instance);
+            instance
+        };
+        let cases = [
+            (
+                "estado desconocido",
+                mutate(&|v| {
+                    v["hygiene"]["checks"][0]["status"] = json!("maybe");
+                }),
+            ),
+            (
+                "comprobación desconocida",
+                mutate(&|v| {
+                    v["hygiene"]["checks"][0]["id"] = json!("beauty");
+                }),
+            ),
+            (
+                "comprobación sin detail",
+                mutate(&|v| {
+                    v["hygiene"]["checks"][0]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("detail");
+                }),
+            ),
+            (
+                "campo adicional",
+                mutate(&|v| {
+                    v["hygiene"]["checks"][0]["points"] = json!(1);
+                }),
+            ),
+            (
+                "porcentaje mayor que 100",
+                mutate(&|v| {
+                    v["hygiene"]["percent"] = json!(100.1);
+                }),
+            ),
+            (
+                "porcentaje negativo",
+                mutate(&|v| {
+                    v["hygiene"]["percent"] = json!(-1);
+                }),
+            ),
+            (
+                "sin earned",
+                mutate(&|v| {
+                    v["hygiene"].as_object_mut().unwrap().remove("earned");
+                }),
+            ),
+            (
+                "bloque ausente",
+                mutate(&|v| {
+                    v.as_object_mut().unwrap().remove("hygiene");
+                }),
+            ),
+        ];
+        for (name, instance) in cases {
+            assert!(
+                !schema.is_valid(&instance),
+                "el esquema debería rechazar: {name}"
+            );
+        }
+    }
+
+    #[test]
     fn req_07_the_generated_flag_only_appears_when_true_and_the_schema_accepts_it() {
         let schema = schema();
         let mut report = sample();
@@ -323,7 +408,7 @@ mod tests {
             json!({"path": "big.rs", "reason": "too_large"})
         );
         let keys: Vec<_> = value.as_object().unwrap().keys().cloned().collect();
-        assert_eq!(keys.len(), 12);
+        assert_eq!(keys.len(), 13);
 
         let text = render(&sample());
         let positions: Vec<_> = [
@@ -338,6 +423,7 @@ mod tests {
             "skipped",
             "dependencies",
             "secrets",
+            "hygiene",
             "history",
         ]
         .iter()

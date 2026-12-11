@@ -314,6 +314,8 @@ Cambio de modelo que salió de aquí: **los datos de un lockfile (`packages` y `
 - F4-SC-29 y F4-SC-30, partes de higiene.
 - Higiene de este repositorio: se anota el resultado y cada fallo se revisa.
 
+**Hecha** (commit de T-26). Higiene de este repositorio: **7 de 9** (77,8 %); fallan `contributing` y `security`, que son carencias reales (no hay `CONTRIBUTING.md` ni `SECURITY.md`). La primera ejecución dio 5 de 9 por dos falsos fallos que se corrigieron: los manifiestos del corpus de pruebas (`crates/deps/tests/corpus/…`) contaban como ecosistemas del proyecto (`gitignore`) y como manifiestos sin lockfile (`lockfiles`); ahora los manifiestos de carpetas de pruebas no cuentan para la higiene (siguen en el informe de dependencias). `yarn.lock`, `bun.lockb`, `bun.lock` y `npm-shrinkwrap.json` cuentan como lockfile de Node aunque `debtscope` no los lea.
+
 ## T-27: Privacidad
 
 **Qué.** Las pruebas de REQ-19 que quedan, más la guarda de red del binario con *feature* de los clientes.

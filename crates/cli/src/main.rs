@@ -10,7 +10,8 @@ use debtscope_core::time::{SECONDS_PER_DAY, parse_date};
 use debtscope_core::{
     DEFAULT_MAX_COMMITS, DEFAULT_MAX_FILES_PER_COMMIT, DEFAULT_MIN_COMMITS, DEFAULT_THRESHOLD,
     HalfLife, History, HistoryError, HistoryOptions, HistorySource, Report, Reporter, ToolInfo,
-    UnavailableReason, WindowParams, WindowRequest, build_history, build_report, fetch_commits,
+    TrackedFiles, UnavailableReason, WindowParams, WindowRequest, build_history, build_report,
+    fetch_commits,
 };
 use debtscope_history::GitCli;
 use debtscope_report::{JsonReporter, TerminalReporter};
@@ -211,6 +212,28 @@ fn main() -> ExitCode {
     }
 }
 
+/// Las comprobaciones de higiene del repositorio. Los archivos versionados salen de `git`; sin
+/// él o sin repositorio, esa comprobación no es aplicable.
+fn evaluate_repository_hygiene(
+    scan: &debtscope_scan::HygieneScan,
+    args: &AnalyzeArgs,
+) -> debtscope_core::HygieneReport {
+    let tracked = GitCli::new(&args.path)
+        .with_timeout(args.git_timeout.0)
+        .tracked_files()
+        .ok();
+    let ignores = |path: &str| scan.gitignore.ignores(path);
+    let checks = debtscope_core::evaluate_hygiene(&debtscope_core::HygieneInput {
+        paths: &scan.paths,
+        ecosystems: &scan.ecosystems,
+        lockable: scan.locks.lockable,
+        lockless: &scan.locks.lockless,
+        ignores: &ignores,
+        tracked: tracked.as_deref(),
+    });
+    debtscope_core::HygieneReport::new(checks)
+}
+
 fn run(cli: Cli, out: &mut impl Write, err: &mut impl Write) -> Result<()> {
     match cli.command {
         Command::Analyze(args) => match args.git_backend {
@@ -279,6 +302,7 @@ fn analyze(
     );
     report.dependencies = scanned.dependencies;
     report.secrets = scanned.secrets;
+    report.hygiene = evaluate_repository_hygiene(&scanned.hygiene, args);
     attach_history(&mut report, args, source, err);
     let text = match args.format {
         Format::Terminal => TerminalReporter.render(&report),

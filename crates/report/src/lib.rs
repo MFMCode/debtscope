@@ -193,6 +193,51 @@ pub(crate) mod fixtures {
     }
 
     /// Informe sin ningún archivo.
+    /// `sample()` con las nueve comprobaciones de higiene: cinco pasan, tres fallan y una no
+    /// es aplicable.
+    pub(crate) fn sample_with_hygiene() -> Report {
+        use debtscope_core::{CheckStatus, HygieneCheck, HygieneReport};
+
+        let check = |id, status, detail: &str| HygieneCheck {
+            id,
+            status,
+            detail: detail.to_string(),
+        };
+        let mut report = sample();
+        report.hygiene = HygieneReport::new(vec![
+            check("readme", CheckStatus::Pass, "README.md"),
+            check(
+                "license",
+                CheckStatus::Fail,
+                "no LICENSE, LICENCE, COPYING or UNLICENSE in the root",
+            ),
+            check("contributing", CheckStatus::Pass, ".github/CONTRIBUTING.md"),
+            check(
+                "security",
+                CheckStatus::Fail,
+                "no SECURITY.md in the root, .github/ or docs/",
+            ),
+            check("tests", CheckStatus::Pass, "tests/a.rs"),
+            check("ci", CheckStatus::Pass, ".github/workflows/ci.yml"),
+            check(
+                "gitignore",
+                CheckStatus::Pass,
+                ".gitignore ignores the build artifacts",
+            ),
+            check(
+                "lockfiles",
+                CheckStatus::Fail,
+                "manifests without a lockfile: web/pack\u{1b}[31mage.json",
+            ),
+            check(
+                "tracked_files",
+                CheckStatus::NotApplicable,
+                "not a Git repository, or git is not available",
+            ),
+        ]);
+        report
+    }
+
     /// `sample()` con secretos: dos de alta confianza, uno de media y una supresión.
     pub(crate) fn sample_with_secrets() -> Report {
         use debtscope_core::{Confidence, Masked, SecretFinding, SecretReport};

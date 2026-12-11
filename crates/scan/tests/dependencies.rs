@@ -387,7 +387,11 @@ fn req_13_the_dependencies_do_not_depend_on_the_number_of_jobs() {
     write(dir.path(), "bad/package.json", b"{");
     let one = scan(dir.path(), &options(1)).unwrap();
     let eight = scan(dir.path(), &options(8)).unwrap();
-    assert_eq!(one, eight);
+    assert_eq!(one.outcomes, eight.outcomes);
+    assert_eq!(one.dependencies, eight.dependencies);
+    assert_eq!(one.secrets, eight.secrets);
+    assert_eq!(one.hygiene.paths, eight.hygiene.paths);
+    assert_eq!(one.hygiene.locks, eight.hygiene.locks);
     assert_eq!(one.dependencies.manifests.len(), 180);
     assert_eq!(one.dependencies.errors.len(), 1);
 }

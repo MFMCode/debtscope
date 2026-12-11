@@ -212,6 +212,12 @@ expression: render(&sample())
     },
     "findings": []
   },
+  "hygiene": {
+    "earned": 0,
+    "possible": 0,
+    "percent": 0.0,
+    "checks": []
+  },
   "history": {
     "status": "unavailable",
     "reason": "disabled"

@@ -15,6 +15,7 @@ pub mod assemble;
 pub mod cargo;
 pub mod gradle;
 mod location;
+pub mod locks;
 pub mod node;
 pub mod pin;
 pub mod pnpm;

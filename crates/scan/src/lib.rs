@@ -11,7 +11,10 @@ pub mod walk;
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 
-use debtscope_core::{DependencyReport, FileOutcome, SecretReport};
+use debtscope_core::{
+    DependencyReport, Ecosystem, FileOutcome, SecretReport, is_test_path, is_vendored_path,
+};
+use debtscope_deps::locks::{LockStatus, lock_status};
 use debtscope_deps::{ParsedFile, assemble::assemble};
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use rayon::prelude::*;
@@ -67,8 +70,37 @@ impl Default for ScanOptions {
 /// un límite propio de profundidad: no deben depender del valor por defecto de cada sistema.
 const WORKER_STACK_BYTES: usize = 4 * 1024 * 1024;
 
+/// El `.gitignore` de la raíz con sus reglas reales (negaciones, subcarpetas, anclajes), no
+/// una búsqueda de texto: lo usa la higiene para saber si se ignora el artefacto de cada
+/// ecosistema.
+#[derive(Debug, Clone)]
+pub struct RootGitignore(Gitignore);
+
+impl RootGitignore {
+    /// Si el `.gitignore` de la raíz ignora la ruta (relativa, con `/`) o alguna de sus
+    /// carpetas.
+    pub fn ignores(&self, relative: &str) -> bool {
+        self.0
+            .matched_path_or_any_parents(relative, false)
+            .is_ignore()
+    }
+}
+
+/// Lo que necesita la higiene y solo el recorrido conoce.
+#[derive(Debug, Clone)]
+pub struct HygieneScan {
+    /// Rutas de los archivos del repositorio, ordenadas, ocultos incluidos y sin las de
+    /// carpetas vendorizadas.
+    pub paths: Vec<String>,
+    /// Ecosistemas de los manifiestos del proyecto (sin los de carpetas de pruebas).
+    pub ecosystems: Vec<Ecosystem>,
+    /// Manifiestos que necesitan lockfile y los que no lo tienen.
+    pub locks: LockStatus,
+    pub gitignore: RootGitignore,
+}
+
 /// Lo que sale de recorrer un repositorio.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct ScanOutput {
     /// Resultado de cada archivo para el conteo, en el orden de las rutas; los errores de
     /// lectura del recorrido van al final.
@@ -79,6 +111,7 @@ pub struct ScanOutput {
     /// incluidos; no los excluidos por ruta, los de más de `max_file_size`, los que no son
     /// UTF-8, los binarios ni los que se declaran generados).
     pub secrets: SecretReport,
+    pub hygiene: HygieneScan,
 }
 
 /// Recorre `root` y procesa cada archivo en paralelo.
@@ -130,10 +163,34 @@ pub fn scan(root: &Path, options: &ScanOptions) -> Result<ScanOutput, ScanError>
     }
     extra.into_iter().for_each(&mut take_secrets);
     outcomes.extend(list.unreadable.into_iter().map(FileOutcome::Skipped));
+    let mut paths: Vec<String> = list
+        .files
+        .iter()
+        .chain(&list.extra)
+        .filter(|path| !is_vendored_path(path))
+        .cloned()
+        .collect();
+    paths.sort();
+    let dependencies = assemble(files, errors);
+    let locks = lock_status(&dependencies, &paths);
+    let mut ecosystems: Vec<Ecosystem> = dependencies
+        .manifests
+        .iter()
+        .filter(|manifest| !is_test_path(&manifest.path))
+        .map(|manifest| manifest.ecosystem)
+        .collect();
+    ecosystems.sort();
+    ecosystems.dedup();
     Ok(ScanOutput {
         outcomes,
-        dependencies: assemble(files, errors),
+        dependencies,
         secrets: SecretReport::new(findings, suppressed, examined),
+        hygiene: HygieneScan {
+            paths,
+            ecosystems,
+            locks,
+            gitignore: load_root_gitignore(root),
+        },
     })
 }
 
@@ -143,6 +200,13 @@ fn load_secret_ignore(root: &Path) -> Gitignore {
     let mut builder = GitignoreBuilder::new(root);
     let _ = builder.add(root.join(".debtscope-ignore"));
     builder.build().unwrap_or_else(|_| Gitignore::empty())
+}
+
+/// El `.gitignore` de la raíz. Sin él, o con líneas que no se entienden, no ignora nada.
+fn load_root_gitignore(root: &Path) -> RootGitignore {
+    let mut builder = GitignoreBuilder::new(root);
+    let _ = builder.add(root.join(".gitignore"));
+    RootGitignore(builder.build().unwrap_or_else(|_| Gitignore::empty()))
 }
 
 /// Recorre `root` y devuelve solo el resultado de cada archivo para el conteo.
