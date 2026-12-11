@@ -57,6 +57,7 @@ pub struct GitCli {
     root: PathBuf,
     program: OsString,
     timeout: Option<Duration>,
+    max_tracked_bytes: u64,
 }
 
 impl GitCli {
@@ -66,6 +67,7 @@ impl GitCli {
             root: root.into(),
             program: OsString::from("git"),
             timeout: None,
+            max_tracked_bytes: MAX_TRACKED_BYTES,
         }
     }
 
@@ -74,6 +76,14 @@ impl GitCli {
     #[must_use]
     pub fn with_timeout(mut self, timeout: Option<Duration>) -> Self {
         self.timeout = timeout;
+        self
+    }
+
+    /// Bytes máximos de la lista de archivos versionados (por defecto 32 MiB); una lista
+    /// mayor es un error, no una lista recortada.
+    #[must_use]
+    pub fn with_max_tracked_bytes(mut self, bytes: u64) -> Self {
+        self.max_tracked_bytes = bytes;
         self
     }
 
@@ -246,6 +256,7 @@ impl TrackedFiles for GitCli {
             _ => HistoryError::Unusable(one_line(&error.to_string())),
         })?;
 
+        let limit = self.max_tracked_bytes;
         let stderr = child.stderr.take();
         let stdout = child.stdout.take();
         let (sender, receiver) = mpsc::channel();
@@ -260,7 +271,7 @@ impl TrackedFiles for GitCli {
             scope.spawn(move || {
                 let mut bytes = Vec::new();
                 if let Some(stdout) = stdout {
-                    let _ = stdout.take(MAX_TRACKED_BYTES + 1).read_to_end(&mut bytes);
+                    let _ = stdout.take(limit + 1).read_to_end(&mut bytes);
                 }
                 let _ = sender.send(bytes);
             });
@@ -281,7 +292,7 @@ impl TrackedFiles for GitCli {
         let Some(output) = output else {
             return Err(HistoryError::TimedOut(self.timeout.unwrap_or_default()));
         };
-        if output.len() as u64 > MAX_TRACKED_BYTES {
+        if output.len() as u64 > limit {
             return Err(HistoryError::Unusable(
                 "the list of tracked files is too large".to_string(),
             ));
@@ -1123,5 +1134,21 @@ mod tests {
             control_ran,
             "la prueba no es válida: el control no ejecutó el programa"
         );
+    }
+
+    #[test]
+    fn req_16_a_list_of_exactly_the_limit_is_read_whole_and_one_byte_more_is_an_error() {
+        let repo = TestRepo::init();
+        repo.write("a.txt", "x");
+        repo.write("b.txt", "x");
+        repo.commit(1_700_000_000, ANA, "first");
+        // `a.txt\0b.txt\0` son 12 bytes.
+        let exact = GitCli::new(repo.path()).with_max_tracked_bytes(12);
+        assert_eq!(exact.tracked_files().unwrap(), ["a.txt", "b.txt"]);
+        let over = GitCli::new(repo.path()).with_max_tracked_bytes(11);
+        assert!(matches!(
+            over.tracked_files(),
+            Err(HistoryError::Unusable(_))
+        ));
     }
 }
