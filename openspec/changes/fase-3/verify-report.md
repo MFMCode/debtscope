@@ -1,25 +1,25 @@
 # Informe de verificación: fase 3
 
-Fase: complejidad cognitiva con `tree-sitter` (REQ-10 y REQ-11; REQ-12 pendiente). Referencias: [`proposal.md`](proposal.md), [`spec.md`](spec.md), [`design.md`](design.md) y [`tasks.md`](tasks.md).
+Fase: complejidad cognitiva con `tree-sitter` (REQ-10, REQ-11 y REQ-12). Referencias: [`proposal.md`](proposal.md), [`spec.md`](spec.md), [`design.md`](design.md) y [`tasks.md`](tasks.md).
 
-> **Estado de este informe.** Cubre los hitos **3.1** (motor, Rust, Python y TypeScript/JavaScript, informe, hotspots) y **3.2** (Java, Kotlin y Swift sin tocar el motor), es decir, las tareas T-01 a T-18. Las secciones marcadas como *pendiente* se completan en T-19 a T-23 (métricas extra, tamaño y tiempo de compilación por gramática, recalibración del umbral, rendimiento y ADR-0009).
+> **Estado de este informe.** Cubre los hitos **3.1** (motor, Rust, Python y TypeScript/JavaScript, informe, hotspots), **3.2** (Java, Kotlin y Swift sin tocar el motor) y las métricas extra del **3.3** (T-19). Las secciones marcadas como *pendiente* se completan en T-20 a T-23 (tamaño y tiempo de compilación por gramática, recalibración del umbral, rendimiento y ADR-0009).
 
 ## Resumen
 
 | Comprobación | Resultado |
 |---|---|
 | `just check` (formato, `clippy -D warnings` y pruebas, con todas las *features*) | Correcto |
-| Pruebas | **526 ejecutadas, 526 correctas**; 3 comparaciones en vivo ignoradas (`just oracle`, `just oracle-history`, `just differential`) |
+| Pruebas | **546 ejecutadas, 546 correctas**; 3 comparaciones en vivo ignoradas (`just oracle`, `just oracle-history`, `just differential`) |
 | `just grammars` (cada gramática sola y ninguna: clippy y pruebas de `structure`, `scan` y la CLI) | Correcto en las 8 entradas de la matriz |
 | `just deny` | Correcto; las siete gramáticas y `tree-sitter` son MIT |
 | Cobertura (`cargo llvm-cov`, todas las *features*) | **98,2 % de líneas**; `complexity` 100 %, `compile` 99,5 %, `engine` 97,6 %, `grammar` 96,4 %, `tables/mod` 100 % (las tablas por lenguaje marcan 0 %: son datos `static` evaluados en compilación; `language.rs` marca 77,9 % por el mismo artefacto, ya que sus únicas líneas sin ejecutar son las funciones `const fn` auxiliares) |
-| Mutación (`cargo-mutants`) | Sin supervivientes en `structure` (106 mutantes en la revisión del hito 3.1; el motor no ha cambiado desde entonces y se repitió en `grammar.rs` y `tables/mod.rs`), `core::complexity`, `core::report`, `core::history_report`, `core::language`, `scan::read`, `report::terminal` y `report::json`. Los *timeouts* son bucles infinitos provocados por el mutante |
+| Mutación (`cargo-mutants`) | Sin supervivientes en `structure` (106 mutantes en la revisión del hito 3.1, repetida con el motor tras T-19: 66 mutantes, 57 detectados, 8 no compilables y 1 *timeout*; y en `grammar.rs` y `tables/mod.rs`), `core::complexity`, `core::report`, `core::history_report`, `core::language`, `scan::read`, `report::terminal` y `report::json`. Los *timeouts* son bucles infinitos provocados por el mutante |
 | Oráculo de los ejemplos publicados (F3-SC-22) | Totales exactos en Rust, Python, TypeScript, Java y, para los siete primeros ejemplos, Kotlin y Swift; `save` en TypeScript y JavaScript |
 | Oráculo de conteo con `tokei` 15.0.0 | Coincidencia exacta en los corpus de Kotlin (23, 7, 5) y Swift (20, 5, 4) |
 | Sensibilidad de las tablas (se quita o altera **una fila** y se exige que algún caso falle) | 7 tablas, **155 modificaciones** (Rust 19, Python 15, TypeScript 26, JavaScript 26, Java 22, Kotlin 20, Swift 27): **154 detectadas**. La que no, `opaque: token_tree` de Rust, es una optimización y no una regla de puntuación: los *tokens* de una macro nunca coinciden con un nodo de la tabla, así que el valor es el mismo con y sin ella (medido: −18 % de tiempo en un archivo hostil de 1 MiB de macro). Los supervivientes de las primeras pasadas eran huecos del corpus y están cubiertos |
 | Entrada hostil (F3-SC-16) | Sin pánicos ni desbordes: 20 000 niveles de anidamiento en los 6 lenguajes y de 100 000 a 170 000 en Rust, Python, TypeScript, TSX y JavaScript, en un hilo de 256 KiB. Ningún archivo se acerca a los 5 s (medido en Rust: de 3 a 800 ms en *release*) |
 | Determinismo | JSON idéntico con `--jobs 1` y `--jobs 8` (e2e con 231 archivos: Rust, Python, TypeScript, JavaScript, shell y documentos) |
-| **Hito 3.2: diff del motor frente a `fase-3.1`** | **0 líneas** (ver más abajo) |
+| **Hito 3.2: diff del motor entre `fase-3.1` y `fase-3.2`** | **0 líneas** (ver más abajo) |
 | CI en tres sistemas | Último commit publicado (`c0f1520`, ejecución 18): **correcto en Linux, macOS y Windows**. Los commits posteriores (revisión del hito 3.1 e hito 3.2) **están pendientes de empujar** |
 
 ## Matriz de cumplimiento de requisitos
@@ -37,7 +37,7 @@ Los criterios son los de [`docs/spec.md`](../../../docs/spec.md), sección 4.3.
 | REQ-11 | 2. Percentil dentro de cada grupo | `req_11_complexity_percentiles_are_computed_inside_each_group`, `req_11_approximate_files_keep_their_own_percentile_group`, `req_11_a_short_but_complex_file_ranks_above_a_long_simple_one` | Cumple |
 | REQ-11 | 3. El informe marca cada archivo y resume el porcentaje estructural | `req_11_the_summary_counts_structural_approximate_and_partial_files`, `req_11_the_structural_percentage_is_rounded_to_one_decimal`, `req_11_complexity_is_serialized_per_file_in_the_summary_and_as_top_functions`, `req_11_the_complexity_in_the_output_follows_the_schema_and_ignores_the_number_of_jobs` | Cumple |
 | REQ-11 | 4. Markdown, JSON, YAML y TOML fuera del ranking | `req_11_data_files_have_no_complexity`, `req_11_data_files_have_history_and_authors_but_no_hotspot`, `req_11_only_markdown_json_yaml_and_toml_are_data` | Cumple |
-| REQ-12 | 1. Longitud y anidamiento máximo por función, sin alterar el score | — | **Pendiente (T-19, deseable)** |
+| REQ-12 | 1. Longitud y anidamiento máximo por función, sin alterar el score | `req_12_the_function_of_the_spec_has_three_nested_levels_in_every_language` y el resto de `req_12_*` de `crates/structure/tests/metrics.rs` (líneas, `else if`, cierres, `<module>`, el valor no cambia), `req_12_the_maximum_nesting_matches_the_reference` (8 lenguajes contra una referencia recursiva), `req_12_top_functions_carry_the_extra_metrics_of_their_function`, `req_12_the_extra_metrics_serialize_with_lines_only_when_there_are_some`, `req_12_the_extra_metrics_do_not_take_part_in_the_ranking`, `req_12_the_extra_metrics_of_the_worst_function_do_not_change_the_hotspots` y las deformaciones del esquema | **Cumple longitud y anidamiento; la complejidad ciclomática queda fuera de la fase** (la propuesta la excluye) |
 
 ## Hito 3.2: Java, Kotlin y Swift sin tocar el motor (F3-SC-23 y F3-SC-24)
 
@@ -45,8 +45,8 @@ Los tres lenguajes se añadieron **solo como filas de tabla** y su corpus. El mo
 
 | Comprobación | Resultado |
 |---|---|
-| `git diff fase-3.1 -- crates/structure/src/engine.rs crates/structure/src/compile.rs crates/structure/src/table.rs` | **Vacío (0 líneas)** |
-| `git log fase-3.1..HEAD -- <esos tres archivos>` | **Ningún commit** |
+| `git diff fase-3.1 fase-3.2 -- crates/structure/src/engine.rs crates/structure/src/compile.rs crates/structure/src/table.rs` | **Vacío (0 líneas)** |
+| `git log fase-3.1..fase-3.2 -- <esos tres archivos>` | **Ningún commit** (el hito 3.3 sí toca `engine.rs`, solo para REQ-12) |
 
 | Commit | Lenguaje | Código de producción que añade |
 |---|---|---|
@@ -96,7 +96,6 @@ Decisiones de modelado sin equivalente en SonarSource: los accesores y observado
 
 | Tarea | Qué falta |
 |---|---|
-| T-19 | Métricas extra por función (REQ-12), recortable |
 | T-20 | Tamaño del binario y tiempo de compilación por gramática en los tres sistemas (medición previa en macOS: Rust 1,2 MB, Python 0,5, TypeScript con TSX 3,0, JavaScript 0,5, Java 0,5, Kotlin 3,5, Swift 4,3; 13,4 MB con todas) |
 | T-21 | Recalibración del umbral de hotspot y efecto de contar el código de pruebas de Rust (D-03) |
 | T-22 | Rendimiento (RNF-01) con `ripgrep` y `cargo`; comparación informativa con `rust-code-analysis` |

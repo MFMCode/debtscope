@@ -103,6 +103,12 @@ fn line_of(node: Node<'_>) -> u32 {
     u32::try_from(node.start_position().row.saturating_add(1)).unwrap_or(u32::MAX)
 }
 
+/// Líneas que ocupa el nodo, de la primera a la última, ambas incluidas.
+fn lines_of(node: Node<'_>) -> u32 {
+    let (start, end) = (node.start_position().row, node.end_position().row);
+    u32::try_from(end.saturating_sub(start).saturating_add(1)).unwrap_or(u32::MAX)
+}
+
 /// El texto del nodo, acotado. Un nodo vacío (la recuperación de errores deja nodos
 /// ausentes, sin texto) no es un nombre: el esquema del informe exige al menos un carácter.
 fn text_of(node: Option<Node<'_>>, source: &str) -> Option<String> {
@@ -240,6 +246,8 @@ fn analyze_with(
             name: MODULE_NAME.to_string(),
             line: 1,
             value: 0,
+            lines: None,
+            max_nesting: 0,
         },
     }];
     let mut stack = vec![Frame {
@@ -280,6 +288,8 @@ fn analyze_with(
                         name: name_of(node, &function.names, source),
                         line: line_of(node),
                         value: 0,
+                        lines: Some(lines_of(node)),
+                        max_nesting: 0,
                     },
                 });
                 child_unit = units.len() - 1;
@@ -317,6 +327,9 @@ fn analyze_with(
             }));
             continue;
         }
+
+        let deepest = &mut units[child_unit].function.max_nesting;
+        *deepest = (*deepest).max(child_level);
 
         // Los hijos se apilan al revés para desapilarlos en orden de código.
         let first = stack.len();

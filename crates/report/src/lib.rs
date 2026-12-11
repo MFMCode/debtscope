@@ -81,6 +81,10 @@ pub(crate) mod fixtures {
                     name: name.to_string(),
                     line: *line,
                     value: *value,
+                    // Valores derivados y distintos de los demás campos, para que una
+                    // confusión entre ellos se note en las pruebas.
+                    lines: Some(u32::try_from(*value).unwrap() * 2 + 8),
+                    max_nesting: *value / 2 + 1,
                 },
             }),
             partial,

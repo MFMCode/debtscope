@@ -134,12 +134,14 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["path", "name", "line", "value"],
+        "required": ["path", "name", "line", "value", "max_nesting"],
         "properties": {
           "path": { "$ref": "#/$defs/relativePath" },
           "name": { "type": "string", "minLength": 1 },
           "line": { "type": "integer", "minimum": 1 },
-          "value": { "$ref": "#/$defs/count" }
+          "value": { "$ref": "#/$defs/count" },
+          "lines": { "$ref": "#/$defs/functionLines" },
+          "max_nesting": { "$ref": "#/$defs/maxNesting" }
         }
       }
     },
@@ -192,12 +194,23 @@
       "description": "Una unidad medida: función de nivel superior o <module>.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["name", "line", "value"],
+      "required": ["name", "line", "value", "max_nesting"],
       "properties": {
         "name": { "type": "string", "minLength": 1 },
         "line": { "type": "integer", "minimum": 1 },
-        "value": { "$ref": "#/$defs/count" }
+        "value": { "$ref": "#/$defs/count" },
+        "lines": { "$ref": "#/$defs/functionLines" },
+        "max_nesting": { "$ref": "#/$defs/maxNesting" }
       }
+    },
+    "functionLines": {
+      "description": "Líneas de la función, de la primera a la última. Ausente en <module>, que no es un bloque contiguo. Métrica informativa: no entra en ningún score.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "maxNesting": {
+      "description": "Nivel más profundo que alcanza la unidad; cada estructura o función anidada abre uno. Métrica informativa: no entra en ningún score.",
+      "$ref": "#/$defs/count"
     },
     "fileComplexity": {
       "description": "Complejidad cognitiva de un archivo de código: estructural con una gramática, o aproximada con las líneas de código y el motivo. Los archivos de datos no la llevan.",

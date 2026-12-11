@@ -363,6 +363,7 @@ DEBE dar 7.
 **Dado** la función del escenario F3-SC-03
 **Cuando** se calculan las métricas extra
 **Entonces** `worst` DEBERÍA incluir `lines` (de la primera a la última línea de la función, ambas incluidas) y `max_nesting` (el nivel más profundo alcanzado, aquí 3)
+**Y** DEBERÍAN estar también en cada entrada de `top_functions`; `lines` falta en `<module>`, que no es un bloque contiguo
 **Y** desactivarlas o cambiarlas NO DEBE alterar ningún `score`, `percentile` ni cuadrante.
 
 ## F3-SC-26: Calibración del umbral (spec 4.2, punto 8)

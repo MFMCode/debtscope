@@ -882,4 +882,35 @@ mod tests {
             Complexity::Approximate(77)
         );
     }
+
+    #[test]
+    fn req_12_the_extra_metrics_of_the_worst_function_do_not_change_the_hotspots() {
+        use crate::complexity::FunctionComplexity;
+        let worst = |lines, max_nesting| FileComplexity::Structural {
+            value: 9,
+            functions: 1,
+            worst: Some(FunctionComplexity {
+                name: "f".into(),
+                line: 1,
+                value: 9,
+                lines,
+                max_nesting,
+            }),
+            partial: false,
+        };
+        let commits = [commit(1, 1, ANA, &["a.rs", "b.rs"])];
+        let report = |a: FileComplexity, b: FileComplexity| {
+            build(
+                &[
+                    with_complexity("a.rs", 50, a),
+                    with_complexity("b.rs", 50, b),
+                ],
+                &commits,
+            )
+        };
+        assert_eq!(
+            report(worst(Some(3), 1), worst(Some(900), 7)),
+            report(worst(Some(900), 7), worst(None, 0))
+        );
+    }
 }

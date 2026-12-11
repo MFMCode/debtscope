@@ -96,7 +96,9 @@ expression: render(&sample_with_history())
         "worst": {
           "name": "parse",
           "line": 12,
-          "value": 5
+          "value": 5,
+          "lines": 18,
+          "max_nesting": 3
         },
         "partial": false
       }
@@ -114,7 +116,9 @@ expression: render(&sample_with_history())
         "worst": {
           "name": "read",
           "line": 4,
-          "value": 3
+          "value": 3,
+          "lines": 14,
+          "max_nesting": 2
         },
         "partial": true
       }
@@ -137,19 +141,25 @@ expression: render(&sample_with_history())
       "path": "src/main.rs",
       "name": "parse",
       "line": 12,
-      "value": 5
+      "value": 5,
+      "lines": 18,
+      "max_nesting": 3
     },
     {
       "path": "src/util/io.rs",
       "name": "read",
       "line": 4,
-      "value": 3
+      "value": 3,
+      "lines": 14,
+      "max_nesting": 2
     },
     {
       "path": "src/main.rs",
       "name": "run",
       "line": 30,
-      "value": 2
+      "value": 2,
+      "lines": 12,
+      "max_nesting": 2
     }
   ],
   "markers": [

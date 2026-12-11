@@ -295,13 +295,13 @@ El binario pasa de 2,3 a 5,5 MB con `gix`, se añaden 89 crates y unos 85 s de C
 | `crates/structure/src/compile.rs` | `d6b280a4745ff8f41f1aa9250f7292220ea726ba` |
 | `crates/structure/src/table.rs` | `1405f5105903f7faf46f18aecb941e90cd82a38b` |
 
-Comprobación del hito 3.2: `git diff fase-3.1 -- crates/structure/src/engine.rs crates/structure/src/compile.rs crates/structure/src/table.rs` debe salir vacío.
+Comprobación del hito 3.2: `git diff fase-3.1 fase-3.2 -- crates/structure/src/engine.rs crates/structure/src/compile.rs crates/structure/src/table.rs` debe salir vacío.
 
 **Estado.** Cumplido el mínimo imprescindible de la spec (fases 0 a 3 con tres lenguajes estructurales). Pendiente: CI de macOS con los últimos commits (los demás sistemas, en verde), el hito 3.2 (T-15 a T-18), métricas extra (T-19, recortable) y el cierre con mediciones (T-20 a T-23).
 
 ## Hito 3.2: Java, Kotlin y Swift sin tocar el motor (T-15 a T-18)
 
-**Resultado.** Los tres lenguajes se añadieron **solo como filas de tabla** y su corpus: el diff de `engine.rs`, `compile.rs` y `table.rs` frente a la etiqueta `fase-3.1` es de 0 líneas, y ningún commit posterior los toca. Cada lenguaje, un commit: Java `4601f67`, Kotlin `5292e68`, Swift `186d789`. Informe en `openspec/changes/fase-3/verify-report.md`.
+**Resultado.** Los tres lenguajes se añadieron **solo como filas de tabla** y su corpus: el diff de `engine.rs`, `compile.rs` y `table.rs` entre las etiquetas `fase-3.1` y `fase-3.2` es de 0 líneas. Cada lenguaje, un commit: Java `4601f67`, Kotlin `5292e68`, Swift `186d789`. Informe en `openspec/changes/fase-3/verify-report.md`.
 
 **Lo que resolvieron los corpus** (los riesgos que el diseño dejó abiertos):
 - **Java:** la gramática no tiene `switch_statement` (sentencia y expresión son `switch_expression`); el `else` es un *token* hijo del `if`; las etiquetas de `break` y `continue` son un hijo `identifier`.
@@ -320,3 +320,15 @@ Comprobación del hito 3.2: `git diff fase-3.1 -- crates/structure/src/engine.rs
 **Calidad.** 526 pruebas, `deny` correcto, matriz de gramáticas correcta en las 8 entradas, cobertura 98,2 %, mutación sin supervivientes en `grammar.rs`, `tables/mod.rs` y `core::language`.
 
 **Estado de la CI.** El último commit publicado (`c0f1520`) está en verde en Linux, macOS y Windows. Los commits posteriores (revisión del hito 3.1, hito 3.2 y T-18) están **pendientes de empujar**. Siguiente: T-19 (métricas extra, recortable), T-20 (tamaño y tiempo de compilación por gramática), T-21 (recalibración del umbral), T-22 (rendimiento) y T-23 (cierre y ADR-0009).
+
+## Métricas extra por función (T-19, REQ-12)
+
+**Resultado.** Cada función lleva `lines` (de la primera a la última línea, ambas incluidas; falta en `<module>`, que no es un bloque contiguo) y `max_nesting` (el nivel más profundo que alcanza), en `worst`, en `top` y en `top_functions`. El esquema sigue en la versión 3 (nada se ha publicado): `max_nesting` obligatorio, `lines` opcional. Ningún `score`, `percentile` ni cuadrante depende de ellos, y una prueba compara el historial de dos informes que solo difieren en esas métricas.
+
+**Cómo se hizo.** Pruebas primero: ejemplo de la spec (3 niveles en los 7 lenguajes), casos de líneas y de anidamiento (`else if` no profundiza, `else { if }` sí, cierres y funciones anidadas sí) y una propiedad que compara `max_nesting` con una referencia recursiva independiente en los 8 lenguajes. El motor guarda el mayor nivel de hijo de cada unidad al apilar los hijos (una línea) y calcula `lines` al abrir la unidad.
+
+**Una cosa que quité.** El primer `lines_of` descontaba la línea siguiente si el nodo acababa en la columna 0 (por si una gramática incluía el salto de línea final). La mutación dejó cinco supervivientes en ese guardia; lo medí en lugar de escribir una prueba para forzarlo: **ninguna de las siete gramáticas ni ningún archivo del corpus, las propiedades o las pruebas hostiles lo activaba**. Era código especulativo y lo borré.
+
+**Esta tarea modifica `engine.rs`.** La comprobación de cero líneas del hito 3.2 es entre `fase-3.1` y `fase-3.2` (ya cerrada y etiquetada); `engine.rs` cambia ahora por primera vez desde entonces, solo para REQ-12 (13 líneas de producción).
+
+**Calidad.** 546 pruebas, `deny` y matriz de gramáticas (8 entradas) correctos; mutación del motor (66 mutantes: 57 detectados, 8 no compilables, 1 *timeout* por bucle infinito) y de `core::complexity` y `core::report` (42: 33 detectados, 9 no compilables) sin supervivientes. REQ-12 añadido a `docs/implemented-requirements.txt`. La complejidad ciclomática queda fuera de la fase. Siguiente: T-20.

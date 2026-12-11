@@ -20,6 +20,14 @@ pub struct FunctionComplexity {
     /// Línea de inicio, desde 1.
     pub line: u32,
     pub value: u64,
+    /// Líneas desde la primera hasta la última de la función, ambas incluidas. No hay
+    /// para `<module>`, que no es un bloque contiguo. Métrica extra (REQ-12): no
+    /// interviene en ningún score.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lines: Option<u32>,
+    /// Nivel más profundo que alcanza la unidad: cada estructura o función anidada abre
+    /// uno. Métrica extra (REQ-12): no interviene en ningún score.
+    pub max_nesting: u64,
 }
 
 /// Mayor valor primero; a igualdad, la que empieza antes y después el nombre,
@@ -152,6 +160,8 @@ mod tests {
                 name: name.to_string(),
                 line,
                 value,
+                lines: Some(1),
+                max_nesting: 0,
             },
         }
     }
@@ -163,6 +173,8 @@ mod tests {
                 name: MODULE_NAME.to_string(),
                 line,
                 value,
+                lines: None,
+                max_nesting: 0,
             },
         }
     }
@@ -193,7 +205,9 @@ mod tests {
             Some(FunctionComplexity {
                 name: "c".into(),
                 line: 20,
-                value: 5
+                value: 5,
+                lines: Some(1),
+                max_nesting: 0
             })
         );
         assert!(!s.partial);
@@ -290,11 +304,56 @@ mod tests {
                 worst: Some(FunctionComplexity {
                     name: "a".into(),
                     line: 4,
-                    value: 7
+                    value: 7,
+                    lines: Some(1),
+                    max_nesting: 0
                 }),
                 partial: true,
             }
         );
+    }
+
+    #[test]
+    fn req_12_the_extra_metrics_serialize_with_lines_only_when_there_are_some() {
+        let function = FunctionComplexity {
+            name: "f".into(),
+            line: 3,
+            value: 5,
+            lines: Some(9),
+            max_nesting: 2,
+        };
+        assert_eq!(
+            serde_json::to_value(&function).unwrap(),
+            json!({"name": "f", "line": 3, "value": 5, "lines": 9, "max_nesting": 2})
+        );
+        let module = FunctionComplexity {
+            lines: None,
+            ..function
+        };
+        assert_eq!(
+            serde_json::to_value(&module).unwrap(),
+            json!({"name": "f", "line": 3, "value": 5, "max_nesting": 2})
+        );
+    }
+
+    #[test]
+    fn req_12_the_extra_metrics_do_not_take_part_in_the_ranking() {
+        // Mismo valor, línea y nombre: las métricas extra no desempatan ni reordenan.
+        let with = |lines: Option<u32>, nesting: u64| Unit {
+            kind: UnitKind::Function,
+            function: FunctionComplexity {
+                name: "f".into(),
+                line: 1,
+                value: 3,
+                lines,
+                max_nesting: nesting,
+            },
+        };
+        let a = FileStructure::from_units([with(Some(1), 9), func("g", 2, 3)], false);
+        let b = FileStructure::from_units([with(Some(50), 0), func("g", 2, 3)], false);
+        let names = |s: &FileStructure| s.top.iter().map(|f| f.name.clone()).collect::<Vec<_>>();
+        assert_eq!(names(&a), names(&b));
+        assert_eq!((a.value, a.functions), (b.value, b.functions));
     }
 
     #[test]
@@ -306,13 +365,16 @@ mod tests {
                 name: "parse".into(),
                 line: 12,
                 value: 5,
+                lines: Some(20),
+                max_nesting: 2,
             }),
             partial: false,
         };
         assert_eq!(
             serde_json::to_value(&structural).unwrap(),
             json!({"kind": "structural", "value": 7, "functions": 2,
-                   "worst": {"name": "parse", "line": 12, "value": 5}, "partial": false})
+                   "worst": {"name": "parse", "line": 12, "value": 5, "lines": 20, "max_nesting": 2},
+                   "partial": false})
         );
         let flat = FileComplexity::Structural {
             value: 0,

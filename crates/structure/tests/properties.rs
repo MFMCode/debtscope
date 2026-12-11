@@ -401,6 +401,34 @@ fn reference_else(orelse: &Else, level: u64) -> u64 {
     }
 }
 
+/// Nivel más profundo que alcanza el contenido de las estructuras (REQ-12): cada `if`,
+/// bucle y cierre abre un nivel, y las ramas `else` y `else if` quedan en el de su `if`.
+fn reference_depth(nodes: &[Node], level: u64) -> u64 {
+    nodes
+        .iter()
+        .map(|node| match node {
+            Node::Plain | Node::Logical(_) => 0,
+            Node::If(body, orelse) => (level + 1)
+                .max(reference_depth(body, level + 1))
+                .max(reference_else_depth(orelse, level)),
+            Node::Loop(_, body) | Node::Closure(body) => {
+                (level + 1).max(reference_depth(body, level + 1))
+            }
+        })
+        .max()
+        .unwrap_or(0)
+}
+
+fn reference_else_depth(orelse: &Else, level: u64) -> u64 {
+    match orelse {
+        Else::None => 0,
+        Else::Block(body) => (level + 1).max(reference_depth(body, level + 1)),
+        Else::If(body, rest) => (level + 1)
+            .max(reference_depth(body, level + 1))
+            .max(reference_else_depth(rest, level)),
+    }
+}
+
 /// Un lenguaje de los que se generan programas.
 trait Lang {
     const GRAMMAR: Grammar;
@@ -655,6 +683,23 @@ fn function_order_is_irrelevant<L: Lang>(
     Ok(())
 }
 
+fn max_nesting_matches_the_reference<L: Lang>(nodes: &[Node]) -> Result<(), TestCaseError> {
+    // Con un `if` final el valor es siempre positivo y la función aparece en `top`.
+    let source = L::wrapped(nodes, Wrap::TrailingIf);
+    let structure = match analyze_grammar(L::GRAMMAR, &source, &Limits::default()) {
+        Structure::Parsed(s) => s,
+        other => panic!("{other:?}"),
+    };
+    let function = structure.top.iter().find(|f| f.name != "<module>").unwrap();
+    prop_assert_eq!(
+        function.max_nesting,
+        reference_depth(nodes, 0).max(1),
+        "{}",
+        source
+    );
+    Ok(())
+}
+
 macro_rules! language_properties {
     ($module:ident, $feature:literal, $lang:ty) => {
         #[cfg(feature = $feature)]
@@ -675,6 +720,11 @@ macro_rules! language_properties {
                 #[test]
                 fn req_10_wrapping_in_a_structure_never_lowers_the_value(nodes in arb_nodes()) {
                     wrapping_never_lowers::<$lang>(&nodes)?;
+                }
+
+                #[test]
+                fn req_12_the_maximum_nesting_matches_the_reference(nodes in arb_nodes()) {
+                    max_nesting_matches_the_reference::<$lang>(&nodes)?;
                 }
 
                 #[test]

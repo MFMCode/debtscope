@@ -196,6 +196,8 @@ Orden de recorte, de primero a último: T-19 (métricas extra), T-16 (Kotlin), T
 - El esquema se actualiza dentro de la versión 3 (nada se ha publicado como *release*).
 - Si no hay tiempo, se recorta y se anota REQ-12 como parcial.
 
+**Hecho.** `lines` (`None` en `<module>`) y `max_nesting` en `FunctionComplexity` y `TopFunction`; esquema 3 con `max_nesting` obligatorio y `lines` opcional; decisión D-09. Este es el primer cambio de `engine.rs` desde `fase-3.2` (13 líneas de producción). Mutación del motor y de `core` sin supervivientes. La complejidad ciclomática queda fuera de la fase.
+
 ## T-20: Tamaño y tiempo de compilación por gramática
 
 **Qué.** Medición con `cargo build --timings` y con cada *feature* sola y todas juntas, en macOS y en la CI (Linux y Windows).

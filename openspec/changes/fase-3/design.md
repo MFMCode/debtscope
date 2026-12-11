@@ -35,7 +35,11 @@ Kotlin y Swift suman 7,8 de los 8,1 MB del hito 3.2. El tiempo de compilación e
 ## 2. Tipos de `core` (`core::complexity`)
 
 ```rust
-pub struct FunctionComplexity { pub name: String, pub line: u32, pub value: u64 }
+pub struct FunctionComplexity {
+    pub name: String, pub line: u32, pub value: u64,
+    pub lines: Option<u32>,   // REQ-12; None en <module>
+    pub max_nesting: u64,     // REQ-12
+}
 
 /// Resultado del motor para un archivo. Lo que sale de `structure`.
 pub struct FileStructure {
@@ -212,6 +216,7 @@ El corpus es el único sitio donde viven los totales esperados; los ejemplos del
 | D-06 | Una unidad sin nombre se llama `<anonymous>`, y `<module>` puede ser `worst` y aparecer en `top_functions` | Es una unidad como las demás; ocultarla escondería complejidad real (scripts Python, JavaScript sin funciones) |
 | D-07 | `Unavailable(Timeout)` descarta todo el archivo, aunque haya medio recorrido | Un valor a medias sería engañoso (RNF-06) |
 | D-08 | **Kotlin:** cualquier expresión con etiqueta (`run@ { … }`) suma 1 como un salto con etiqueta | En esta gramática `break@a`, `continue@a` y `run@ { … }` son el mismo nodo (`labeled_expression`, con `label` = `break@`) y la tabla no distingue por texto. Es la única forma de que los saltos con etiqueta de Kotlin sumen sin tocar el motor. Las lambdas con etiqueta (`lit@{ … }`) y `return@x` usan otros nodos y no suman. Se fija en el corpus (`labeledLambda`: 3 frente a 2 de SonarSource) |
+| D-09 | `lines` y `max_nesting` (REQ-12) se miden en el propio motor y viajan en `FunctionComplexity` y `TopFunction`; no entran en `rank`, en `top` ni en el hotspot | Medirlas aparte exigiría recorrer el árbol dos veces. `max_nesting` es el mayor nivel de hijo que alcanza la unidad (una `if` suelta da 1; `else if` no profundiza; las funciones anidadas y las lambdas sí). `lines` va de la primera a la última línea del nodo de la función; `<module>` no es un bloque contiguo y no lleva `lines` |
 
 | Riesgo de la gramática | Efecto | Qué se hace |
 |---|---|---|

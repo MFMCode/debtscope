@@ -125,6 +125,10 @@ pub struct TopFunction {
     pub name: String,
     pub line: u32,
     pub value: u64,
+    /// Métricas extra de la función (REQ-12); no intervienen en ningún score.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lines: Option<u32>,
+    pub max_nesting: u64,
 }
 
 /// Mayor valor primero y, a igualdad, ruta, línea y nombre: un orden total, para
@@ -200,6 +204,8 @@ pub fn build_report(outcomes: impl IntoIterator<Item = FileOutcome>, tool: ToolI
                             name: function.name.clone(),
                             line: function.line,
                             value: function.value,
+                            lines: function.lines,
+                            max_nesting: function.max_nesting,
                         }));
                         // Acota la memoria en repositorios enormes.
                         top_functions.sort_by(top_order);
@@ -599,6 +605,8 @@ mod tests {
                 name: name.to_string(),
                 line,
                 value,
+                lines: Some(1),
+                max_nesting: 0,
             },
         }
     }
@@ -648,7 +656,9 @@ mod tests {
                 worst: Some(FunctionComplexity {
                     name: "f".to_string(),
                     line: 3,
-                    value: 4
+                    value: 4,
+                    lines: Some(1),
+                    max_nesting: 0
                 }),
                 partial: false,
             })
@@ -719,6 +729,43 @@ mod tests {
     fn req_11_files_without_complexity_do_not_count_as_code_files() {
         let report = build_report(vec![coded("a.md", 3, None)], tool());
         assert_eq!(report.summary.complexity, ComplexitySummary::default());
+    }
+
+    #[test]
+    fn req_12_top_functions_carry_the_extra_metrics_of_their_function() {
+        let unit = Unit {
+            kind: UnitKind::Function,
+            function: FunctionComplexity {
+                name: "deep".to_string(),
+                line: 7,
+                value: 9,
+                lines: Some(12),
+                max_nesting: 4,
+            },
+        };
+        let module = Unit {
+            kind: UnitKind::Module,
+            function: FunctionComplexity {
+                name: "<module>".to_string(),
+                line: 1,
+                value: 2,
+                lines: None,
+                max_nesting: 1,
+            },
+        };
+        let report = build_report(
+            vec![coded("a.rs", 1, Some(parsed(vec![unit, module], false)))],
+            tool(),
+        );
+        let top = &report.top_functions;
+        assert_eq!(
+            (top[0].name.as_str(), top[0].lines, top[0].max_nesting),
+            ("deep", Some(12), 4)
+        );
+        assert_eq!(
+            (top[1].name.as_str(), top[1].lines, top[1].max_nesting),
+            ("<module>", None, 1)
+        );
     }
 
     #[test]

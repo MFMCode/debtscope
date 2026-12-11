@@ -64,11 +64,11 @@ fn req_04_analyze_prints_the_json_report_of_a_directory() {
             "files": [
                 {"path": "a.rs", "language": "Rust", "code": 1, "comments": 1, "blank": 0,
                  "complexity": {"kind": "structural", "value": 1, "functions": 1,
-                                "worst": {"name": "a", "line": 1, "value": 1}, "partial": false}},
+                                "worst": {"name": "a", "line": 1, "value": 1, "lines": 1, "max_nesting": 1}, "partial": false}},
                 {"path": "b.py", "language": "Python", "code": 0, "comments": 1, "blank": 0,
                  "complexity": {"kind": "structural", "value": 0, "functions": 0, "worst": null, "partial": false}}
             ],
-            "top_functions": [{"path": "a.rs", "name": "a", "line": 1, "value": 1}],
+            "top_functions": [{"path": "a.rs", "name": "a", "line": 1, "value": 1, "lines": 1, "max_nesting": 1}],
             "markers": [{"path": "a.rs", "line": 2, "kind": "todo", "text": "TODO: x"}],
             "skipped": [],
             "history": {"status": "unavailable", "reason": "not_a_repository"}

@@ -182,7 +182,8 @@ mod tests {
         assert_eq!(
             by_path("src/main.rs")["complexity"],
             json!({"kind": "structural", "value": 7, "functions": 2,
-                   "worst": {"name": "parse", "line": 12, "value": 5}, "partial": false})
+                   "worst": {"name": "parse", "line": 12, "value": 5, "lines": 18,
+                              "max_nesting": 3}, "partial": false})
         );
         assert_eq!(
             by_path("src/util/io.rs")["complexity"]["partial"],
@@ -201,9 +202,12 @@ mod tests {
         assert_eq!(
             value["top_functions"],
             json!([
-                {"path": "src/main.rs", "name": "parse", "line": 12, "value": 5},
-                {"path": "src/util/io.rs", "name": "read", "line": 4, "value": 3},
-                {"path": "src/main.rs", "name": "run", "line": 30, "value": 2},
+                {"path": "src/main.rs", "name": "parse", "line": 12, "value": 5,
+                 "lines": 18, "max_nesting": 3},
+                {"path": "src/util/io.rs", "name": "read", "line": 4, "value": 3,
+                 "lines": 14, "max_nesting": 2},
+                {"path": "src/main.rs", "name": "run", "line": 30, "value": 2,
+                 "lines": 12, "max_nesting": 2},
             ])
         );
     }
@@ -309,6 +313,36 @@ mod tests {
             (
                 "función con línea 0",
                 mutate(&|v| v["top_functions"][0]["line"] = json!(0)),
+            ),
+            (
+                "función sin max_nesting",
+                mutate(&|v| {
+                    v["top_functions"][0]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("max_nesting");
+                }),
+            ),
+            (
+                "función con 0 líneas",
+                mutate(&|v| v["top_functions"][0]["lines"] = json!(0)),
+            ),
+            (
+                "función con max_nesting negativo",
+                mutate(&|v| v["top_functions"][0]["max_nesting"] = json!(-1)),
+            ),
+            (
+                "worst sin max_nesting",
+                mutate(&|v| {
+                    v["files"][1]["complexity"]["worst"]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("max_nesting");
+                }),
+            ),
+            (
+                "worst con 0 líneas",
+                mutate(&|v| v["files"][1]["complexity"]["worst"]["lines"] = json!(0)),
             ),
             (
                 "función con ruta absoluta",
