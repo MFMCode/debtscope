@@ -154,7 +154,7 @@ Sin hallazgos en pánicos por *slicing*, en carreras ni en dependencia de `--job
 | Pruebas (`cargo test --workspace --all-features`) | **924 correctas**; `clippy -D warnings`, `just deny` y las pruebas de documentación correctos |
 | Mutación | `core::hygiene` 59 mutantes y `deps::locks` 20: **0 supervivientes** (un equivalente: `at > 0` frente a `>=` en `in_cargo_target`, que no cambia nada porque `/Cargo.toml` no puede estar versionado); `GitCli::tracked_files` y `base_command` 13 mutantes, con 5 supervivientes iniciales (el límite de lectura de 32 MiB y su frontera) que se mataron haciendo el límite configurable y probando su valor exacto; `scan` (`RootGitignore`) 3 y `evaluate_repository_hygiene` 6: sin supervivientes |
 | Determinismo (F4-SC-15) | Dependencias, secretos e higiene idénticos con `--jobs 1`, `3` y `8` (80 manifiestos, 40 hallazgos) |
-| Higiene de este repositorio | **7 de 9 (77,8 %)**: fallan `contributing` y `security`, carencias reales |
+| Higiene de este repositorio | **9 de 9 (100 %)** tras crear `CONTRIBUTING.md` y `SECURITY.md`; antes fallaban esas dos, carencias reales (7 de 9, 77,8 %) |
 
 ## Matriz de cumplimiento
 

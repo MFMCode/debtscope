@@ -461,3 +461,7 @@ Tres revisiones: el motor (agente de revisión), la integración (carreras, dete
 
 **Pendiente de empujar y ver en la CI:** unos 30 commits desde el último push. La CI de Windows y macOS no ha visto la lectura de archivos ocultos, las pruebas con permisos, el límite de 16 MiB de manifiestos ni `git ls-files` sobre sus rutas.
 
+## Higiene de este repositorio: 9 de 9
+
+Al cerrar la fase 4, `debtscope analyze .` daba 7 de 9 sobre su propio repositorio: faltaban `CONTRIBUTING.md` y `SECURITY.md`. A petición del usuario los creé: la guía recoge el método del proyecto (TDD con `req_NN_…`, datos sintéticos, mutación, Conventional Commits, `just check`) y la política usa el aviso privado de GitHub como canal, sin inventar un correo. Resultado: **9 de 9**. El plazo de respuesta de `SECURITY.md` es «mejor esfuerzo» a propósito: es un proyecto personal y no quise prometer una cifra que no puedo garantizar; el usuario puede cambiarlo.
+
