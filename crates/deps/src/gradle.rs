@@ -740,4 +740,13 @@ implementation(kotlin("stdlib"))
         assert_eq!(libraries(MAX_TOKEN).len(), 1);
         assert!(libraries(MAX_TOKEN + 1).is_empty());
     }
+
+    #[test]
+    fn req_13_an_escaped_quote_does_not_end_a_string_that_mentions_a_dependency() {
+        let declared = build(
+            "println(\"say \\\"implementation('g:inside:1')\\\" now\")\nimplementation('g:outside:2')\n",
+        );
+        let names: Vec<_> = declared.iter().map(|d| d.name.as_str()).collect();
+        assert_eq!(names, ["g:outside"]);
+    }
 }
