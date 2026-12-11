@@ -256,6 +256,8 @@ Cambio de modelo que salió de aquí: **los datos de un lockfile (`packages` y `
 - Tiempo y memoria de `ripgrep` y `cargo` con `--jobs 1` y `--jobs 8` frente a la fase 3, en la bitácora; el objetivo (que `cargo` no pase de 2 s con 8 hilos sin historia) se confirma o se renegocia con la medición.
 - Si leer todos los archivos cuesta demasiado, se decide aquí (por ejemplo, saltar por extensiones de datos conocidas).
 
+**Hecha** (sin commit propio; cifras en el informe de verificación del hito 4.2). Las reglas de alta confianza no dan ningún hallazgo en `ripgrep`, `cargo`, `tokio` ni este repositorio (1 428 archivos); leer todos los archivos no cuesta un tiempo apreciable (`cargo` con 8 hilos 0,51 → 0,54 s), así que no hace falta saltar extensiones.
+
 ## T-22: Entropía (recortable)
 
 **Qué.** La regla de la sección 2.1 de la spec: segmentación del nombre, referencias, entropía de Shannon y confianza media o baja.
