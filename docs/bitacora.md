@@ -332,3 +332,11 @@ Comprobación del hito 3.2: `git diff fase-3.1 fase-3.2 -- crates/structure/src/
 **Esta tarea modifica `engine.rs`.** La comprobación de cero líneas del hito 3.2 es entre `fase-3.1` y `fase-3.2` (ya cerrada y etiquetada); `engine.rs` cambia ahora por primera vez desde entonces, solo para REQ-12 (13 líneas de producción).
 
 **Calidad.** 546 pruebas, `deny` y matriz de gramáticas (8 entradas) correctos; mutación del motor (66 mutantes: 57 detectados, 8 no compilables, 1 *timeout* por bucle infinito) y de `core::complexity` y `core::report` (42: 33 detectados, 9 no compilables) sin supervivientes. REQ-12 añadido a `docs/implemented-requirements.txt`. La complejidad ciclomática queda fuera de la fase. Siguiente: T-20.
+
+## Fallo de la CI de Linux tras T-19: el plazo de 5 s no era una garantía (W-08)
+
+**Qué pasó.** La ejecución 20 (`c3000d0`) pasó en macOS y Windows y falló en Linux: `req_18_hostile_swift_files_finish_in_time_without_panicking` tardó 10,6 s en el caso de la función sin cerrar (límite de la prueba: 5 s de plazo + 5 s de margen). La ejecución anterior, con el mismo caso, había pasado.
+
+**Causa.** No era T-19 ni un ejecutor lento sin más. Midiendo en local, con `Limits` de 1 s, 3 s y 4,3 s el análisis tardaba 4,3 s igualmente: `tree-sitter` solo llama al control de progreso entre pasos, y al llegar al final del archivo la gramática de Swift cierra de golpe los ~150 000 niveles abiertos en un único paso de unos 3,4 s (en *debug*) sin ninguna llamada intermedia. En un ejecutor cargado, 2,5 veces más. El coste es lineal (en *release*, 1,6 s por MiB en Swift; Kotlin y Rust, unas ocho veces menos), así que con el tamaño máximo por defecto (1 MiB) está acotado, pero el plazo de 5 s no cubre ese paso si se sube `--max-file-size`.
+
+**Qué se hizo.** La prueba usa 256 KiB para ese caso (con el motivo en un comentario) y la limitación queda en el informe de verificación (W-08) y en el diseño (3.4). No toqué el motor: lo que habría que decidir, en T-22, es si descartar por tamaño antes de analizar. Estaba presumiendo en la bitácora y en el informe que el plazo era una garantía; no lo era para esta entrada.

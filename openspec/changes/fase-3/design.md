@@ -135,6 +135,8 @@ Dos controles contra un mismo *deadline* (`Instant::now() + per_file`):
 1. **Análisis:** `parse_with_options` con `ParseOptions::progress_callback`, que devuelve `ControlFlow::Break` al pasar el *deadline* (la API de `tree-sitter` 0.27; `set_timeout_micros` ya no existe).
 2. **Recorrido:** cada 4096 marcos se comprueba el reloj.
 
+**Límite conocido (W-08 del informe de verificación):** el control de progreso no se invoca durante la recuperación de errores del final del archivo, que en Swift con miles de niveles sin cerrar es un único paso largo y lineal en el tamaño; con el tamaño máximo por defecto (1 MiB) está acotado, no así con un `--max-file-size` mayor.
+
 Si salta cualquiera, el resultado es `Unavailable(Timeout)` y se descarta lo calculado. `Limits` entra por parámetro para poder probarlo con 0 ms sin depender de un archivo lento.
 
 `Parser` se crea por archivo (no es `Sync`, y rayon reparte archivos entre hilos). Si T-22 muestra que cuesta, se pasa a un `thread_local!` por gramática; el resultado no cambia.
