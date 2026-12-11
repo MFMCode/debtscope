@@ -312,4 +312,13 @@ mod tests {
             Some("line 9")
         );
     }
+
+    #[test]
+    fn req_13_the_manifest_limit_is_sixteen_mebibytes_and_the_limit_itself_is_read() {
+        assert_eq!(MAX_MANIFEST_BYTES, 16_777_216);
+        let padded = |size: usize| format!("{{}}{}", " ".repeat(size - 2));
+        assert!(parse(FileKind::PackageJson, &padded(MAX_MANIFEST_BYTES)).is_ok());
+        let error = parse(FileKind::PackageJson, &padded(MAX_MANIFEST_BYTES + 1)).unwrap_err();
+        assert_eq!(error.reason, DepErrorReason::TooLarge);
+    }
 }

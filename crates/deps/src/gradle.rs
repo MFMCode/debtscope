@@ -749,4 +749,11 @@ implementation(kotlin("stdlib"))
         let names: Vec<_> = declared.iter().map(|d| d.name.as_str()).collect();
         assert_eq!(names, ["g:outside"]);
     }
+
+    #[test]
+    fn req_13_an_unterminated_string_ends_with_its_line() {
+        let declared = build("println(\"never closed\nimplementation('g:next:1')\n");
+        let names: Vec<_> = declared.iter().map(|d| d.name.as_str()).collect();
+        assert_eq!(names, ["g:next"]);
+    }
 }
