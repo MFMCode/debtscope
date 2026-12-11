@@ -3,7 +3,7 @@
 //! Cada ecosistema tiene su gramática de requisitos: Cargo lee `1.2.3` como
 //! `^1.2.3`, npm no, y PEP 440 tiene `~=`. Por eso no hay una sola función.
 
-use debtscope_core::Pin;
+use debtscope_core::{DepSource, Pin};
 
 /// Requisito de una dependencia de Cargo (`version = "…"`).
 ///
@@ -34,9 +34,210 @@ fn is_full_version(version: &str) -> bool {
         && parts.next().is_none()
 }
 
+/// Clasificación de un requisito de npm.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NodeSpec {
+    pub source: DepSource,
+    /// El texto que se muestra: nunca una URL, que puede llevar credenciales.
+    pub requirement: Option<String>,
+    pub pin: Option<Pin>,
+}
+
+/// Qué es el requisito `spec` de una dependencia de `package.json`: una versión del
+/// registro, una ruta local, un repositorio de Git o una URL.
+pub fn node_spec(spec: &str) -> NodeSpec {
+    let spec = spec.trim();
+    let local_prefixes = [
+        "file:",
+        "link:",
+        "workspace:",
+        "portal:",
+        "./",
+        "../",
+        "/",
+        "~/",
+    ];
+    if local_prefixes.iter().any(|prefix| spec.starts_with(prefix)) {
+        return NodeSpec {
+            source: DepSource::Path,
+            requirement: None,
+            pin: None,
+        };
+    }
+    if let Some(alias) = spec.strip_prefix("npm:") {
+        // `npm:paquete@requisito`: manda el requisito; sin él, la última versión.
+        let pin = match alias.rfind('@').filter(|at| *at > 0) {
+            Some(at) => node_registry(&alias[at + 1..]),
+            None => Pin::Any,
+        };
+        return NodeSpec {
+            source: DepSource::Registry,
+            requirement: Some(spec.to_string()),
+            pin: Some(pin),
+        };
+    }
+    if is_git(spec) {
+        // Solo se conserva a qué punto apunta, no la URL.
+        let committish = spec.split_once('#').map(|(_, committish)| committish);
+        let pin = match committish {
+            Some(c) if c.starts_with("semver:") => Pin::Range,
+            Some(c) if c.len() == 40 && c.bytes().all(|b| b.is_ascii_hexdigit()) => Pin::Exact,
+            _ => Pin::Any,
+        };
+        return NodeSpec {
+            source: DepSource::Git,
+            requirement: committish.map(|c| format!("ref:{c}")),
+            pin: Some(pin),
+        };
+    }
+    if spec.starts_with("http://") || spec.starts_with("https://") {
+        return NodeSpec {
+            source: DepSource::Registry,
+            requirement: None,
+            pin: Some(Pin::Exact),
+        };
+    }
+    NodeSpec {
+        source: DepSource::Registry,
+        requirement: (!spec.is_empty()).then(|| spec.to_string()),
+        pin: Some(node_registry(spec)),
+    }
+}
+
+fn is_git(spec: &str) -> bool {
+    let prefixes = [
+        "git+",
+        "git://",
+        "git@",
+        "github:",
+        "gitlab:",
+        "bitbucket:",
+        "gist:",
+    ];
+    if prefixes.iter().any(|prefix| spec.starts_with(prefix)) {
+        return true;
+    }
+    // Abreviatura `usuario/repositorio`, con una referencia opcional tras `#`.
+    let name = spec.split('#').next().unwrap_or("");
+    let valid = |part: &str| {
+        !part.is_empty()
+            && part
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'.' | b'-'))
+    };
+    matches!(name.split_once('/'), Some((user, repo)) if valid(user) && valid(repo))
+}
+
+/// Requisito de una versión del registro de npm.
+///
+/// Es `Exact` una versión completa (`1.2.3`, `=1.2.3`, `v1.2.3`, con `-pre` y
+/// `+build`); `*`, `x`, `latest` y el texto vacío son `Any`; lo demás, incluidas las
+/// etiquetas como `next`, admite varias versiones.
+pub fn node_registry(spec: &str) -> Pin {
+    let spec = spec.trim();
+    if spec.is_empty()
+        || spec == "*"
+        || spec.eq_ignore_ascii_case("x")
+        || spec.eq_ignore_ascii_case("latest")
+    {
+        return Pin::Any;
+    }
+    let version = spec.strip_prefix('=').unwrap_or(spec);
+    let version = version.strip_prefix('v').unwrap_or(version);
+    if is_semver(version) {
+        Pin::Exact
+    } else {
+        Pin::Range
+    }
+}
+
+/// `x.y.z` con `-prerelease` y `+build` opcionales, ambos no vacíos.
+fn is_semver(version: &str) -> bool {
+    let (rest, build) = match version.split_once('+') {
+        Some((rest, build)) => (rest, Some(build)),
+        None => (version, None),
+    };
+    let (core, pre) = match rest.split_once('-') {
+        Some((core, pre)) => (core, Some(pre)),
+        None => (rest, None),
+    };
+    let identifiers = |part: &str| {
+        !part.is_empty()
+            && part
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
+    };
+    is_full_version(core) && pre.is_none_or(identifiers) && build.is_none_or(identifiers)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn req_13_node_aliases_and_git_references_are_classified_by_what_they_point_to() {
+        let pin = |spec: &str| node_spec(spec).pin;
+        assert_eq!(pin("npm:other@1.0.0"), Some(Pin::Exact));
+        assert_eq!(pin("npm:@scope/pkg@1.0.0"), Some(Pin::Exact));
+        assert_eq!(pin("npm:other@^1.0.0"), Some(Pin::Range));
+        assert_eq!(pin("npm:other"), Some(Pin::Any));
+        // El arroba de un nombre con ámbito no separa un requisito.
+        assert_eq!(pin("npm:@scope/pkg"), Some(Pin::Any));
+        let sha = "0123456789abcdef0123456789abcdef01234567";
+        assert_eq!(pin(&format!("github:u/r#{sha}")), Some(Pin::Exact));
+        // Ni una referencia corta ni una de 40 caracteres que no sea hexadecimal fijan nada.
+        assert_eq!(pin("github:u/r#abc1234"), Some(Pin::Any));
+        assert_eq!(
+            pin(&format!("github:u/r#{}", "z".repeat(40))),
+            Some(Pin::Any)
+        );
+        assert_eq!(
+            pin(&format!("github:u/r#{}", "a".repeat(41))),
+            Some(Pin::Any)
+        );
+        assert_eq!(pin("github:u/r"), Some(Pin::Any));
+        assert_eq!(node_spec("  ").requirement, None);
+        assert_eq!(node_spec("^1").requirement.as_deref(), Some("^1"));
+    }
+
+    #[test]
+    fn req_13_node_registry_requirements_are_classified() {
+        for exact in [
+            "1.2.3",
+            "=1.2.3",
+            "v1.2.3",
+            "1.2.3-beta.1",
+            "1.2.3+build.5",
+            "10.20.30",
+            " 1.2.3 ",
+        ] {
+            assert_eq!(node_registry(exact), Pin::Exact, "{exact}");
+        }
+        for range in [
+            "^1.2.3",
+            "~1.2",
+            ">=1 <2",
+            "1.x",
+            "1.2.x",
+            "1",
+            "1.2",
+            "1.2.3 - 2.0.0",
+            "1 || 2",
+            "next",
+            "beta",
+            ">1.0.0",
+            "<=2",
+            "1.2.3.4",
+            "^1.2.3-beta",
+            "1.2.3-",
+            "v1.2",
+        ] {
+            assert_eq!(node_registry(range), Pin::Range, "{range}");
+        }
+        for any in ["*", "x", "X", "latest", "", "  ", "LATEST"] {
+            assert_eq!(node_registry(any), Pin::Any, "{any:?}");
+        }
+    }
 
     #[test]
     fn req_13_cargo_requirements_are_exact_only_with_a_single_full_equals() {

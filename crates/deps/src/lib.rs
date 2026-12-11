@@ -13,6 +13,7 @@ use debtscope_core::{DepError, DepErrorReason, Dependency};
 
 pub mod cargo;
 mod location;
+pub mod node;
 pub mod pin;
 
 /// Qué clase de archivo es, según su nombre.
@@ -20,6 +21,8 @@ pub mod pin;
 pub enum FileKind {
     CargoToml,
     CargoLock,
+    PackageJson,
+    PackageLock,
 }
 
 /// Reconoce un manifiesto o un lockfile por el nombre de su archivo (la última
@@ -28,6 +31,8 @@ pub fn classify(path: &str) -> Option<FileKind> {
     match path.rsplit('/').next()? {
         "Cargo.toml" => Some(FileKind::CargoToml),
         "Cargo.lock" => Some(FileKind::CargoLock),
+        "package.json" => Some(FileKind::PackageJson),
+        "package-lock.json" => Some(FileKind::PackageLock),
         _ => None,
     }
 }
@@ -123,6 +128,8 @@ pub fn parse(kind: FileKind, text: &str) -> Result<Parsed, ParseError> {
     match kind {
         FileKind::CargoToml => cargo::parse_manifest(text).map(Parsed::Manifest),
         FileKind::CargoLock => cargo::parse_lock(text).map(Parsed::Lock),
+        FileKind::PackageJson => node::parse_manifest(text).map(Parsed::Manifest),
+        FileKind::PackageLock => node::parse_lock(text).map(Parsed::Lock),
     }
 }
 
@@ -135,6 +142,11 @@ mod tests {
         assert_eq!(classify("Cargo.toml"), Some(FileKind::CargoToml));
         assert_eq!(classify("crates/a/Cargo.toml"), Some(FileKind::CargoToml));
         assert_eq!(classify("Cargo.lock"), Some(FileKind::CargoLock));
+        assert_eq!(classify("package.json"), Some(FileKind::PackageJson));
+        assert_eq!(
+            classify("web/package-lock.json"),
+            Some(FileKind::PackageLock)
+        );
         for other in [
             "cargo.toml",
             "Cargo.toml.bak",
