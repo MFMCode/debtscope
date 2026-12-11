@@ -38,7 +38,7 @@ pub struct Manifest {
     pub ecosystem: Ecosystem,
     pub partial: bool,                           // Gradle y Swift
     pub lockfile: Option<String>,
-    pub declared: Vec<Dependency>,               // orden de declaración, sin repetir (nombre, kind)
+    pub declared: Vec<Dependency>,               // por sección y nombre, sin repetir (nombre, kind)
     pub locked_packages: u64,
     pub duplicates: Vec<Duplicate>,              // { name, versions: Vec<String> }
 }

@@ -1,4 +1,171 @@
 //! Lectores de manifiestos y lockfiles de dependencias.
 //!
 //! Reciben texto y devuelven valores: no abren archivos, no ejecutan nada y no
-//! hacen red (REQ-13.4 y REQ-19.1).
+//! hacen red (REQ-13.4 y REQ-19.1). Un fallo de lectura nunca incluye texto del
+//! archivo, solo una categoría y, si se conoce, la línea y la columna: lo que
+//! cuentan los mensajes de los analizadores podría ser un secreto.
+
+#![forbid(unsafe_code)]
+
+use std::collections::BTreeMap;
+
+use debtscope_core::{DepError, DepErrorReason, Dependency};
+
+pub mod cargo;
+mod location;
+pub mod pin;
+
+/// Qué clase de archivo es, según su nombre.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FileKind {
+    CargoToml,
+    CargoLock,
+}
+
+/// Reconoce un manifiesto o un lockfile por el nombre de su archivo (la última
+/// parte de la ruta, distinguiendo mayúsculas).
+pub fn classify(path: &str) -> Option<FileKind> {
+    match path.rsplit('/').next()? {
+        "Cargo.toml" => Some(FileKind::CargoToml),
+        "Cargo.lock" => Some(FileKind::CargoLock),
+        _ => None,
+    }
+}
+
+/// Por qué falló una lectura. No lleva texto del archivo.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParseError {
+    pub reason: DepErrorReason,
+    pub line: Option<u32>,
+    pub column: Option<u32>,
+}
+
+impl ParseError {
+    pub(crate) fn malformed() -> Self {
+        Self {
+            reason: DepErrorReason::Malformed,
+            line: None,
+            column: None,
+        }
+    }
+
+    pub(crate) fn unsupported_version() -> Self {
+        Self {
+            reason: DepErrorReason::UnsupportedVersion,
+            line: None,
+            column: None,
+        }
+    }
+
+    /// El error del informe para el archivo `path`.
+    pub fn into_dep_error(self, path: &str) -> DepError {
+        let detail = match (self.line, self.column) {
+            (Some(line), Some(column)) => Some(format!("line {line}, column {column}")),
+            (Some(line), None) => Some(format!("line {line}")),
+            _ => None,
+        };
+        DepError {
+            path: path.to_string(),
+            reason: self.reason,
+            detail,
+        }
+    }
+}
+
+/// Lo que se lee de un manifiesto.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ParsedManifest {
+    /// Nombre del paquete, si el manifiesto define uno (no lo tiene un
+    /// *workspace* virtual).
+    pub package: Option<String>,
+    /// Dependencias directas, por sección y, dentro de ella, por nombre.
+    pub declared: Vec<Dependency>,
+    /// Posiciones de `declared` cuyo requisito hay que tomar del
+    /// `workspace.dependencies` de un manifiesto ancestro.
+    pub inherited: Vec<usize>,
+    /// `workspace.dependencies` por el nombre con el que se heredan.
+    pub workspace: BTreeMap<String, Dependency>,
+}
+
+/// Un paquete del lockfile.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LockedPackage {
+    pub name: String,
+    pub version: String,
+}
+
+/// Las versiones que el lockfile fija a las dependencias directas de un proyecto.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LockedProject {
+    /// Cómo se reconoce el proyecto: el nombre del paquete en Cargo, la carpeta
+    /// relativa al lockfile en Node.
+    pub key: String,
+    /// Dependencia → versión. Solo las que el lockfile resuelve sin ambigüedad.
+    pub resolved: BTreeMap<String, String>,
+}
+
+/// Lo que se lee de un lockfile.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ParsedLock {
+    /// Todos los paquetes, directos y transitivos.
+    pub packages: Vec<LockedPackage>,
+    pub projects: Vec<LockedProject>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Parsed {
+    Manifest(ParsedManifest),
+    Lock(ParsedLock),
+}
+
+/// Lee `text` como un archivo de la clase `kind`.
+pub fn parse(kind: FileKind, text: &str) -> Result<Parsed, ParseError> {
+    match kind {
+        FileKind::CargoToml => cargo::parse_manifest(text).map(Parsed::Manifest),
+        FileKind::CargoLock => cargo::parse_lock(text).map(Parsed::Lock),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn req_13_files_are_classified_by_their_exact_name() {
+        assert_eq!(classify("Cargo.toml"), Some(FileKind::CargoToml));
+        assert_eq!(classify("crates/a/Cargo.toml"), Some(FileKind::CargoToml));
+        assert_eq!(classify("Cargo.lock"), Some(FileKind::CargoLock));
+        for other in [
+            "cargo.toml",
+            "Cargo.toml.bak",
+            "MyCargo.toml",
+            "Cargo.tom",
+            "src/Cargo",
+        ] {
+            assert_eq!(classify(other), None, "{other}");
+        }
+    }
+
+    #[test]
+    fn req_13_an_error_reports_only_the_category_and_the_position() {
+        let error = ParseError {
+            reason: DepErrorReason::Malformed,
+            line: Some(3),
+            column: Some(7),
+        };
+        let reported = error.into_dep_error("a/Cargo.toml");
+        assert_eq!(reported.path, "a/Cargo.toml");
+        assert_eq!(reported.reason, DepErrorReason::Malformed);
+        assert_eq!(reported.detail.as_deref(), Some("line 3, column 7"));
+        let bare = ParseError::unsupported_version().into_dep_error("x");
+        assert_eq!(bare.detail, None);
+        let line_only = ParseError {
+            line: Some(9),
+            ..ParseError::malformed()
+        };
+        assert_eq!(
+            line_only.into_dep_error("x").detail.as_deref(),
+            Some("line 9")
+        );
+    }
+}

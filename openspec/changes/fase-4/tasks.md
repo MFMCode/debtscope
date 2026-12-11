@@ -42,6 +42,8 @@ Orden de recorte, de primero a último: T-29 y T-30 (`--online`), T-12 y T-13 (G
 - Un `Cargo.toml` truncado da `Malformed` con línea y columna, **sin texto**.
 - `Cargo.lock`: paquetes, y la lista `dependencies` del paquete raíz con y sin versión.
 
+**Hecho.** `deps`: `FileKind`, `classify`, `parse`, los tipos `ParsedManifest` y `ParsedLock` (con `LockedProject`, que da las versiones que el lockfile fija a las directas de cada proyecto), `pin::cargo_requirement`, `cargo::{parse_manifest, parse_lock}` y `line_column`. 28 pruebas (2 propiedades de «nunca entra en pánico»). Mutación: 58 mutantes, 48 detectados, 9 no compilables y 1 *timeout* (un bucle infinito del mutante), sin supervivientes. Decisiones: (1) el orden de `declared` es por sección (`dependencies`, `dev-dependencies`, `build-dependencies`) y nombre, no el de declaración (`toml` entrega las claves ordenadas), determinista de todas formas; (2) **la URL de una dependencia `git` no llega a ningún campo** (puede llevar credenciales): el requisito es `rev:…`, `tag:…` o `branch:…`, con una prueba que lo comprueba; (3) se aceptan las versiones 1 a 4 de `Cargo.lock`, y una 5 es `UnsupportedVersion`.
+
 ## T-04: Node: `package.json` y `package-lock.json`
 
 **Qué.** `parse` de `package.json` y `package-lock.json` (formatos 1, 2 y 3) y la clasificación de `pin` de Node.

@@ -25,7 +25,7 @@ Solo se lee **texto**. Nunca se ejecuta un gestor de paquetes, un script de comp
 ### 1.2 Qué se informa de cada manifiesto
 
 - `path`, `ecosystem`, `partial` (verdadero siempre en Gradle y Swift, falso en el resto), `lockfile` (ruta o ausente).
-- `declared`: las dependencias **directas**, cada una con `name`, `requirement` (el texto declarado), `kind` (`runtime`, `dev`, `build`, `optional` o `peer`), `source` (`registry`, `path` o `git`), `pin` y `resolved`.
+- `declared`: las dependencias **directas**, cada una con `name`, `requirement` (el texto declarado; en las dependencias `git` solo `rev:…`, `tag:…` o `branch:…`, nunca la URL, que puede llevar credenciales), `kind` (`runtime`, `dev`, `build`, `optional` o `peer`), `source` (`registry`, `path` o `git`), `pin` y `resolved`.
 - `locked_packages`: el total de paquetes del lockfile (las transitivas solo se cuentan).
 - `duplicates`: los paquetes con **dos o más versiones distintas** en el mismo lockfile, con sus versiones ordenadas.
 
