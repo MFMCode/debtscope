@@ -129,11 +129,12 @@ pub fn parse_catalog(text: &str) -> Result<ParsedManifest, ParseError> {
     })
 }
 
-/// El texto de una versión: una cadena o una tabla con `strictly`, `require` o `prefer`.
+/// El texto de una versión: una cadena o una tabla con `strictly` o `require`. Un
+/// `prefer` solo es una preferencia blanda: no restringe la versión y no se lee.
 fn rich_version(value: &Value) -> Option<&str> {
     match value {
         Value::String(version) => Some(version),
-        Value::Table(table) => ["strictly", "require", "prefer"]
+        Value::Table(table) => ["strictly", "require"]
             .iter()
             .find_map(|key| table.get(*key).and_then(Value::as_str)),
         _ => None,
@@ -755,5 +756,80 @@ implementation(kotlin("stdlib"))
         let declared = build("println(\"never closed\nimplementation('g:next:1')\n");
         let names: Vec<_> = declared.iter().map(|d| d.name.as_str()).collect();
         assert_eq!(names, ["g:next"]);
+    }
+
+    #[test]
+    fn req_13_a_prefer_only_version_does_not_pin_anything() {
+        let catalog = parse_catalog(
+            "[libraries]\nsoft = { module = \"g:soft\", version = { prefer = \"1.5\" } }\nhard = { module = \"g:hard\", version = { strictly = \"2.0\", prefer = \"1.5\" } }\n",
+        )
+        .unwrap()
+        .catalog;
+        let by_name = |name: &str| catalog.iter().find(|e| e.name == name).unwrap();
+        assert_eq!(
+            (by_name("g:soft").requirement.clone(), by_name("g:soft").pin),
+            (None, None)
+        );
+        assert_eq!(by_name("g:hard").requirement.as_deref(), Some("2.0"));
+    }
+
+    fn declared_names(text: &str) -> Vec<String> {
+        let mut names: Vec<String> = build(text).into_iter().map(|d| d.name).collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn req_13_comments_hide_what_they_mention_in_a_build_file() {
+        let real = "implementation('g:real:1')";
+        let hidden = "implementation('g:hidden:2')";
+        for text in [
+            format!("// {hidden}\n{real}"),
+            format!("/* {hidden} */ {real}"),
+            format!("/*\n{hidden}\n*/\n{real}"),
+            format!("val a = 4 / 2 // {hidden}\n{real}"),
+            format!("println(\"// {hidden}\")\n{real}"),
+        ] {
+            assert_eq!(declared_names(&text), ["g:real"], "{text}");
+        }
+        assert!(declared_names(&format!("/* {hidden}")).is_empty());
+        assert!(declared_names(&format!("// {hidden}")).is_empty());
+    }
+
+    #[test]
+    fn req_13_the_argument_forms_of_a_configuration_are_all_read() {
+        for text in [
+            "implementation('g:a:1')",
+            "implementation 'g:a:1'",
+            "implementation( 'g:a:1' )",
+            "implementation(\n  'g:a:1')",
+            "implementation(platform('g:a:1'))",
+            "implementation(enforcedPlatform(\"g:a:1\"))",
+            "implementation(platform(\n 'g:a:1'))",
+        ] {
+            assert_eq!(declared_names(text), ["g:a"], "{text}");
+        }
+        for text in [
+            "implementation(lombok)",
+            "implementation(libs)",
+            "implementation(libs.)",
+            "implementation(project(':a'))",
+            "implementation 42",
+            "implementation",
+            "implementation(",
+            "implementation('g:a:1",
+        ] {
+            assert!(declared_names(text).is_empty(), "{text}");
+        }
+        assert_eq!(
+            declared_names("implementation(libs.a.b.get())\nimplementation libs.c"),
+            ["libs.a.b", "libs.c"]
+        );
+    }
+
+    #[test]
+    fn req_13_a_member_call_is_not_a_configuration() {
+        assert!(declared_names("config.implementation('g:a:1')").is_empty());
+        assert_eq!(declared_names("x.y\nimplementation('g:a:1')"), ["g:a"]);
     }
 }

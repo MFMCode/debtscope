@@ -41,7 +41,7 @@ pub(crate) fn is_registry_version(version: &str) -> bool {
 
 /// Tamaño máximo, en bytes, de un manifiesto o lockfile. Es mayor que el límite general
 /// de archivos porque un `package-lock.json` supera con facilidad 1 MiB. `scan` lo comprueba
-/// antes de leer el archivo y `parse` lo vuelve a comprobar.
+/// tras una lectura acotada a este tamaño más un byte y `parse` lo vuelve a comprobar.
 pub const MAX_MANIFEST_BYTES: usize = 16 * 1024 * 1024;
 
 /// Qué clase de archivo es, según su nombre.

@@ -221,7 +221,7 @@ fn call(text: &str, start: usize) -> (Option<Dependency>, usize) {
     while at < limit {
         match bytes[at] {
             b'/' if bytes.get(at + 1) == Some(&b'/') => {
-                at += bytes[at..]
+                at += bytes[at..limit]
                     .iter()
                     .position(|&b| b == b'\n')
                     .unwrap_or(limit - at);
@@ -823,5 +823,111 @@ let multi = """
             let _ = parse_package(&text);
             let _ = parse_resolved(&text);
         }
+    }
+
+    #[test]
+    fn req_13_calls_that_open_a_comment_without_closing_are_read_in_linear_time() {
+        let text = format!(".package(//{}", "x".repeat(MAX_CALL)).repeat(4_000);
+        let started = std::time::Instant::now();
+        assert!(parse_package(&text).declared.is_empty());
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(5),
+            "{:?}",
+            started.elapsed()
+        );
+    }
+
+    fn names(text: &str) -> Vec<(String, Option<String>)> {
+        package(text)
+            .into_iter()
+            .map(|d| (d.name, d.requirement))
+            .collect()
+    }
+
+    fn pkg(name: &str, argument: &str) -> String {
+        format!(".package(url: \"https://github.com/o/{name}\", {argument})")
+    }
+
+    #[test]
+    fn req_13_comments_and_strings_between_packages_hide_what_they_mention() {
+        let real = pkg("real", "from: \"1.0.0\"");
+        let commented = pkg("commented", "from: \"9.0.0\"");
+        for text in [
+            format!("// {commented}\n{real}"),
+            format!("/* {commented} */{real}"),
+            format!("/*\n{commented}\n*/\n{real}"),
+            format!(
+                "let s = \"{} \\\" {}\"\n{real}",
+                "x",
+                commented.replace('"', "\\\"")
+            ),
+            format!("let a = 4 / 2 // {commented}\n{real}"),
+        ] {
+            let found = names(&text);
+            assert_eq!(found.len(), 1, "{text}: {found:?}");
+            assert_eq!(
+                found[0],
+                ("real".to_string(), Some("from:1.0.0".to_string()))
+            );
+        }
+        assert!(names(&format!("// {commented}")).is_empty());
+        assert!(names(&format!("/* {commented}")).is_empty());
+    }
+
+    #[test]
+    fn req_13_comments_inside_a_call_do_not_change_what_it_declares() {
+        for argument in [
+            "// exact: \"9.9.9\"\n from: \"1.0.0\"",
+            "/* exact: \"9.9.9\" */ from: \"1.0.0\"",
+            "from: \"1.0.0\" // exact: \"9.9.9\"\n",
+            "from: /* ) */ \"1.0.0\"",
+            "from: \"1.0.0\" /* trailing",
+        ] {
+            let found = names(&pkg("inside", argument));
+            let expected = if argument.ends_with("trailing") {
+                vec![]
+            } else {
+                vec![("inside".to_string(), Some("from:1.0.0".to_string()))]
+            };
+            assert_eq!(found, expected, "{argument}");
+        }
+        assert!(names(&pkg("open", "/* never closed from: \"1.0.0\"")).is_empty());
+        assert!(names(&pkg("open", "// no newline from: \"1.0.0\")")).is_empty());
+    }
+
+    #[test]
+    fn req_13_the_first_requirement_of_a_call_wins() {
+        assert_eq!(
+            names(&pkg("a", "from: \"1.0.0\", exact: \"2.0.0\"")),
+            [("a".to_string(), Some("from:1.0.0".to_string()))]
+        );
+        assert_eq!(
+            names(&pkg("a", "exact: \"2.0.0\", from: \"1.0.0\"")),
+            [("a".to_string(), Some("exact:2.0.0".to_string()))]
+        );
+        assert_eq!(
+            names(&pkg("a", ".exact(\"2.0.0\"), from: \"1.0.0\"")),
+            [("a".to_string(), Some("exact:2.0.0".to_string()))]
+        );
+        assert_eq!(
+            names(&pkg("a", "\"1.0.0\"..<\"2.0.0\", from: \"5.0.0\"")),
+            [("a".to_string(), Some("1.0.0..<2.0.0".to_string()))]
+        );
+        assert_eq!(
+            names(&pkg("a", "from: \"5.0.0\", \"1.0.0\"..<\"2.0.0\"")),
+            [("a".to_string(), Some("from:5.0.0".to_string()))]
+        );
+    }
+
+    #[test]
+    fn req_13_an_open_ended_range_keeps_its_one_bound() {
+        assert_eq!(
+            names(&pkg("lo", "\"1.0.0\"...")),
+            [("lo".to_string(), Some("1.0.0...".to_string()))]
+        );
+        assert_eq!(
+            names(&pkg("hi", "...\"2.0.0\"")),
+            [("hi".to_string(), Some("...2.0.0".to_string()))]
+        );
     }
 }

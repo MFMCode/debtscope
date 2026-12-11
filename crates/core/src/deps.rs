@@ -55,7 +55,9 @@ pub enum Pin {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Dependency {
     pub name: String,
-    /// El texto declarado, tal cual.
+    /// El requisito declarado, sin URL ni credenciales: las referencias de Git se reducen
+    /// a `rev:`, `tag:`, `branch:` o `ref:`, y una referencia `libs.x` de Gradle se
+    /// sustituye por la versión del catálogo.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub requirement: Option<String>,
     pub kind: DepKind,

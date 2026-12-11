@@ -180,7 +180,12 @@ fn resolve_catalog(declared: Vec<Dependency>, dir: &str, catalogs: &Catalogs) ->
     declared
         .into_iter()
         .filter_map(|mut dependency| {
-            let Some(alias) = dependency.name.strip_prefix("libs.") else {
+            // Una coordenada Maven (`libs.acme:foo`) lleva `:`; una referencia al catálogo no.
+            let Some(alias) = dependency
+                .name
+                .strip_prefix("libs.")
+                .filter(|_| !dependency.name.contains(':'))
+            else {
                 return Some(dependency);
             };
             let entry = catalog?.get(alias)?;
@@ -891,5 +896,15 @@ source = "registry+x"
             Some(Pin::Exact)
         );
         assert!(manifest(&report, "other/build.gradle").declared.is_empty());
+    }
+
+    #[test]
+    fn req_13_a_maven_group_that_starts_with_libs_is_a_coordinate_not_a_catalog_reference() {
+        let report = report(vec![file(
+            "build.gradle",
+            "dependencies { implementation 'libs.acme:foo:1.0' }\n",
+        )]);
+        let build = manifest(&report, "build.gradle");
+        assert_eq!(dep(build, "libs.acme:foo").resolved.as_deref(), Some("1.0"));
     }
 }

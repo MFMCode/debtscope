@@ -90,7 +90,8 @@ pub fn node_spec(spec: &str) -> NodeSpec {
             pin: Some(pin),
         };
     }
-    if spec.starts_with("http://") || spec.starts_with("https://") {
+    // Cualquier otra URL (`https://`, `ftp://`, `ssh://`...) puede llevar credenciales.
+    if spec.contains("://") {
         return NodeSpec {
             source: DepSource::Registry,
             requirement: None,
@@ -219,7 +220,7 @@ fn spec(pin: Pin) -> PythonSpec {
 
 /// Un conjunto de especificadores PEP 440 (`==1.2.3`, `>=1,<2`, `~=1.2`).
 ///
-/// Es `Exact` si alguno es `==` o `===` con una versión sin comodín; sin
+/// Es `Exact` si alguno es `==` o `===` con una versión sin comodín ni texto extraño; sin
 /// especificadores es `Any`; todo lo demás es `Range`.
 pub fn python_specifier(specifier: &str) -> PythonSpec {
     let specifier = specifier.trim();
@@ -238,8 +239,7 @@ pub fn python_specifier(specifier: &str) -> PythonSpec {
             .or_else(|| clause.strip_prefix("=="))
             .map(str::trim);
         if let Some(version) = version
-            && !version.is_empty()
-            && !version.contains('*')
+            && is_plain_version(version)
         {
             return exact(version);
         }
@@ -255,7 +255,11 @@ pub fn poetry_constraint(constraint: &str) -> PythonSpec {
         return spec(Pin::Any);
     }
     let version = constraint.strip_prefix("==").map_or(constraint, str::trim);
-    if is_plain_version(version) {
+    // `1.2.x` y `1.x` son comodines para Poetry, como `1.2.*`.
+    let wildcard = version
+        .split('.')
+        .any(|part| part.eq_ignore_ascii_case("x"));
+    if is_plain_version(version) && !wildcard {
         exact(version)
     } else {
         spec(Pin::Range)
@@ -486,5 +490,43 @@ mod tests {
         ] {
             assert_eq!(gradle_version(any), Pin::Any, "{any:?}");
         }
+    }
+
+    #[test]
+    fn req_13_a_url_of_any_scheme_never_reaches_a_node_requirement() {
+        for url in [
+            "ftp://user:secret@host/x.tgz",
+            "ssh://user:secret@host/x",
+            "HTTPS://user:secret@host/x.tgz",
+            "https://user:secret@host/x.tgz",
+        ] {
+            let parsed = node_spec(url);
+            assert_eq!(parsed.requirement, None, "{url}");
+            assert_eq!(parsed.pin, Some(Pin::Exact), "{url}");
+        }
+    }
+
+    #[test]
+    fn req_13_a_python_pin_with_text_after_the_version_is_not_exact_and_keeps_no_text() {
+        for odd in [
+            "==1.0 https://u:p@h/x",
+            "==1.0 --hash=sha256:aa",
+            "===not a version",
+        ] {
+            let parsed = python_specifier(odd);
+            assert_eq!((parsed.pin, parsed.exact), (Pin::Range, None), "{odd}");
+        }
+        assert_eq!(
+            python_specifier("==1.0.post1").exact.as_deref(),
+            Some("1.0.post1")
+        );
+    }
+
+    #[test]
+    fn req_13_a_poetry_x_segment_is_a_wildcard() {
+        for range in ["1.2.x", "1.x", "1.X.0"] {
+            assert_eq!(poetry_constraint(range).pin, Pin::Range, "{range}");
+        }
+        assert_eq!(poetry_constraint("1.2.0-x86").pin, Pin::Exact);
     }
 }

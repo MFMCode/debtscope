@@ -28,7 +28,8 @@ pub struct FileScan {
 /// Procesa el archivo `relative` (con `/` como separador) dentro de `root` y devuelve
 /// solo su resultado para el conteo.
 ///
-/// Los archivos de un lenguaje no reconocido no se abren.
+/// Los archivos de un lenguaje no reconocido no se cuentan ni se analizan; un manifiesto
+/// sí se abre para sus dependencias (véase [`process_file_full`]).
 pub fn process_file(root: &Path, relative: &str, max_file_size: u64) -> FileOutcome {
     process_file_full(root, relative, max_file_size).outcome
 }

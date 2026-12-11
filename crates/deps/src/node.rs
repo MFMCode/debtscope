@@ -150,9 +150,17 @@ fn from_packages(map: &Map<String, Value>) -> ParsedLock {
     }
 }
 
+/// Longitud máxima, en bytes, de la carpeta de un proyecto en un lockfile de npm.
+const MAX_DIR: usize = 4096;
+
 /// Versión instalada de `name` para el proyecto de la carpeta `dir`: la de su propio
 /// `node_modules` o, si no está, la del más cercano por encima.
 fn resolve(map: &Map<String, Value>, dir: &str, name: &str) -> Option<String> {
+    // Una carpeta de miles de bytes no es un proyecto real y subirla segmento a segmento
+    // costaría tiempo cuadrático.
+    if dir.len() > MAX_DIR {
+        return None;
+    }
     let mut dir = dir;
     loop {
         let path = if dir.is_empty() {
@@ -665,5 +673,20 @@ mod tests {
             let _ = parse_manifest(&text);
             let _ = parse_lock(&text);
         }
+    }
+
+    #[test]
+    fn req_13_a_workspace_folder_of_thousands_of_segments_is_read_in_linear_time() {
+        let folder = "a/".repeat(1_000_000);
+        let lock = format!(
+            "{{\"lockfileVersion\":3,\"packages\":{{\"\":{{}},\"{folder}x\":{{\"dependencies\":{{\"d\":\"1\"}}}}}}}}"
+        );
+        let started = std::time::Instant::now();
+        assert!(parse_lock(&lock).is_ok());
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(5),
+            "{:?}",
+            started.elapsed()
+        );
     }
 }
