@@ -145,3 +145,63 @@ fn req_16_a_manifest_without_a_lockfile_fails_the_lockfiles_check_with_its_path(
     assert_eq!(status, "fail");
     assert_eq!(detail, "manifests without a lockfile: web/package.json");
 }
+
+#[test]
+fn req_16_dependencies_secrets_and_hygiene_are_identical_with_any_number_of_jobs() {
+    let repo = TestRepo::init();
+    for i in 0..40 {
+        repo.write(
+            &format!("pkg{i}/package.json"),
+            &format!("{{\"dependencies\": {{\"a{i}\": \"^1\"}}}}"),
+        );
+        repo.write(
+            &format!("pkg{i}/Cargo.toml"),
+            &format!("[package]\nname = \"p{i}\"\n[dependencies]\nserde = \"1\"\n"),
+        );
+        repo.write(
+            &format!("cfg{i}/.env"),
+            &format!(
+                "api_key = \"{}\"\n",
+                "aB3dE5gH7jK9mN1pQ3sT5vW7yZ2bD4f"
+                    .chars()
+                    .cycle()
+                    .skip(i)
+                    .take(32)
+                    .collect::<String>()
+            ),
+        );
+    }
+    repo.write("README.md", "# x\n");
+    repo.write("bad/package.json", "{");
+    repo.commit(1_700_000_000, ANA, "first");
+    let path = repo.path().to_str().unwrap();
+    let report = |jobs: &str| {
+        let result = run(
+            &[
+                "analyze",
+                path,
+                "--no-history",
+                "--format",
+                "json",
+                "--jobs",
+                jobs,
+            ],
+            None,
+        );
+        assert_eq!(result.code, 0, "{}", result.stderr);
+        let value: Value = serde_json::from_str(&result.stdout).unwrap();
+        (
+            value["dependencies"].clone(),
+            value["secrets"].clone(),
+            value["hygiene"].clone(),
+        )
+    };
+    let one = report("1");
+    assert_eq!(one.0["manifests"].as_array().unwrap().len(), 80);
+    assert_eq!(one.1["summary"]["total"], 40);
+    assert_eq!(one, report("8"));
+    assert_eq!(one, report("3"));
+    let terminal =
+        |jobs: &str| run(&["analyze", path, "--no-history", "--jobs", jobs], None).stdout;
+    assert_eq!(terminal("1"), terminal("8"));
+}
