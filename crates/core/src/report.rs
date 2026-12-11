@@ -11,12 +11,13 @@ use thiserror::Error;
 use crate::analyze::TextAnalysis;
 use crate::complexity::{FileComplexity, Structure};
 use crate::counts::LineCounts;
+use crate::deps::DependencyReport;
 use crate::exclude::is_excluded_path;
 use crate::history_report::{History, UnavailableReason};
 use crate::marker::MarkerKind;
 
 /// Versión del formato del informe. Solo cambia si se rompe el esquema.
-pub const SCHEMA_VERSION: u32 = 3;
+pub const SCHEMA_VERSION: u32 = 4;
 
 /// Funciones más complejas que lista el informe.
 pub const TOP_FUNCTIONS: usize = 20;
@@ -164,6 +165,9 @@ pub struct Report {
     pub top_functions: Vec<TopFunction>,
     pub markers: Vec<MarkerHit>,
     pub skipped: Vec<SkippedFile>,
+    /// Dependencias. `build_report` la deja vacía; quien las lee del repositorio la
+    /// sustituye (como la historia).
+    pub dependencies: DependencyReport,
     /// Historia de Git. `build_report` la deja como no solicitada; quien la
     /// calcula la sustituye con `build_history`.
     pub history: History,
@@ -309,6 +313,7 @@ pub fn build_report(outcomes: impl IntoIterator<Item = FileOutcome>, tool: ToolI
         top_functions,
         markers,
         skipped,
+        dependencies: DependencyReport::new(Vec::new(), Vec::new(), Vec::new()),
         history: History::Unavailable {
             reason: UnavailableReason::Disabled,
         },
@@ -783,6 +788,15 @@ mod tests {
     }
 
     #[test]
+    fn req_13_a_report_starts_with_no_dependencies_and_the_schema_version_four() {
+        let report = build_report(Vec::new(), tool());
+        assert_eq!(report.schema_version, 4);
+        assert!(report.dependencies.manifests.is_empty());
+        assert!(report.dependencies.lockfiles.is_empty());
+        assert_eq!(report.dependencies.summary.errors, 0);
+    }
+
+    #[test]
     fn req_12_top_functions_carry_the_extra_metrics_of_their_function() {
         let unit = Unit {
             kind: UnitKind::Function,
@@ -905,8 +919,8 @@ mod tests {
     }
 
     #[test]
-    fn req_04_the_schema_version_is_three() {
-        assert_eq!(SCHEMA_VERSION, 3);
-        assert_eq!(build_report(Vec::new(), tool()).schema_version, 3);
+    fn req_04_the_schema_version_is_four() {
+        assert_eq!(SCHEMA_VERSION, 4);
+        assert_eq!(build_report(Vec::new(), tool()).schema_version, 4);
     }
 }

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "debtscope report",
-  "description": "Informe de análisis de debtscope. Versión 3 del esquema.",
+  "description": "Informe de análisis de debtscope. Versión 4 del esquema.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -14,12 +14,13 @@
     "top_functions",
     "markers",
     "skipped",
+    "dependencies",
     "history"
   ],
   "properties": {
     "schema_version": {
       "description": "Versión del formato. Solo cambia si se rompe el esquema.",
-      "const": 3
+      "const": 4
     },
     "tool": {
       "type": "object",
@@ -173,6 +174,7 @@
         }
       }
     },
+    "dependencies": { "$ref": "#/$defs/dependencies" },
     "history": {
       "description": "Historia de Git: disponible, o el motivo por el que no lo está.",
       "oneOf": [
@@ -182,6 +184,121 @@
     }
   },
   "$defs": {
+    "ecosystem": { "enum": ["rust", "node", "python", "gradle", "swift"] },
+    "dependencies": {
+      "description": "Dependencias directas declaradas en los manifiestos y lo que dicen sus lockfiles.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["manifests", "lockfiles", "errors", "summary"],
+      "properties": {
+        "manifests": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "ecosystem", "partial", "declared"],
+            "properties": {
+              "path": { "$ref": "#/$defs/relativePath" },
+              "ecosystem": { "$ref": "#/$defs/ecosystem" },
+              "partial": {
+                "description": "Lectura por mejor esfuerzo (Gradle y Swift).",
+                "type": "boolean"
+              },
+              "lockfile": { "$ref": "#/$defs/relativePath" },
+              "declared": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["name", "kind", "source"],
+                  "properties": {
+                    "name": { "type": "string", "minLength": 1 },
+                    "requirement": { "type": "string" },
+                    "kind": { "enum": ["runtime", "dev", "build", "optional", "peer"] },
+                    "source": { "enum": ["registry", "path", "git"] },
+                    "pin": { "enum": ["exact", "range", "any"] },
+                    "resolved": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "lockfiles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "ecosystem", "packages", "duplicates"],
+            "properties": {
+              "path": { "$ref": "#/$defs/relativePath" },
+              "ecosystem": { "$ref": "#/$defs/ecosystem" },
+              "packages": { "$ref": "#/$defs/count" },
+              "duplicates": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["name", "versions"],
+                  "properties": {
+                    "name": { "type": "string", "minLength": 1 },
+                    "versions": {
+                      "type": "array",
+                      "minItems": 2,
+                      "items": { "type": "string" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "errors": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "reason"],
+            "properties": {
+              "path": { "$ref": "#/$defs/relativePath" },
+              "reason": { "enum": ["malformed", "unsupported_version", "too_large", "unreadable"] },
+              "detail": { "type": "string" }
+            }
+          }
+        },
+        "summary": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ecosystems", "errors"],
+          "properties": {
+            "ecosystems": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "ecosystem", "manifests", "declared", "exact", "range", "any",
+                  "locked", "unpinned_without_lock", "locked_packages", "duplicates"
+                ],
+                "properties": {
+                  "ecosystem": { "$ref": "#/$defs/ecosystem" },
+                  "manifests": { "$ref": "#/$defs/count" },
+                  "declared": { "$ref": "#/$defs/count" },
+                  "exact": { "$ref": "#/$defs/count" },
+                  "range": { "$ref": "#/$defs/count" },
+                  "any": { "$ref": "#/$defs/count" },
+                  "locked": { "$ref": "#/$defs/count" },
+                  "unpinned_without_lock": { "$ref": "#/$defs/count" },
+                  "locked_packages": { "$ref": "#/$defs/count" },
+                  "duplicates": { "$ref": "#/$defs/count" }
+                }
+              }
+            },
+            "errors": { "$ref": "#/$defs/count" }
+          }
+        }
+      }
+    },
     "count": { "type": "integer", "minimum": 0 },
     "ratio": { "type": "number", "minimum": 0, "maximum": 1 },
     "percentile": {

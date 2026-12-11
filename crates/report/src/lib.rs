@@ -193,6 +193,67 @@ pub(crate) mod fixtures {
     }
 
     /// Informe sin ningún archivo.
+    /// `sample()` con dependencias de tres ecosistemas, un duplicado, un error y texto hostil.
+    pub(crate) fn sample_with_dependencies() -> Report {
+        use debtscope_core::{
+            DepError, DepErrorReason, DepKind, DepSource, Dependency, DependencyReport, Duplicate,
+            Ecosystem, Lockfile, Manifest, Pin,
+        };
+
+        let dependency = |name: &str, pin: Pin, resolved: Option<&str>| Dependency {
+            name: name.to_string(),
+            requirement: Some("1".to_string()),
+            kind: DepKind::Runtime,
+            source: DepSource::Registry,
+            pin: Some(pin),
+            resolved: resolved.map(String::from),
+        };
+        let mut report = sample();
+        report.dependencies = DependencyReport::new(
+            vec![
+                Manifest {
+                    path: "Cargo.toml".to_string(),
+                    ecosystem: Ecosystem::Rust,
+                    partial: false,
+                    lockfile: Some("Cargo.lock".to_string()),
+                    declared: vec![
+                        dependency("serde", Pin::Range, Some("1.0.2")),
+                        dependency("anyhow", Pin::Exact, Some("1.0.0")),
+                    ],
+                },
+                Manifest {
+                    path: "web/package.json".to_string(),
+                    ecosystem: Ecosystem::Node,
+                    partial: false,
+                    lockfile: None,
+                    declared: vec![dependency("left-pad", Pin::Any, None)],
+                },
+                Manifest {
+                    path: "app/build.gradle".to_string(),
+                    ecosystem: Ecosystem::Gradle,
+                    partial: true,
+                    lockfile: None,
+                    declared: Vec::new(),
+                },
+            ],
+            vec![Lockfile {
+                path: "Cargo.lock".to_string(),
+                ecosystem: Ecosystem::Rust,
+                packages: 12,
+                duplicates: vec![Duplicate {
+                    name: "syn".to_string(),
+                    versions: vec!["1.0.0".to_string(), "2.0.0".to_string()],
+                }],
+            }],
+            vec![DepError {
+                path: "bad\u{1b}[31m/package.json".to_string(),
+                reason: DepErrorReason::Malformed,
+                detail: Some("line 3, column 7".to_string()),
+            }],
+        );
+        report
+    }
+
     pub(crate) fn empty() -> Report {
         build_report(Vec::new(), tool())
     }

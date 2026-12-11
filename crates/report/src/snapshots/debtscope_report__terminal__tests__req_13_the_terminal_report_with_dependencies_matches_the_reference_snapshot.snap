@@ -1,0 +1,38 @@
+---
+source: crates/report/src/terminal.rs
+expression: text
+---
+debtscope 0.0.0-test
+
+Language    Files  Code  Comments  Blank
+----------  -----  ----  --------  -----
+Rust            2    15         3      1
+JavaScript      1     7         0      2
+Markdown        1     0         3      1
+----------  -----  ----  --------  -----
+Total           4    22         6      4
+
+Markers: 2 TODO, 1 FIXME
+Skipped files: 2 (binary: 1, too_large: 1)
+  big.rs (too_large)
+  bin.rs (binary)
+Unrecognized files: 3
+
+Cognitive complexity: 66.7 % of code files analyzed structurally (1 partial)
+Most complex functions
+Value  Location          Function
+-----  ----------------  --------
+    5  src/main.rs:12    parse
+    3  src/util/io.rs:4  read
+    2  src/main.rs:30    run
+
+Dependencies: 3 manifests, 1 errors
+Ecosystem  Manifests  Declared  Exact  Range  Any  Locked  Unpinned no lock  Locked packages  Duplicates
+---------  ---------  --------  -----  -----  ---  ------  ----------------  ---------------  ----------
+rust               1         2      1      1    0       2                 0               12           1
+node               1         1      0      0    1       0                 1                0           0
+gradle             1         0      0      0    0       0                 0                0           0
+Duplicated packages (1 of 1)
+  syn 1.0.0, 2.0.0 (Cargo.lock)
+Unreadable manifests (1 of 1)
+  bad\x1b[31m/package.json (malformed: line 3, column 7)

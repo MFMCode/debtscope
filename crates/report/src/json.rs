@@ -19,7 +19,7 @@ impl Reporter for JsonReporter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixtures::{empty, sample, sample_with_history};
+    use crate::fixtures::{empty, sample, sample_with_dependencies, sample_with_history};
     use serde_json::{Value, json};
     use std::path::Path;
 
@@ -66,7 +66,7 @@ mod tests {
         let mut missing = valid.clone();
         missing.as_object_mut().unwrap().remove("markers");
         let mut version = valid.clone();
-        version["schema_version"] = json!(2);
+        version["schema_version"] = json!(3);
         let mut reason = valid.clone();
         reason["skipped"][0]["reason"] = json!("corrupt");
         let mut kind = valid.clone();
@@ -106,6 +106,104 @@ mod tests {
     }
 
     #[test]
+    fn req_13_the_dependencies_block_validates_and_the_schema_rejects_its_deformations() {
+        let schema = schema();
+        let valid = parsed(&sample_with_dependencies());
+        assert_valid(&schema, &valid);
+        assert_eq!(
+            valid["dependencies"]["manifests"].as_array().unwrap().len(),
+            3
+        );
+
+        let mutate = |edit: &dyn Fn(&mut Value)| {
+            let mut instance = valid.clone();
+            edit(&mut instance);
+            instance
+        };
+        let cases = [
+            (
+                "pin desconocido",
+                mutate(&|v| {
+                    v["dependencies"]["manifests"][2]["declared"][0]["pin"] = json!("loose");
+                }),
+            ),
+            (
+                "motivo desconocido",
+                mutate(&|v| {
+                    v["dependencies"]["errors"][0]["reason"] = json!("corrupt");
+                }),
+            ),
+            (
+                "manifiesto sin partial",
+                mutate(&|v| {
+                    v["dependencies"]["manifests"][0]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("partial");
+                }),
+            ),
+            (
+                "campo adicional en el manifiesto",
+                mutate(&|v| {
+                    v["dependencies"]["manifests"][0]["extra"] = json!(1);
+                }),
+            ),
+            (
+                "campo adicional en el bloque",
+                mutate(&|v| {
+                    v["dependencies"]["extra"] = json!(1);
+                }),
+            ),
+            (
+                "declared mal formado",
+                mutate(&|v| {
+                    v["dependencies"]["manifests"][0]["declared"] = json!({"name": "serde"});
+                }),
+            ),
+            (
+                "dependencia sin source",
+                mutate(&|v| {
+                    v["dependencies"]["manifests"][0]["declared"][0]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("source");
+                }),
+            ),
+            (
+                "ecosistema desconocido",
+                mutate(&|v| {
+                    v["dependencies"]["manifests"][0]["ecosystem"] = json!("go");
+                }),
+            ),
+            (
+                "duplicado con una sola versión",
+                mutate(&|v| {
+                    v["dependencies"]["lockfiles"][0]["duplicates"][0]["versions"] =
+                        json!(["1.0.0"]);
+                }),
+            ),
+            (
+                "ruta absoluta en el lockfile",
+                mutate(&|v| {
+                    v["dependencies"]["lockfiles"][0]["path"] = json!("/repo/Cargo.lock");
+                }),
+            ),
+            (
+                "bloque ausente",
+                mutate(&|v| {
+                    v.as_object_mut().unwrap().remove("dependencies");
+                }),
+            ),
+        ];
+        for (name, instance) in cases {
+            assert!(
+                !schema.is_valid(&instance),
+                "el esquema debería rechazar: {name}"
+            );
+        }
+    }
+
+    #[test]
     fn req_07_the_generated_flag_only_appears_when_true_and_the_schema_accepts_it() {
         let schema = schema();
         let mut report = sample();
@@ -125,7 +223,7 @@ mod tests {
     #[test]
     fn req_04_the_report_has_version_tool_and_counters_at_the_same_level_as_their_names() {
         let value = parsed(&sample());
-        assert_eq!(value["schema_version"], json!(3));
+        assert_eq!(value["schema_version"], json!(4));
         assert_eq!(
             value["tool"],
             json!({"name": "debtscope", "version": "0.0.0-test"})
@@ -143,7 +241,7 @@ mod tests {
             json!({"path": "big.rs", "reason": "too_large"})
         );
         let keys: Vec<_> = value.as_object().unwrap().keys().cloned().collect();
-        assert_eq!(keys.len(), 10);
+        assert_eq!(keys.len(), 11);
 
         let text = render(&sample());
         let positions: Vec<_> = [
@@ -156,6 +254,7 @@ mod tests {
             "top_functions",
             "markers",
             "skipped",
+            "dependencies",
             "history",
         ]
         .iter()

@@ -6,8 +6,8 @@
 use std::fmt::Write;
 
 use debtscope_core::{
-    Complexity, History, HistoryReport, MarkerKind, Report, ReportError, Reporter, SkipReason,
-    UnavailableReason,
+    Complexity, DepErrorReason, Ecosystem, History, HistoryReport, MarkerKind, Report, ReportError,
+    Reporter, SkipReason, UnavailableReason,
 };
 
 /// Número máximo de archivos omitidos que se listan.
@@ -15,6 +15,9 @@ pub const MAX_LISTED_SKIPPED: usize = 10;
 
 /// Funciones que lista la sección de complejidad cognitiva.
 pub const MAX_LISTED_FUNCTIONS: usize = 10;
+
+/// Paquetes duplicados y errores que lista la sección de dependencias.
+pub const MAX_LISTED_DEPENDENCIES: usize = 20;
 
 /// Filas de cada lista de la sección de historia (hotspots, autores y parejas).
 pub const MAX_LISTED_HISTORY: usize = 10;
@@ -44,6 +47,7 @@ impl Reporter for TerminalReporter {
             report.summary.unrecognized_files
         );
         out.push_str(&complexity_section(report));
+        out.push_str(&dependencies_section(report));
         out.push_str(&history_section(&report.history));
         Ok(out)
     }
@@ -201,6 +205,117 @@ fn complexity_section(report: &Report) -> String {
         .collect();
     out.push_str("Most complex functions\n");
     out.push_str(&table(&header, &rows, &[1, 2]));
+    out
+}
+
+fn ecosystem_label(ecosystem: Ecosystem) -> &'static str {
+    match ecosystem {
+        Ecosystem::Rust => "rust",
+        Ecosystem::Node => "node",
+        Ecosystem::Python => "python",
+        Ecosystem::Gradle => "gradle",
+        Ecosystem::Swift => "swift",
+    }
+}
+
+fn dependency_error_label(reason: DepErrorReason) -> &'static str {
+    match reason {
+        DepErrorReason::Malformed => "malformed",
+        DepErrorReason::UnsupportedVersion => "unsupported_version",
+        DepErrorReason::TooLarge => "too_large",
+        DepErrorReason::Unreadable => "unreadable",
+    }
+}
+
+fn dependencies_section(report: &Report) -> String {
+    let dependencies = &report.dependencies;
+    if dependencies.manifests.is_empty() && dependencies.errors.is_empty() {
+        return String::new();
+    }
+    let mut out = format!(
+        "\nDependencies: {} manifests, {} errors\n",
+        dependencies.manifests.len(),
+        dependencies.summary.errors
+    );
+    if !dependencies.summary.ecosystems.is_empty() {
+        let header = [
+            "Ecosystem",
+            "Manifests",
+            "Declared",
+            "Exact",
+            "Range",
+            "Any",
+            "Locked",
+            "Unpinned no lock",
+            "Locked packages",
+            "Duplicates",
+        ]
+        .map(String::from)
+        .to_vec();
+        let rows: Vec<Vec<String>> = dependencies
+            .summary
+            .ecosystems
+            .iter()
+            .map(|e| {
+                vec![
+                    ecosystem_label(e.ecosystem).to_string(),
+                    e.manifests.to_string(),
+                    e.declared.to_string(),
+                    e.exact.to_string(),
+                    e.range.to_string(),
+                    e.any.to_string(),
+                    e.locked.to_string(),
+                    e.unpinned_without_lock.to_string(),
+                    e.locked_packages.to_string(),
+                    e.duplicates.to_string(),
+                ]
+            })
+            .collect();
+        out.push_str(&table(&header, &rows, &[0]));
+    }
+    let duplicates: Vec<(&str, &debtscope_core::Duplicate)> = dependencies
+        .lockfiles
+        .iter()
+        .flat_map(|lock| lock.duplicates.iter().map(|d| (lock.path.as_str(), d)))
+        .collect();
+    if !duplicates.is_empty() {
+        let _ = writeln!(
+            out,
+            "Duplicated packages ({} of {})",
+            duplicates.len().min(MAX_LISTED_DEPENDENCIES),
+            duplicates.len()
+        );
+        for (lock, duplicate) in duplicates.iter().take(MAX_LISTED_DEPENDENCIES) {
+            let _ = writeln!(
+                out,
+                "  {} {} ({})",
+                printable(&duplicate.name),
+                printable(&duplicate.versions.join(", ")),
+                printable(lock)
+            );
+        }
+    }
+    if !dependencies.errors.is_empty() {
+        let _ = writeln!(
+            out,
+            "Unreadable manifests ({} of {})",
+            dependencies.errors.len().min(MAX_LISTED_DEPENDENCIES),
+            dependencies.errors.len()
+        );
+        for error in dependencies.errors.iter().take(MAX_LISTED_DEPENDENCIES) {
+            let detail = error
+                .detail
+                .as_deref()
+                .map(|d| format!(": {}", printable(d)))
+                .unwrap_or_default();
+            let _ = writeln!(
+                out,
+                "  {} ({}{detail})",
+                printable(&error.path),
+                dependency_error_label(error.reason)
+            );
+        }
+    }
     out
 }
 
@@ -420,7 +535,8 @@ fn coupling_list(history: &HistoryReport) -> String {
 mod tests {
     use super::*;
     use crate::fixtures::{
-        analyzed, coded, empty, marker, parsed, sample, sample_with_history, skipped, tool,
+        analyzed, coded, empty, marker, parsed, sample, sample_with_dependencies,
+        sample_with_history, skipped, tool,
     };
     use debtscope_core::{MarkerKind, SkipReason, build_report};
 
@@ -567,6 +683,57 @@ Unrecognized files: 0
             History::Available(history) => history,
             other => panic!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn req_13_the_terminal_report_with_dependencies_matches_the_reference_snapshot() {
+        let text = render(&sample_with_dependencies());
+        assert!(!text.contains('\u{1b}'), "{text}");
+        insta::assert_snapshot!(text);
+    }
+
+    #[test]
+    fn req_13_the_terminal_has_no_dependencies_section_without_manifests() {
+        assert!(!render(&sample()).contains("Dependencies"));
+    }
+
+    #[test]
+    fn req_13_the_terminal_lists_at_most_twenty_duplicates_and_errors() {
+        use debtscope_core::{
+            DepError, DepErrorReason, DependencyReport, Duplicate, Ecosystem, Lockfile,
+        };
+        let duplicates = (0..25)
+            .map(|i| Duplicate {
+                name: format!("pkg{i:02}"),
+                versions: vec!["1.0.0".to_string(), "2.0.0".to_string()],
+            })
+            .collect();
+        let errors = (0..25)
+            .map(|i| DepError {
+                path: format!("m{i:02}/package.json"),
+                reason: DepErrorReason::TooLarge,
+                detail: None,
+            })
+            .collect();
+        let mut report = sample();
+        report.dependencies = DependencyReport::new(
+            Vec::new(),
+            vec![Lockfile {
+                path: "Cargo.lock".to_string(),
+                ecosystem: Ecosystem::Rust,
+                packages: 50,
+                duplicates,
+            }],
+            errors,
+        );
+        let text = render(&report);
+        assert!(text.contains("Duplicated packages (20 of 25)"), "{text}");
+        assert!(
+            text.contains("pkg19 ") && !text.contains("pkg20 "),
+            "{text}"
+        );
+        assert!(text.contains("Unreadable manifests (20 of 25)"), "{text}");
+        assert!(text.contains("m19/package.json") && !text.contains("m20/package.json"));
     }
 
     #[test]

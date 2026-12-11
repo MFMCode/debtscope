@@ -14,7 +14,7 @@ use debtscope_core::{
 };
 use debtscope_history::GitCli;
 use debtscope_report::{JsonReporter, TerminalReporter};
-use debtscope_scan::{DEFAULT_MAX_FILE_SIZE, ScanOptions, scan_repository};
+use debtscope_scan::{DEFAULT_MAX_FILE_SIZE, ScanOptions, scan};
 
 // Los `///` de este archivo son el texto de ayuda de `clap`: es texto de
 // producto y se mantiene en inglés (decisión 15 de la especificación).
@@ -262,14 +262,15 @@ fn analyze(
         include_hidden: args.hidden,
         jobs: args.jobs,
     };
-    let outcomes = scan_repository(&args.path, &options)?;
+    let scanned = scan(&args.path, &options)?;
     let mut report = build_report(
-        outcomes,
+        scanned.outcomes,
         ToolInfo {
             name: "debtscope".to_string(),
             version: env!("CARGO_PKG_VERSION").to_string(),
         },
     );
+    report.dependencies = scanned.dependencies;
     attach_history(&mut report, args, source, err);
     let text = match args.format {
         Format::Terminal => TerminalReporter.render(&report),
@@ -408,7 +409,7 @@ mod tests {
         )
         .unwrap();
         let text = String::from_utf8(out).unwrap();
-        assert!(text.starts_with("{\n  \"schema_version\": 3,"), "{text}");
+        assert!(text.starts_with("{\n  \"schema_version\": 4,"), "{text}");
     }
 
     #[test]

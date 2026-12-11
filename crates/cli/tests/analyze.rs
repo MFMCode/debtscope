@@ -50,7 +50,7 @@ fn req_04_analyze_prints_the_json_report_of_a_directory() {
     assert_eq!(
         report,
         json!({
-            "schema_version": 3,
+            "schema_version": 4,
             "tool": {"name": "debtscope", "version": VERSION},
             "summary": {
                 "files": 2, "skipped_files": 0, "unrecognized_files": 0, "code": 1, "comments": 2, "blank": 0,
@@ -71,6 +71,7 @@ fn req_04_analyze_prints_the_json_report_of_a_directory() {
             "top_functions": [{"path": "a.rs", "name": "a", "line": 1, "value": 1, "lines": 1, "max_nesting": 1}],
             "markers": [{"path": "a.rs", "line": 2, "kind": "todo", "text": "TODO: x"}],
             "skipped": [],
+            "dependencies": {"manifests": [], "lockfiles": [], "errors": [], "summary": {"ecosystems": [], "errors": 0}},
             "history": {"status": "unavailable", "reason": "not_a_repository"}
         })
     );
@@ -155,6 +156,56 @@ fn req_01_the_path_defaults_to_the_current_directory() {
     assert_eq!(result.code, 0, "{}", result.stderr);
     let report: Value = serde_json::from_str(&result.stdout).unwrap();
     assert_eq!(report["summary"]["files"], json!(2));
+}
+
+#[test]
+fn req_13_the_report_lists_the_dependencies_of_the_manifests_in_json_and_terminal() {
+    let dir = TempDir::new().unwrap();
+    write(
+        dir.path(),
+        "Cargo.toml",
+        "[package]\nname = \"demo\"\nversion = \"0.1.0\"\n[dependencies]\nserde = \"1\"\n",
+    );
+    write(
+        dir.path(),
+        "Cargo.lock",
+        "version = 3\n[[package]]\nname = \"demo\"\nversion = \"0.1.0\"\ndependencies = [\"serde\"]\n\
+         [[package]]\nname = \"serde\"\nversion = \"1.0.2\"\n",
+    );
+    write(dir.path(), "web/package.json", "{ broken");
+
+    let json = run(&["analyze", path_of(&dir), "--format", "json"], None);
+    assert_eq!(json.code, 0, "{}", json.stderr);
+    let report: Value = serde_json::from_str(&json.stdout).unwrap();
+    let dependencies = &report["dependencies"];
+    assert_eq!(dependencies["manifests"][0]["path"], json!("Cargo.toml"));
+    assert_eq!(
+        dependencies["manifests"][0]["lockfile"],
+        json!("Cargo.lock")
+    );
+    assert_eq!(
+        dependencies["manifests"][0]["declared"][0]["resolved"],
+        json!("1.0.2")
+    );
+    assert_eq!(
+        dependencies["errors"],
+        json!([{"path": "web/package.json", "reason": "malformed", "detail": "line 1, column 3"}])
+    );
+
+    let terminal = run(&["analyze", path_of(&dir)], None);
+    assert_eq!(terminal.code, 0, "{}", terminal.stderr);
+    assert!(
+        terminal
+            .stdout
+            .contains("Dependencies: 1 manifests, 1 errors"),
+        "{}",
+        terminal.stdout
+    );
+    assert!(
+        terminal.stdout.contains("web/package.json (malformed"),
+        "{}",
+        terminal.stdout
+    );
 }
 
 #[test]
@@ -268,7 +319,7 @@ fn req_11_the_complexity_in_the_output_follows_the_schema_and_ignores_the_number
         errors.join("\n")
     );
 
-    assert_eq!(report["schema_version"], json!(3));
+    assert_eq!(report["schema_version"], json!(4));
     // 161 archivos de código con gramática, 20 de shell sin ella; los 10 .md no cuentan.
     assert_eq!(
         report["summary"]["complexity"],
