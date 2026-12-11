@@ -391,3 +391,5 @@ Cambio de modelo que salió de aquí: **los datos de un lockfile (`packages` y `
 - Defectos reales corregidos con su prueba y el resto documentado.
 - Mutación final de `deps`, `secrets` y lo nuevo de `core` y `scan`.
 - Entrada final de la fase 4 en la bitácora.
+
+**Hecha** (commit de T-33; etiqueta `fase-4`). La mutación final de `deps` se hizo en modo rápido y quedó incompleta (665 de 695 mutantes): se detuvo por pasar de 25 minutos y `scan` no se repitió (ya tenía sus pasadas de los hitos 4.2 y 4.3). Los supervivientes reales se corrigieron y el resto se documenta en W-12.

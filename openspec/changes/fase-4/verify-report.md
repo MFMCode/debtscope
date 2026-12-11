@@ -1,8 +1,27 @@
 # Informe de verificación: fase 4
 
-Fase: dependencias, secretos e higiene (REQ-13 a 16 y 19). Referencias: [`proposal.md`](proposal.md), [`spec.md`](spec.md), [`design.md`](design.md) y [`tasks.md`](tasks.md).
+Fase: dependencias, secretos e higiene (REQ-13, 15, 16 y 19). Referencias: [`proposal.md`](proposal.md), [`spec.md`](spec.md), [`design.md`](design.md) y [`tasks.md`](tasks.md).
 
-> **Estado de este informe.** Provisional: cubre los hitos **4.1** (dependencias, REQ-13), **4.2** (secretos, REQ-15) y **4.3** (higiene y privacidad, REQ-16 y REQ-19). El hito 4.4 (`--online`) se añade al cerrarlo.
+> **Estado de este informe.** Completo: cubre los hitos **4.1** (dependencias), **4.2** (secretos) y **4.3** (higiene y privacidad). El hito **4.4 (`--online`, REQ-14) se recortó** por decisión del usuario y queda como trabajo futuro: REQ-14 no está implementado y no figura en `docs/implemented-requirements.txt`.
+
+## Resumen de la fase
+
+| Requisito | Resultado | Dónde |
+|---|---|---|
+| REQ-13 Dependencias | Cumple | Hito 4.1 |
+| REQ-14 `--online` | **No implementado** (recortado; el binario por defecto no contiene cliente HTTP) | ADR-0010 |
+| REQ-15 Secretos | Cumple | Hito 4.2 |
+| REQ-16 Higiene | Cumple | Hito 4.3 |
+| REQ-19 Privacidad | Cumple (sin red por defecto; sin contenido en el *stderr*) | Hito 4.3 |
+
+| Comprobación final | Resultado |
+|---|---|
+| Pruebas | **930 correctas** (`cargo test --workspace --all-features`), 3 de documentación y los comparativos en vivo ignorados |
+| `clippy -D warnings`, `just deny`, `just grammars` (8 entradas) | Correcto |
+| Nombres de prueba citados en este informe y en `docs/threat-model.md` | Todos existen (`just verify-names`) |
+| Mutación final | `core::deps`, `core::secrets`, `core::hygiene`, `core::exclude` (134 mutantes): **0 supervivientes**. `secrets` (175): 1 equivalente (`<` frente a `<=` en `is_placeholder`; otros 3 que salieron en una ejecución con la máquina cargada no se reproducen). `deps`: 665 de 695 mutantes en modo rápido, 16 supervivientes de los cuales 4 (límite de carpeta de npm) se corrigieron con una prueba; los demás son del lector de Swift (W-12). `scan`: sin supervivientes en las pasadas de los hitos 4.2 y 4.3 |
+| Revisiones | Una por hito y una final independiente: **26 defectos reales** corregidos con su prueba (8 + 7 + 5 + 6) |
+| Límites y avisos | L-01 a L-06 (spec) y W-12 a W-18 (más abajo) |
 
 ## Resumen del hito 4.1
 
@@ -69,7 +88,7 @@ Sin hallazgos en carreras, orden y `--jobs`, ni en pánicos por *slicing* o desb
 
 ## Avisos
 
-- **W-12. Supervivientes de mutación aceptados en los lectores de Gradle y Swift (17).** Los dos son de mejor esfuerzo (REQ-13.2) y se recorren con un cursor sobre texto, no con un analizador. Los supervivientes son: (a) mutaciones de la aritmética del cursor en rutas de recuperación (`+`/`-`/`*` sobre dónde se reanuda tras un comentario sin cerrar o una llamada truncada: `parse_build` 328 y 333, `call` 217, 223, 227, 252, `parse_package` 300, 305, 311), cuyo único efecto es dónde se reanuda un texto ya degenerado y que no cambian ninguna dependencia leída; (b) equivalentes: `tokens.len()` con `<=` (un trozo vacío no casa con ningún brazo), el brazo `upToNextMajor` de `interpret` (sin él cae en el caso general y da lo mismo) y los guardas «con `true`» cuyo cuerpo vuelve a comprobar la condición (`argument` 284, `call` 229, `parse_package` 308); (c) el brazo `b'"'` de `parse_package`, que protege de un `.package(` dentro de una cadena: sin él, la lectura de esa cadena como código no produce una dependencia porque faltan las comillas de la URL. Sin ninguno de ellos se produce un pánico, un bucle ni una fuga: las pruebas hostiles, las de propiedades y el corpus siguen pasando.
+- **W-12. Supervivientes de mutación aceptados en los lectores de Gradle y Swift (11 en la pasada final).** Los dos son de mejor esfuerzo (REQ-13.2) y se recorren con un cursor sobre texto, no con un analizador. Los supervivientes son: (a) mutaciones de la aritmética del cursor en rutas de recuperación (`+`/`-`/`*` sobre dónde se reanuda tras un comentario sin cerrar o una llamada truncada: `parse_build` 328 y 333, `call` 217, 223, 227, 252, `parse_package` 300, 305, 311), cuyo único efecto es dónde se reanuda un texto ya degenerado y que no cambian ninguna dependencia leída; (b) equivalentes: `tokens.len()` con `<=` (un trozo vacío no casa con ningún brazo), el brazo `upToNextMajor` de `interpret` (sin él cae en el caso general y da lo mismo) y los guardas «con `true`» cuyo cuerpo vuelve a comprobar la condición (`argument` 284, `call` 229, `parse_package` 308); (c) el brazo `b'"'` de `parse_package`, que protege de un `.package(` dentro de una cadena: sin él, la lectura de esa cadena como código no produce una dependencia porque faltan las comillas de la URL. Sin ninguno de ellos se produce un pánico, un bucle ni una fuga: las pruebas hostiles, las de propiedades y el corpus siguen pasando.
 
 # Hito 4.2: secretos (REQ-15)
 
@@ -168,3 +187,17 @@ Un agente de revisión (solo lectura) y la mutación encontraron, y se corrigier
 - **W-16. Manifiestos rotos y `lockfiles`.** Un manifiesto que no se puede leer no cuenta como manifiesto para `lockfiles` (aparece en `dependencies.errors`); un repositorio con solo manifiestos rotos da `not_applicable`.
 - **W-17. `yarn.lock` y sus parientes cuentan como lockfile de Node** (`yarn.lock`, `bun.lockb`, `bun.lock`, `npm-shrinkwrap.json`, en la carpeta o en una superior) aunque `debtscope` no los lea: sin eso, cualquier proyecto con Yarn fallaría `lockfiles`.
 - **W-18. Archivos ignorados y nombres que no son UTF-8.** Un archivo que `.gitignore`, `.ignore` o el ignore global excluyen no se lee para secretos (un `.env` ignorado queda sin mirar), y un nombre que no es UTF-8 se informa como ilegible. Con `--hidden`, las carpetas de caché de herramientas entran en el recorrido y, con ellas, sus manifiestos y archivos de prueba en dependencias y en higiene.
+
+# Revisión final de la fase (T-33)
+
+Una revisión independiente de solo lectura, centrada en lo transversal, encontró seis defectos reales; se corrigieron:
+
+| Hallazgo | Corrección |
+|---|---|
+| Un nombre de archivo que no es UTF-8 no se podía abrir desde su ruta mostrada y, en un archivo de secretos, pasaba sin dejar rastro | Se informa como ilegible en `skipped` (prueba en Linux; macOS no admite esos nombres) |
+| `relativePath` del esquema rechazaba un archivo `a:b.txt` que la CLI emite | Solo se rechazan `X:/` y `X:\` |
+| La documentación no decía que un archivo ignorado por `.gitignore`, `.ignore` o el ignore global no se lee para secretos, ni que con `--hidden` entran las cachés de herramientas, ni listaba todos los lockfiles no leídos, ni el tercer marcador de «generado» | README, modelo de amenazas y este informe (W-18) |
+| Dos comentarios sobre `paths` decían «sin cachés de herramientas» sin matizar `--hidden` | Reescritos |
+| El modelo de amenazas decía «*stderr* sin contenido» cuando la primera línea del error de `git` puede citar una rama o una ruta | Matizado: sin contenido de archivos ni de commits |
+
+Pruebas añadidas por la revisión final: la salida real de la CLI cumple el esquema en una carpeta vacía, una solo con binarios, un archivo justo en el límite de tamaño y otro por encima, rutas con Unicode y una clave en el nombre, y las cuatro combinaciones de `--hidden` e `--include-tests` (`req_16_*` de `crates/cli/tests/schema.rs`).

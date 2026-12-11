@@ -448,3 +448,16 @@ Tres revisiones: el motor (agente de revisión), la integración (carreras, dete
 
 **Método.** Los dos subagentes (mutación y revisión) terminaron en 2 y 6 minutos sin intervención. La matriz de gramáticas la lancé en segundo plano y mientras tanto solo toqué documentación para no alterar lo que compilaba.
 
+## Cierre de la fase 4 (T-29 a T-33)
+
+**Qué se hizo y qué no.** Dependencias (Rust, Node, Python y, por mejor esfuerzo, Gradle y Swift), secretos con enmascarado por construcción y una última barrera sobre la salida, e higiene con nueve comprobaciones. **`--online` se recortó** (T-29 y T-30) por decisión del usuario, consultada con `ask_user`: REQ-14 queda como trabajo futuro y el binario por defecto no tiene cliente HTTP. ADR-0010, `docs/threat-model.md` (15 riesgos, cada uno con su prueba) y `scripts/check-verify-report.py` para comprobar que cada prueba citada existe. 930 pruebas.
+
+**Revisión final independiente.** Seis defectos reales que las revisiones por hito no vieron porque eran transversales: un nombre de archivo que no es UTF-8 podía esconder un secreto sin dejar rastro (ahora se informa como ilegible), un patrón del esquema rechazaba un nombre de archivo válido, y varias afirmaciones de la documentación eran más generosas que el código (los `.env` ignorados por `.gitignore` no se leen; con `--hidden` entran las cachés de herramientas).
+
+**Lo que salió mal en el proceso, y es lo más útil de la fase.**
+- **Mutación.** La pasada final de `deps` (695 mutantes) tardó más de 28 minutos y hubo que pararla a mano: el agente solo tenía un tope por ejecución y no lo hizo cumplir. Además, varios «supervivientes» de esa ejecución (3 de `secrets`, 3 brazos de `interpret` en Swift) no se reproducen al repetirlos con la máquina descargada: dos mutaciones simultáneas hacen que las pruebas de tiempo fallen o se agoten y distorsionan el resultado. Regla para la próxima vez: una sola ejecución de mutación a la vez, con un tope global del agente, y lo que sobreviva se comprueba solo antes de arreglarlo.
+- **Un comando sin tope por mi parte** (la mutación de Swift) volvió a ser larga justo después de haber acordado guardas. Lo apunto sin matices.
+- **Lo que funcionó:** worktree y `CARGO_TARGET_DIR` propios, tope de llamadas y respuestas de menos de 35 líneas; los subagentes de calibración, revisión y de cada hito terminaron en 2 a 11 minutos.
+
+**Pendiente de empujar y ver en la CI:** unos 30 commits desde el último push. La CI de Windows y macOS no ha visto la lectura de archivos ocultos, las pruebas con permisos, el límite de 16 MiB de manifiestos ni `git ls-files` sobre sus rutas.
+
