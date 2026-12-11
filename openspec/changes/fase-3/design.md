@@ -152,7 +152,7 @@ Los nombres están comprobados en las gramáticas. Los campos y detalles que dep
 | **`if_like`** | `if_expression` | `if_statement` | `if_statement` |
 | **Híbridos** | `else_clause` | `elif_clause`, `else_clause` | `else_clause` |
 | **Saltos con etiqueta** | `break_expression`, `continue_expression` (hijo `label`) | — | `break_statement`, `continue_statement` (campo `label`) |
-| **Lógicos** | `binary_expression` (`&&`, `\|\|`) | `boolean_operator` (`and`, `or`) | `binary_expression` (`&&`, `\|\|`) |
+| **Lógicos** | `binary_expression` y `let_chain` (`&&`, `\|\|`) | `boolean_operator` (`and`, `or`) | `binary_expression` (`&&`, `\|\|`) |
 | **Transparentes** | `parenthesized_expression` | `parenthesized_expression` | `parenthesized_expression` |
 | **Opacos** | `token_tree` | — | — |
 

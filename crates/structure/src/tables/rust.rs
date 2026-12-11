@@ -56,7 +56,7 @@ pub static TABLE: Table = Table {
             label: LabelRule::ChildKind("label"),
         },
     ],
-    logical: &["binary_expression"],
+    logical: &["binary_expression", "let_chain"],
     logical_ops: &["&&", "||"],
     transparent: &["parenthesized_expression"],
     opaque: &["token_tree"],
