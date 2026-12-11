@@ -97,3 +97,26 @@ fn req_15_many_keys_on_one_enormous_line_are_all_found_in_order() {
     assert_eq!(result.findings.len(), 5_000);
     assert!(result.findings.iter().all(|f| f.line == 1));
 }
+
+#[test]
+fn req_15_many_findings_and_many_empty_lines_or_one_line_with_many_keys_stay_linear() {
+    let rule = &RULES[0];
+    let sample: Vec<char> = rule.sample.chars().collect();
+    let key = |i: usize| -> String {
+        let body: String = (0..rule.length)
+            .map(|k| sample[(k * 7 + 3 + i) % sample.len()])
+            .collect();
+        format!("AKIA{body}")
+    };
+    let many_lines: String = (0..25_000)
+        .map(|i| format!("{}\n", key(i)))
+        .collect::<String>()
+        + &"\n".repeat(500_000);
+    assert_eq!(within(10, &many_lines).findings.len(), 25_000);
+    let one_line: String = (0..40_000).map(|i| format!("{} ", key(i))).collect();
+    let marked = format!("{one_line} debtscope:ignore");
+    let result = within(10, &marked);
+    assert_eq!(result.suppressed, 40_000);
+    let headers = "-----BEGIN RSA PRIVATE KEY-----\n".repeat(30_000);
+    assert!(within(10, &headers).findings.is_empty());
+}

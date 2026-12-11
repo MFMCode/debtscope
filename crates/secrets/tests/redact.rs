@@ -60,10 +60,10 @@ fn req_15_several_keys_in_one_text_are_all_replaced() {
 }
 
 #[test]
-fn req_15_a_key_inside_a_longer_word_is_left_as_it_is() {
+fn req_15_a_key_inside_a_longer_word_is_hidden_even_if_it_is_not_reported() {
     let key = key(6, 0);
     let text = format!("x{key}");
-    assert_eq!(redact(&text), text);
+    assert_eq!(redact(&text), format!("xnpm_…[{}]", key.len()));
 }
 
 proptest! {
@@ -82,4 +82,28 @@ proptest! {
         prop_assert_eq!(redact(&once).into_owned(), once.clone());
         prop_assert!(scan_text("p", &once).findings.is_empty());
     }
+}
+
+#[test]
+fn req_15_redaction_hides_a_key_even_glued_to_other_characters() {
+    let key = key(1, 0);
+    let longer = format!("{key}abc123XYZ");
+    assert_eq!(redact(&longer), format!("ghp_…[{}]", longer.len()));
+    for text in [
+        format!("my_{key}"),
+        format!("n{key}"),
+        format!("\\n{key}"),
+        format!("%3D{key}"),
+    ] {
+        let redacted = redact(&text);
+        assert!(!redacted.contains(&key[8..]), "{text}: {redacted}");
+        assert!(redacted.contains("ghp_…["), "{text}: {redacted}");
+    }
+    let aws = key_of(0);
+    let glued = format!("x{aws}yy");
+    assert!(!redact(&glued).contains(&aws[8..]));
+}
+
+fn key_of(index: usize) -> String {
+    key(index, 3)
 }

@@ -12,6 +12,10 @@ const LOCKFILES: &[&str] = &[
     "yarn.lock",
     "poetry.lock",
     "uv.lock",
+    "Pipfile.lock",
+    "pdm.lock",
+    "Package.resolved",
+    "gradle.lockfile",
 ];
 
 /// Sufijos de archivos minificados.
@@ -267,6 +271,25 @@ mod tests {
             "",
         ] {
             assert!(!is_example_path(real), "{real}");
+        }
+    }
+
+    #[test]
+    fn req_15_every_lockfile_the_spec_names_is_excluded() {
+        for lockfile in [
+            "Cargo.lock",
+            "package-lock.json",
+            "pnpm-lock.yaml",
+            "yarn.lock",
+            "poetry.lock",
+            "uv.lock",
+            "Pipfile.lock",
+            "pdm.lock",
+            "Package.resolved",
+            "gradle.lockfile",
+            "app/Package.resolved",
+        ] {
+            assert!(is_excluded_path(lockfile), "{lockfile}");
         }
     }
 }

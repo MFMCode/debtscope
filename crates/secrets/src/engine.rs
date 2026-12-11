@@ -1,6 +1,7 @@
 //! El motor: busca las reglas en un texto y devuelve hallazgos ya enmascarados.
 
 use std::borrow::Cow;
+use std::collections::HashSet;
 
 use debtscope_core::{Confidence, Masked, SecretFinding};
 
@@ -27,6 +28,8 @@ pub struct ScanResult {
 struct Lines<'a> {
     text: &'a str,
     starts: Vec<usize>,
+    /// Líneas que llevan `debtscope:ignore`, calculadas una vez.
+    ignored: HashSet<usize>,
 }
 
 impl<'a> Lines<'a> {
@@ -38,7 +41,16 @@ impl<'a> Lines<'a> {
                 .filter(|(_, b)| *b == b'\n')
                 .map(|(at, _)| at + 1),
         );
-        Self { text, starts }
+        let mut lines = Self {
+            text,
+            starts,
+            ignored: HashSet::new(),
+        };
+        lines.ignored = text
+            .match_indices(IGNORE_MARKER)
+            .map(|(at, _)| lines.number(at))
+            .collect();
+        lines
     }
 
     /// Número de línea (desde 1) del desplazamiento `at`.
@@ -56,10 +68,7 @@ impl<'a> Lines<'a> {
     }
 
     fn suppressed(&self, line: usize) -> bool {
-        self.text(line).contains(IGNORE_MARKER)
-            || line
-                .checked_sub(1)
-                .is_some_and(|previous| self.text(previous).contains(IGNORE_MARKER))
+        self.ignored.contains(&line) || self.ignored.contains(&line.wrapping_sub(1))
     }
 }
 
@@ -77,12 +86,12 @@ const ENTROPY_RULE: &str = "entropy_secret";
 /// ya la clave.
 fn entropy_hits(
     text: &str,
-    fixed: &[(usize, &'static str, Confidence, Masked)],
+    fixed: &HashSet<usize>,
 ) -> Vec<(usize, &'static str, Confidence, Masked)> {
     let mut out = Vec::new();
     for (index, line) in text.lines().enumerate() {
         let number = index + 1;
-        if fixed.iter().any(|(line, ..)| *line == number) {
+        if fixed.contains(&number) {
             continue;
         }
         for (confidence, length) in entropy::scan_line(line) {
@@ -126,6 +135,32 @@ fn hits(text: &str) -> Vec<Hit> {
     hits
 }
 
+/// Como [`hits`], pero sin el límite de palabra: para ocultar, no para informar. Una clave
+/// pegada a letras por delante o por detrás se oculta también, y la ocultación llega hasta
+/// el final de la racha de caracteres de la clave, así que no deja un trozo suelto.
+fn hits_to_hide(text: &str) -> Vec<Hit> {
+    let bytes = text.as_bytes();
+    let mut hits = Vec::new();
+    for (rule, regex) in RULES.iter().zip(compiled()) {
+        for candidate in regex.find_iter(text) {
+            if is_placeholder(&candidate.as_str()[rule.prefix_len()..]) {
+                continue;
+            }
+            let mut end = candidate.end();
+            while bytes.get(end).copied().is_some_and(rule.continues) {
+                end += 1;
+            }
+            hits.push(Hit {
+                start: candidate.start(),
+                end,
+                rule,
+            });
+        }
+    }
+    hits.sort_by_key(|hit| hit.start);
+    hits
+}
+
 /// El valor enmascarado de una clave encontrada: su prefijo fijo y su longitud.
 fn mask(rule: &Rule, found: &str) -> Option<Masked> {
     Masked::with_prefix(&found[..rule.prefix_len()], found.chars().count())
@@ -135,7 +170,7 @@ fn mask(rule: &Rule, found: &str) -> Option<Masked> {
 /// barrera antes de escribir una salida, para que una clave que aparezca en una ruta, en el
 /// nombre de una dependencia, en un comentario o en un mensaje no salga entera.
 pub fn redact(text: &str) -> Cow<'_, str> {
-    let hits = hits(text);
+    let hits = hits_to_hide(text);
     if hits.is_empty() {
         return Cow::Borrowed(text);
     }
@@ -145,9 +180,10 @@ pub fn redact(text: &str) -> Cow<'_, str> {
         if hit.start < copied {
             continue;
         }
-        let Some(masked) = mask(hit.rule, &text[hit.start..hit.end]) else {
-            continue;
-        };
+        let found = &text[hit.start..hit.end];
+        // Si el valor no se pudiera enmascarar con su prefijo, se oculta solo con la longitud.
+        let masked =
+            mask(hit.rule, found).unwrap_or_else(|| Masked::length_only(found.chars().count()));
         out.push_str(&text[copied..hit.start]);
         out.push_str(masked.as_str());
         copied = hit.end;
@@ -177,13 +213,14 @@ pub fn scan_text(path: &str, text: &str) -> ScanResult {
         ));
     }
 
-    found_hits.extend(entropy_hits(text, &found_hits));
+    let fixed: HashSet<usize> = found_hits.iter().map(|(line, ..)| *line).collect();
+    found_hits.extend(entropy_hits(text, &fixed));
 
     let blocks = key_blocks(text, &lines);
     // Un bloque de clave privada es un solo hallazgo: lo que parezca otra clave dentro de él
     // no cuenta.
     let mut found = found_hits;
-    found.retain(|(line, ..)| !blocks.iter().any(|b| (b.first..=b.last).contains(line)));
+    found.retain(|(line, ..)| !in_block(&blocks, *line));
     found.extend(blocks.into_iter().map(|block| {
         (
             block.first,
@@ -213,44 +250,53 @@ pub fn scan_text(path: &str, text: &str) -> ScanResult {
     result
 }
 
-/// Las claves privadas: una cabecera y, en las líneas siguientes y antes de `END` o del
-/// final, al menos [`MIN_KEY_BODY`] caracteres base64. Citar la cabecera no basta.
+/// Si `line` cae dentro de alguno de los bloques, ordenados y sin solaparse.
+fn in_block(blocks: &[KeyBlock], line: usize) -> bool {
+    let after = blocks.partition_point(|block| block.first <= line);
+    after > 0 && blocks[after - 1].last >= line
+}
+
+/// Caracteres base64 de un trozo de texto: la suma de las rachas de al menos 20, que no
+/// cuentan palabras sueltas ni comillas, comas, prefijos de comentario o `\n` literales
+/// (una clave de una cuenta de servicio va en un JSON de una línea).
+fn base64_chars(segment: &str) -> usize {
+    segment
+        .split(|c: char| !(c.is_ascii_alphanumeric() || matches!(c, '+' | '/' | '=')))
+        .map(str::len)
+        .filter(|length| *length >= 20)
+        .sum()
+}
+
+/// Las claves privadas: una cabecera y, a continuación y antes de `END`, de la siguiente
+/// cabecera o del final, al menos [`MIN_KEY_BODY`] caracteres base64. Citar la cabecera no
+/// basta. Cada línea se mira como mucho una vez: un cuerpo se corta en la siguiente cabecera.
 fn key_blocks(text: &str, lines: &Lines<'_>) -> Vec<KeyBlock> {
     let mut blocks: Vec<KeyBlock> = Vec::new();
-    // Hasta qué línea se ha mirado ya. Una cabecera dentro de lo ya mirado comparte `END` con
-    // la anterior y su cuerpo es parte del de ella, así que no puede dar otro hallazgo; y no
-    // volver a recorrerlo evita un coste cuadrático con miles de cabeceras sin `END`.
-    let mut looked_until = 0usize;
     for header in private_key_header().captures_iter(text) {
         let whole = header.get(0).expect("la captura 0 siempre existe");
         let first = lines.number(whole.start());
-        if first <= looked_until {
-            continue;
-        }
-        let mut body = 0usize;
+        // El resto de la línea de la cabecera también puede llevar el cuerpo (un JSON de una
+        // línea) y hasta el `END`.
+        let line_start = lines.starts[first - 1];
+        let rest = &lines.text(first)[whole.end() - line_start..];
+        let mut body = base64_chars(rest.split("-----END").next().unwrap_or(rest));
         let mut last = first;
-        let mut number = first + 1;
-        while number <= lines.starts.len() {
-            let line = lines.text(number);
-            if line.contains("-----END") {
-                break;
+        if !rest.contains("-----END") {
+            let mut number = first + 1;
+            while number <= lines.starts.len() {
+                let line = lines.text(number);
+                if line.contains("-----END") || line.contains("-----BEGIN") {
+                    break;
+                }
+                body += base64_chars(line);
+                last = number;
+                number += 1;
             }
-            let trimmed = line.trim();
-            if !trimmed.is_empty()
-                && trimmed
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'='))
-            {
-                body += trimmed.len();
+            // Un texto que acaba en salto de línea no tiene una última línea vacía.
+            if lines.text(last).is_empty() && last > first && last == lines.starts.len() {
+                last -= 1;
             }
-            last = number;
-            number += 1;
         }
-        // Un texto que acaba en salto de línea no tiene una última línea vacía.
-        if lines.text(last).is_empty() && last > first && last == lines.starts.len() {
-            last -= 1;
-        }
-        looked_until = last;
         if body < MIN_KEY_BODY {
             continue;
         }

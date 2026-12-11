@@ -93,7 +93,7 @@ Ninguna salida contiene un fragmento del valor de **8 o más caracteres seguidos
 
 Por defecto se ignoran: `.env.example`, `.env.sample`, `.env.template` y archivos `*.example` y `*.sample`; archivos de prueba (`test/`, `tests/`, `__tests__/`, `spec/`, `src/test/`, `fixtures/`, `testdata/`, `*_test.*`, `*.test.*`, `*.spec.*`, `*Test.java`, `*Tests.swift`); lockfiles; binarios; archivos generados o vendorizados (spec 4.2, punto 4); y los valores evidentes de relleno (que contienen `changeme`, `change_me`, `example`, `dummy`, `placeholder`, `your_`, `xxxx`, `****`, `<…>` o `...`, o son un solo carácter repetido). La opción `--include-tests` **incluye** los archivos de prueba.
 
-Los archivos ocultos (`.env`, `.npmrc`, `.github/`…) **se leen para los secretos** aunque no se pase `--hidden`, salvo `.git/`; no cambian los totales de líneas. Los archivos ignorados por `.gitignore` **no se leen**: no están en el repositorio.
+Los archivos ocultos (`.env`, `.npmrc`, `.github/`…) **se leen para los secretos** aunque no se pase `--hidden`, salvo `.git/` y las carpetas de caché de herramientas (`.venv`, `.tox`, `.mypy_cache`, `.pytest_cache`, `.ruff_cache`, `.gradle`, `.cache`, `.next`, `.nuxt`, `.idea`, `.terraform`), que solo se recorren con `--hidden`; no cambian los totales de líneas. Los archivos ignorados por `.gitignore` **no se leen**: no están en el repositorio.
 
 Se leen los archivos de **cualquier extensión**, aunque `debtscope` no reconozca su lenguaje, con los mismos límites de tamaño, de binarios y de UTF-8.
 
@@ -106,7 +106,7 @@ Un hallazgo suprimido no aparece, pero se cuenta en `suppressed`.
 
 ### 2.5 Robustez (REQ-15.5)
 
-Las reglas usan un motor de tiempo lineal. Una línea enorme (de más de 16 KiB) solo se examina con las reglas de prefijo, nunca con la de entropía. Un binario se descarta. Ningún archivo, por hostil que sea, retiene el análisis más allá del plazo por archivo de la fase 3.
+Las reglas usan un motor de tiempo lineal. Una línea enorme (de más de 16 KiB) solo se examina con las reglas de prefijo, nunca con la de entropía. Un binario se descarta. El coste de un archivo es lineal en su tamaño (y no pasa de `--max-file-size`): no hay un plazo por archivo, porque el motor no es recursivo ni retrocede.
 
 ## 3. Higiene (REQ-16)
 

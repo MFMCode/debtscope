@@ -1,8 +1,9 @@
 //! Recorrido del repositorio.
 //!
 //! Respeta `.gitignore`, `.ignore` y los ignores globales de Git (también fuera
-//! de un repositorio), excluye los archivos ocultos salvo que se pidan, no sigue
-//! enlaces simbólicos y nunca entra en `.git`.
+//! de un repositorio), no sigue enlaces simbólicos y nunca entra en `.git`. Los archivos
+//! ocultos se recorren siempre, pero sin `--hidden` van aparte (`FileList::extra`) y solo
+//! se leen para los secretos.
 
 use std::io::ErrorKind;
 use std::path::Path;

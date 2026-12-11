@@ -75,7 +75,9 @@ pub struct ScanOutput {
     pub outcomes: Vec<FileOutcome>,
     /// Manifiestos y lockfiles de dependencias, ya ensamblados.
     pub dependencies: DependencyReport,
-    /// Secretos de todos los archivos de texto, ocultos y de cualquier extensión incluidos.
+    /// Secretos de los archivos de texto que se examinan (ocultos y de cualquier extensión
+    /// incluidos; no los excluidos por ruta, los de más de `max_file_size`, los que no son
+    /// UTF-8, los binarios ni los que se declaran generados).
     pub secrets: SecretReport,
 }
 

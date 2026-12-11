@@ -345,3 +345,66 @@ fn req_15_an_encrypted_pem_header_line_before_the_body_does_not_break_the_block(
         "RSA PRIVATE KEY block…[5 lines]"
     );
 }
+
+#[test]
+fn req_15_a_json_key_on_one_line_with_escaped_newlines_is_found() {
+    let body = "Ab1+".repeat(20);
+    let text = format!(
+        "{{\"private_key\": \"-----BEGIN PRIVATE KEY-----\\n{body}\\n-----END PRIVATE KEY-----\\n\"}}"
+    );
+    let result = scan_text("sa.json", &text);
+    assert_eq!(result.findings.len(), 1);
+    assert_eq!(
+        result.findings[0].masked.as_str(),
+        "PRIVATE KEY block…[1 lines]"
+    );
+}
+
+#[test]
+fn req_15_quoted_or_commented_body_lines_count_as_the_body() {
+    let chunk = "Ab1+".repeat(10);
+    for text in [
+        format!(
+            "-----BEGIN PRIVATE KEY-----\n\"{chunk}\" +\n\"{chunk}\"\n-----END PRIVATE KEY-----"
+        ),
+        format!("-----BEGIN PRIVATE KEY-----\n// {chunk}\n// {chunk}\n-----END PRIVATE KEY-----"),
+        format!("-----BEGIN PRIVATE KEY-----\n# {chunk}\n# {chunk}\n-----END PRIVATE KEY-----"),
+        format!("-----BEGIN PRIVATE KEY-----\n'{chunk}',\n'{chunk}',\n-----END PRIVATE KEY-----"),
+    ] {
+        assert_eq!(rules_found(&text), [PRIVATE_KEY_RULE], "{text}");
+    }
+}
+
+#[test]
+fn req_15_a_quoted_header_without_end_does_not_swallow_the_real_key_after_it() {
+    let real = block("RSA ", 5, true);
+    let text = format!("Usa la cabecera -----BEGIN RSA PRIVATE KEY-----\n\n{real}");
+    let result = scan_text("doc.md", &text);
+    assert_eq!(result.findings.len(), 1);
+    assert_eq!(result.findings[0].line, 3);
+    assert_eq!(
+        result.findings[0].masked.as_str(),
+        "RSA PRIVATE KEY block…[6 lines]"
+    );
+}
+
+#[test]
+fn req_15_a_cut_key_followed_by_another_header_ends_at_that_header() {
+    let line = "Ab1+".repeat(20);
+    let text = format!(
+        "-----BEGIN PRIVATE KEY-----\n{line}\n-----BEGIN PRIVATE KEY-----\n{line}\n-----END PRIVATE KEY-----\n"
+    );
+    let result = scan_text("k", &text);
+    let lines: Vec<_> = result
+        .findings
+        .iter()
+        .map(|f| (f.line, f.masked.as_str()))
+        .collect();
+    assert_eq!(
+        lines,
+        [
+            (1, "PRIVATE KEY block…[2 lines]"),
+            (3, "PRIVATE KEY block…[2 lines]")
+        ]
+    );
+}
