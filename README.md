@@ -169,7 +169,7 @@ Los demás crates (`deps`, `secrets`, `registry`) se crean cuando empieza su fas
 - El conteo es heurístico y no interpreta lenguajes incrustados: el código de un bloque de Markdown o de un `<script>` se cuenta como parte del archivo que lo contiene.
 - Frente a `tokei`, en un árbol real el conteo de JavaScript queda un 3 % por debajo en líneas de código, por errores de `tokei` en *bundles* grandes; el análisis y el método están documentados.
 - El rendimiento se midió en una sola máquina y con la caché del sistema caliente.
-- El umbral de hotspot por defecto es el percentil 0,90 (entre el 4 % y el 7 % de los archivos en `cargo`, `ripgrep` y `tokio`); se cambia con `--hotspot-threshold` y se recalibrará con la complejidad de la fase 3 ([ADR-0006](docs/adr/0006-definicion-de-hotspot.md)).
+- El umbral de hotspot por defecto es el percentil 0,90 (entre el 3 % y el 6 % de los archivos en `cargo`, `ripgrep` y `tokio`, medido con la complejidad cognitiva); se cambia con `--hotspot-threshold` ([ADR-0006](docs/adr/0006-definicion-de-hotspot.md)).
 - En la fase 2 la complejidad es aproximada (líneas de código). La lectura de `git` domina el tiempo (en `cargo`, 1,4 s de 24 000 commits) y solo se leen los commits de la ventana ([ADR-0008](docs/adr/0008-lectura-acotada-y-plazo-de-la-historia.md)).
 - Los commits que comparten el tiempo del último del tope pueden elegirse de forma distinta según el adaptador.
 

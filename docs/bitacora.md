@@ -348,3 +348,15 @@ Comprobación del hito 3.2: `git diff fase-3.1 fase-3.2 -- crates/structure/src/
 **Una primera medición engañosa.** La primera versión del script daba tiempos que salían menores con gramática que sin ella (−6 s): la primera compilación, con la caché fría, se llevaba el ruido. Añadí una compilación de calentamiento y la medida en serie (`-j1`), que no depende del paralelismo, y las cifras pasaron a ser coherentes (0 a 2 s por gramática).
 
 **Pendiente.** Linux y Windows: hay que empujar y lanzar a mano el trabajo `Tamaño por gramática` (Actions, *Run workflow*) y anotar las tablas del resumen. Sin eso, T-20 está hecha solo para macOS.
+
+## Calibración del umbral de hotspot con la complejidad cognitiva (T-21)
+
+**Resultado: el 0,90 se mantiene, sin cambios de código.** Sobre clones de `ripgrep`, `tokio` y `cargo` (2 años de historia, ventana de 12 meses), con todas las gramáticas el porcentaje de archivos elegibles que son hotspot con 0,90 es de **5,6 %, 3,3 % y 3,4 %**, dentro del 3 %–10 % del criterio. «Antes» (mismo binario sin gramáticas, es decir, complejidad = líneas de código como en la fase 2): 7,4 %, 3,9 % y 6,1 %. Mis cifras de la fase 2 salían 0,1 puntos distintas (cargo 6,0 %, tokio 15,1 % con 0,75) porque los repositorios han avanzado; la tabla completa, por umbral, está en el ADR-0006 con los commits de cada clon.
+
+**Lo que sí cambia:** la complejidad cognitiva correlaciona menos con el churn que las líneas de código, así que hay **menos** hotspots (de 85 a 48 en `cargo`). `tokio` (3,3 %) y `cargo` (3,4 %) están cerca del 3 %; con 0,85 quedarían entre el 5,5 % y el 8,3 %. Conservé 0,90 porque cumple y no hay razón para cambiar un valor ya publicado.
+
+**El temor del informe (W-07 antiguo) no se materializó:** los archivos con funciones vacías empatan en 0, pero eso solo ocupa la parte baja del ranking.
+
+**Código de pruebas (D-03).** Los módulos `#[cfg(test)]` pesan poco en la suma de complejidad (de 0,2 % a 4,3 %); `tests/` y `benches/` pesan más (7 %, 7 % y 37 % en `tokio`). Lo relevante es el efecto en los hotspots: **9 de los 27 de `tokio` son pruebas o *benchmarks*** (2 de 48 en `cargo`, 0 de 6 en `ripgrep`). Anotado como W-09; excluir rutas de pruebas sería una mejora posible, no de esta fase.
+
+**Método.** Los módulos `#[cfg(test)]` se quitaron con un script temporal que respeta comentarios, cadenas y literales (no es parte del repositorio). Los clones y los binarios con y sin gramáticas están fuera del repositorio.

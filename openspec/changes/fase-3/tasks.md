@@ -217,6 +217,8 @@ Orden de recorte, de primero a último: T-19 (métricas extra), T-16 (Kotlin), T
 - Si no están entre el 3 % y el 10 %, el valor por defecto se ajusta y se actualiza la spec (sección 4.2), la ayuda de la CLI y el ADR.
 - Efecto de los módulos `#[cfg(test)]` sobre el total de cada repositorio, con los dos números.
 
+**Hecho.** El 0,90 se mantiene (5,6 %, 3,3 % y 3,4 % en `ripgrep`, `tokio` y `cargo`; antes 7,4 %, 3,9 % y 6,1 %). Los módulos `#[cfg(test)]` pesan del 0,2 % al 4,3 % del total y `tests/` y `benches/` hasta el 37 % en `tokio`. Detalle en `verify-report.md` y ADR-0006.
+
 ## T-22: Rendimiento y comparación informativa
 
 **Qué.** Escenario F3-SC-27 y, si es viable, `rust-code-analysis` como comparación.

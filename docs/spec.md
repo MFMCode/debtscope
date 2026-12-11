@@ -82,7 +82,7 @@ Competencia conocida: `tokei` y `scc` (conteo), CodeScene (hotspots), `gitleaks`
 Puntos que podían interpretarse de varias formas y que quedan fijados. Todos los valores son los **predeterminados** y se pueden cambiar por opción de línea de comandos o configuración.
 
 1. **Complejidad de lenguajes sin gramática** (Shell, HTML/CSS): se estima con las líneas de código y se marca como aproximada (REQ-11).
-2. **Umbral de "alto" en los cuadrantes:** percentil ≥ 0,90 en el eje correspondiente (decisión de la fase 2: con 0,75 el 15–19 % de los archivos de repositorios reales salían como hotspot; ver ADR-0006). Se cambia con `--hotspot-threshold`. Un archivo es hotspot si supera el umbral en churn **y** en complejidad.
+2. **Umbral de "alto" en los cuadrantes:** percentil ≥ 0,90 en el eje correspondiente (decisión de la fase 2: con 0,75 el 15–19 % de los archivos de repositorios reales salían como hotspot; confirmada en la fase 3 con la complejidad cognitiva, que da del 3,3 % al 5,6 %; ver ADR-0006). Se cambia con `--hotspot-threshold`. Un archivo es hotspot si supera el umbral en churn **y** en complejidad.
 3. **Vida media del decaimiento:** 90 días.
 4. **Archivo generado o vendorizado:** se excluye si cumple alguna de estas reglas:
    - por ruta: `node_modules/`, `vendor/`, `dist/`, `build/`, `target/`;

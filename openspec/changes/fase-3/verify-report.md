@@ -2,7 +2,7 @@
 
 Fase: complejidad cognitiva con `tree-sitter` (REQ-10, REQ-11 y REQ-12). Referencias: [`proposal.md`](proposal.md), [`spec.md`](spec.md), [`design.md`](design.md) y [`tasks.md`](tasks.md).
 
-> **Estado de este informe.** Cubre los hitos **3.1** (motor, Rust, Python y TypeScript/JavaScript, informe, hotspots), **3.2** (Java, Kotlin y Swift sin tocar el motor) y las métricas extra del **3.3** (T-19). Las secciones marcadas como *pendiente* se completan en T-20 a T-23 (tamaño y tiempo de compilación por gramática, recalibración del umbral, rendimiento y ADR-0009).
+> **Estado de este informe.** Cubre los hitos **3.1** (motor, Rust, Python y TypeScript/JavaScript, informe, hotspots), **3.2** (Java, Kotlin y Swift sin tocar el motor) y del **3.3** las métricas extra (T-19), el tamaño y la compilación por gramática (T-20, solo macOS) y la calibración del umbral (T-21). Las secciones marcadas como *pendiente* se completan en T-22 y T-23 (rendimiento y ADR-0009).
 
 ## Resumen
 
@@ -73,7 +73,7 @@ La spec describe la métrica con palabras propias y fija como oráculo los total
 |---|---|---|
 | D-01 | Sin recursión de ninguna clase (SonarSource suma 1 por función de un ciclo de llamadas) | Decisión del autor |
 | D-02 | Sin las excepciones del apéndice A (funciones «declarativas» de JavaScript, decoradores de Python) | Propuesta |
-| D-03 | El código de pruebas cuenta (en Rust, los módulos `#[cfg(test)]` del mismo archivo elevan el valor) | Propuesta; el efecto se mide en T-21 |
+| D-03 | El código de pruebas cuenta (en Rust, los módulos `#[cfg(test)]` del mismo archivo elevan el valor) | Medido en T-21: los módulos `#[cfg(test)]` pesan del 0,2 % al 4,3 %; `tests/` y `benches/`, hasta el 37 % (W-09) |
 | D-04 | El contenido de las macros de Rust no se inspecciona (`tree-sitter` solo ve *tokens*) | Corpus `shapes.rs` |
 | D-05 | El nivel de anidamiento sube para todo el subárbol de una estructura, condición incluida. Solo difiere si una condición contiene un cierre o una estructura con otras dentro | Corpus `if_in_condition` de Rust: 4 frente a 3 |
 | D-06 | `<module>` puede ser la peor unidad y aparece en `top_functions` | Diseño, sección 8 |
@@ -84,13 +84,14 @@ Decisiones de modelado sin equivalente en SonarSource: los accesores y observado
 
 ## Avisos pendientes
 
-- **W-01. CI de los commits recientes.** Hasta `485509a` (hitos 3.1 y 3.2 y T-18) está en verde en Linux, macOS y Windows (ejecución 19). El commit de T-19 (`c3000d0`, ejecución 20) pasó en macOS y Windows y falló solo en Linux por la prueba hostil de Swift (W-08); la corrección está en el commit siguiente.
+- **W-01. CI de los commits recientes.** Hasta `cea31d4` (T-20) está en verde en Linux, macOS y Windows (ejecuciones 21 y 22). La ejecución 20 (`c3000d0`, T-19) falló solo en Linux por la prueba hostil de Swift (W-08), corregida en `1e58439`.
 - **W-02. Cambio de totales en repositorios con Kotlin o Swift.** Al darlos de alta en `core`, esos archivos pasan a contarse en las líneas y en los lenguajes del informe, también en la fase 1. Es coherente con ampliar los lenguajes, pero los totales de un repositorio con Kotlin o Swift cambian respecto a versiones anteriores.
 - **W-03. Alcance de la prueba de independencia del motor.** `req_10_engine_source_names_no_language` solo detecta nombres de lenguajes; no ve lógica específica disfrazada. Las garantías reales son el diff vacío, el oráculo aleatorio de 8 lenguajes y la sensibilidad de cada fila de cada tabla.
 - **W-04. Un archivo parcial es un mínimo fiable, no un valor exacto.** `tree-sitter` puede descartar una función entera al recuperarse de un error; en Kotlin, una clase con todo el cuerpo en una línea sale parcial aunque el valor es correcto (`OneLineClass.kt`).
 - **W-05. Tiempo de las pruebas hostiles.** Unos 12 s en *debug* (en *release*, de 3 a 800 ms por archivo medidos en Rust). Si se vuelven lentas en CI se aíslan en un trabajo aparte.
 - **W-06. Conteo de líneas de Swift.** Las cadenas con almohadillas (`#"…"#`) no están soportadas, igual que en `tokei`; afecta al recuento de líneas, no a la complejidad.
-- **W-07. El umbral de hotspot (0,90) sigue siendo provisional.** Con la complejidad cognitiva, los archivos con funciones vacías empatan en 0 y no producen hotspots; la recalibración con `ripgrep`, `tokio` y `cargo` es T-21.
+- **W-07. El umbral de hotspot (0,90) está calibrado solo con repositorios de Rust.** Se confirma con la complejidad cognitiva (T-21, abajo), pero `tokio` y `cargo` están cerca del límite inferior del 3 %; otros lenguajes y tamaños de repositorio no se han medido.
+- **W-09. El código de pruebas cuenta para los hotspots (D-03).** En `tokio`, 9 de 27 hotspots son archivos de `tests/` o `benches/`.
 - **W-08. El plazo de 5 s no interrumpe la recuperación de errores del final del archivo.** `tree-sitter` solo llama al control de progreso entre pasos del análisis; al llegar al final de un archivo con miles de niveles sin cerrar, la gramática de Swift cierra todos de golpe en un único paso de unos 3,4 s (en *debug*) en el que no hay ninguna llamada. Medido con `Limits` de 1, 3 y 4,3 s: el análisis tarda 4,3 s igualmente. Es lineal en el tamaño (en *release*, Swift 0,8 s para 512 KiB, 1,6 s para 1 MiB y 3,2 s para 2 MiB; Kotlin y Rust, unas ocho veces menos), así que con el tamaño máximo por defecto (1 MiB) queda acotado, pero con `--max-file-size` mayor el plazo de 5 s deja de ser una garantía para ese tipo de entrada. Salió en la CI de Linux (10,6 s con el ejecutor cargado, límite de la prueba 10 s). La prueba usa ahora 256 KiB para ese caso; no se ha cambiado el motor. Si T-22 lo recomienda, la salida es descartar por tamaño los archivos de más de N MiB antes de analizarlos.
 
 ## T-20: Tamaño y tiempo de compilación por gramática
@@ -116,11 +117,32 @@ Con `-j1` el tiempo es el trabajo total de compilación: no lo enmascara el para
 - **Decisión para el ADR-0009:** mantener las siete activas por defecto (el binario de 15,3 MiB es aceptable para una herramienta de escritorio) y documentar en el README cómo reducirlo.
 - **Pendiente: Linux y Windows.** La medición está en un trabajo manual (`.github/workflows/grammar-sizes.yml`, `workflow_dispatch`) que escribe la misma tabla en el resumen de cada trabajo. macOS está medido en local; las cifras de los otros dos se anotan aquí cuando se lance.
 
+## T-21: Calibración del umbral de hotspot (F3-SC-26)
+
+Clones de `ripgrep` (`3e85c6c148`), `tokio` (`d2b2f24682`) y `cargo` (`52e4c460a5`) con 2 años de historia, ventana de 12 meses, `--hotspot-threshold` de 0,75 a 0,95. «Antes» es el binario sin gramáticas (complejidad = líneas de código, igual que la fase 2); «después», con todas.
+
+| Repositorio (elegibles) | Antes (0,90) | Después (0,90) | Después (0,85) |
+|---|---:|---:|---:|
+| `ripgrep` (108) | 8 (7,4 %) | **6 (5,6 %)** | 9 (8,3 %) |
+| `tokio` (816) | 32 (3,9 %) | **27 (3,3 %)** | 45 (5,5 %) |
+| `cargo` (1397) | 85 (6,1 %) | **48 (3,4 %)** | 96 (6,9 %) |
+
+**Resultado: el 0,90 cumple el criterio (3 % a 10 %) en los tres y se mantiene**; no hay cambio de código. La tabla completa con los otros umbrales está en el ADR-0006.
+
+**Efecto de contar el código de pruebas de Rust (D-03).** Suma de la complejidad cognitiva de los archivos Rust, con los módulos `#[cfg(test)]` quitados con un script (que respeta comentarios, cadenas y literales) y, aparte, quitando también `tests/` y `benches/`:
+
+| Repositorio | Total | Sin `#[cfg(test)]` | Sin además `tests/` y `benches/` |
+|---|---:|---:|---:|
+| `ripgrep` (105 archivos, 40 módulos) | 3044 | 2912 (−4,3 %) | 2824 (−7,2 %) |
+| `tokio` (816 archivos, 23 módulos) | 6042 | 6028 (−0,2 %) | 3782 (−37,4 %) |
+| `cargo` (1392 archivos, 81 módulos) | 15035 | 14905 (−0,9 %) | 13929 (−7,4 %) |
+
+Los módulos `#[cfg(test)]` pesan poco (de 0,2 % a 4,3 %); lo que pesa es el directorio `tests/`. Sobre los hotspots, la consecuencia es W-09: en `tokio` 9 de 27 son pruebas o *benchmarks* (en `cargo`, 2 de 48; en `ripgrep`, ninguno). Se mantiene D-03 (la herramienta no sabe qué es «código de producción» en todos los lenguajes) y queda como mejora posible una opción para excluir rutas de pruebas.
+
 ## Pendiente de las tareas siguientes
 
 | Tarea | Qué falta |
 |---|---|
 | T-20 | Las cifras de Linux y Windows (lanzar `grammar-sizes.yml`); macOS ya está medido |
-| T-21 | Recalibración del umbral de hotspot y efecto de contar el código de pruebas de Rust (D-03) |
 | T-22 | Rendimiento (RNF-01) con `ripgrep` y `cargo`; comparación informativa con `rust-code-analysis` |
 | T-23 | ADR-0009, este informe completo, README, spec y entrada final en la bitácora |
