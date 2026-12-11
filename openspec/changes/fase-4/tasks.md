@@ -18,6 +18,8 @@ Orden de recorte, de primero a último: T-29 y T-30 (`--online`), T-12 y T-13 (G
 - `core` no gana dependencias (`rnf_05`).
 - La CI compila y pasa en los tres sistemas.
 
+**Hecho** (falta ver la CI). Crates `debtscope-deps` (`toml`, `serde_json`, `saphyr`, `thiserror`) y `debtscope-secrets` (`regex`, `thiserror`), vacíos salvo su documentación, y pruebas en `repo_rules.rs`: `rnf_05_the_phase_four_reader_crates_depend_only_on_allowed_crates` (lista de permitidos por crate), `req_19_the_default_binary_has_no_network_client` (`cargo tree --workspace -e normal`, sin `ureq`, `reqwest`, `hyper`, `curl`, `isahc`, `attohttpc`, `minreq`, `native-tls`, `rustls`, `openssl` ni sus `-sys`) y su control, `req_19_the_detector_of_network_crates_finds_them_in_a_tree` (un árbol sintético con `ureq`, `rustls` y `curl-sys`, y otro con `hyperfine` que no debe saltar). El primero salió rojo («el paquete no existe») antes de crear los crates. `just check` (550 pruebas) y `just deny` en verde; el árbol añade 13 paquetes (`saphyr` y su analizador, `toml`, `encoding_rs`, `hashlink`...).
+
 ## T-02: Modelo de dependencias en `core`
 
 **Qué.** `core::deps`: `Ecosystem`, `DepKind`, `DepSource`, `Pin`, `Dependency`, `Manifest`, `Duplicate`, `DepError`, `DependencyReport` y `DepSummary`; `find_duplicates` sobre `(nombre, versión)`.

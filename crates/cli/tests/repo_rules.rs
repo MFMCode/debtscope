@@ -162,6 +162,108 @@ fn rnf_05_core_depends_only_on_allowed_crates() {
     );
 }
 
+/// Dependencias normales permitidas de los crates de lectura de la fase 4. Ninguno puede
+/// depender de `scan`, `history`, `report` ni de red: reciben texto y devuelven valores.
+const DEPS_ALLOWED_DEPENDENCIES: &[&str] = &[
+    "debtscope-core",
+    "saphyr",
+    "serde",
+    "serde_json",
+    "thiserror",
+    "toml",
+];
+const SECRETS_ALLOWED_DEPENDENCIES: &[&str] = &["debtscope-core", "regex", "thiserror"];
+
+#[test]
+fn rnf_05_the_phase_four_reader_crates_depend_only_on_allowed_crates() {
+    let metadata = workspace_metadata();
+    for (package, allowed) in [
+        ("debtscope-deps", DEPS_ALLOWED_DEPENDENCIES),
+        ("debtscope-secrets", SECRETS_ALLOWED_DEPENDENCIES),
+    ] {
+        let forbidden = disallowed_dependencies(&metadata, package, allowed)
+            .expect("metadatos del workspace válidos");
+        assert!(
+            forbidden.is_empty(),
+            "{package} depende de crates no permitidos: {forbidden:?}"
+        );
+    }
+}
+
+/// Clientes HTTP y bibliotecas de TLS: su presencia en el binario por defecto
+/// contradice «sin `--online` no hay red» (REQ-19.1).
+const NETWORK_CRATES: &[&str] = &[
+    "ureq",
+    "reqwest",
+    "hyper",
+    "curl",
+    "isahc",
+    "attohttpc",
+    "minreq",
+    "native-tls",
+    "rustls",
+    "openssl",
+];
+
+/// Los clientes de red que aparecen en un árbol de `cargo tree --prefix none`
+/// (una línea `nombre vX.Y.Z` por paquete).
+fn network_crates_in(tree: &str) -> Vec<String> {
+    let mut found: Vec<String> = tree
+        .lines()
+        .filter_map(|line| line.split_whitespace().next())
+        .filter(|name| {
+            NETWORK_CRATES
+                .iter()
+                .any(|banned| name == banned || name.strip_suffix("-sys") == Some(*banned))
+        })
+        .map(String::from)
+        .collect();
+    found.sort();
+    found.dedup();
+    found
+}
+
+#[test]
+fn req_19_the_detector_of_network_crates_finds_them_in_a_tree() {
+    // Control: sin él, un detector que no detecta nada pasaría siempre.
+    let tree = "debtscope-cli v0.1.0\nclap v4.6.10\nureq v3.6.0\nrustls v0.23.0\ncurl-sys v0.4.0\n";
+    assert_eq!(network_crates_in(tree), ["curl-sys", "rustls", "ureq"]);
+    assert!(network_crates_in("clap v4.6.10\nregex v1.13.2\nhyperfine v1.0.0\n").is_empty());
+}
+
+#[test]
+fn req_19_the_default_binary_has_no_network_client() {
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    let output = Command::new(cargo)
+        .args([
+            "tree",
+            "--workspace",
+            "-e",
+            "normal",
+            "--prefix",
+            "none",
+            "--manifest-path",
+        ])
+        .arg(workspace_root().join("Cargo.toml"))
+        .output()
+        .expect("no se pudo ejecutar cargo tree");
+    assert!(
+        output.status.success(),
+        "cargo tree falló: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let tree = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        tree.contains("debtscope-cli"),
+        "el árbol no incluye el binario"
+    );
+    let found = network_crates_in(&tree);
+    assert!(
+        found.is_empty(),
+        "el binario por defecto depende de clientes de red: {found:?}"
+    );
+}
+
 /// Las *features* de un paquete según `cargo metadata`, con lo que activa cada una.
 fn features_of(metadata: &Value, package: &str) -> Result<BTreeMap<String, Vec<String>>, String> {
     let package = metadata["packages"]
