@@ -331,7 +331,7 @@ debtscope/
 │   ├── structure/  # fase 3: tree-sitter y tablas por lenguaje
 │   ├── deps/       # fase 4: lectores de manifiestos
 │   ├── secrets/    # fase 4: patrones y entropía
-│   ├── registry/   # fase 4: cliente HTTP aislado (--online)
+│   ├── registry/   # trabajo futuro: cliente HTTP aislado (--online), recortado en la fase 4
 │   └── report/     # fase 5: JSON, HTML y SVG
 ├── docs/
 │   ├── spec.md         # este documento
@@ -490,7 +490,7 @@ Los ADR son inmutables: se reemplazan, no se borran, y se numeran por **orden de
 - **2.3 Acoplamiento:** los pares de un repositorio sintético se detectan sin falsos pares; test de simetría. **Transversal:** test diferencial `git` CLI frente a `gix` y su benchmark.
 
 **Hitos de la fase 4**
-- **4.1 Dependencias:** coinciden con `cargo metadata` y `npm ls`; Gradle y Swift marcados como parciales; `--online` con crates.io, npm y PyPI y con doble de pruebas sin red.
+- **4.1 Dependencias:** coinciden con `cargo metadata` y `npm ls`; Gradle y Swift marcados como parciales. `--online` con crates.io, npm y PyPI y con doble de pruebas sin red (hito 4.4) **se recortó** y queda como trabajo futuro (REQ-14 no está implementado; [ADR-0010](adr/0010-dependencias-secretos-e-higiene.md)).
 - **4.2 Secretos:** casos positivos y negativos sintéticos; test de que ninguna salida contiene un secreto completo.
 - **4.3 Higiene:** cada comprobación con su caso de prueba y puntuación desglosada.
 

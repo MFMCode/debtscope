@@ -41,7 +41,7 @@ Herramienta de línea de comandos, escrita en Rust, que analiza un repositorio y
 - **Privacidad:** sin `--online` no se hace ninguna petición de red y el binario por defecto no contiene ningún cliente HTTP (una prueba lo comprueba en el árbol de dependencias); el *stderr* nunca contiene contenido de archivos, manifiestos ni commits, y un texto dirigido a un agente de IA en un nombre de archivo, un commit o un manifiesto roto se trata solo como dato.
 
 **Previstas (fases 4 y 5)**
-- Consulta opcional a registros con `--online` (hito 4.4, recortable).
+- Consulta opcional a registros con `--online` (REQ-14): se recortó de la fase 4 y queda como trabajo futuro; el binario por defecto no contiene ningún cliente HTTP.
 - Informe HTML autocontenido.
 
 ## Uso
@@ -224,10 +224,12 @@ El crate `registry` (consulta opcional a registros) se crea cuando empieza su hi
 - [ADR-0007: acceso a Git](docs/adr/0007-acceso-a-git.md)
 - [ADR-0008: lectura acotada de la historia y plazo](docs/adr/0008-lectura-acotada-y-plazo-de-la-historia.md)
 - [ADR-0009: complejidad cognitiva con `tree-sitter` y tablas por lenguaje](docs/adr/0009-complejidad-cognitiva-con-tree-sitter-y-tablas.md)
+- [ADR-0010: dependencias, secretos e higiene](docs/adr/0010-dependencias-secretos-e-higiene.md) y el [modelo de amenazas](docs/threat-model.md)
 - [Esquema del informe JSON](docs/report-schema.json)
 - [Verificación de la fase 1](openspec/changes/fase-1/verify-report.md)
 - [Verificación de la fase 2](openspec/changes/fase-2/verify-report.md) y de sus [mejoras](openspec/changes/fase-2-mejoras/verify-report.md)
 - [Verificación de la fase 3](openspec/changes/fase-3/verify-report.md)
+- [Verificación de la fase 4](openspec/changes/fase-4/verify-report.md)
 - [Bitácora del trabajo con agentes de IA](docs/bitacora.md)
 - [Reglas para agentes](AGENTS.md)
 

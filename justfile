@@ -44,6 +44,10 @@ oracle path:
 oracle-deps path:
     ORACLE_PATH="{{path}}" cargo test -p debtscope-deps --test oracle live_ -- --ignored --nocapture
 
+# Comprueba que cada prueba citada en un informe existe: just verify-names openspec/changes/fase-4/verify-report.md
+verify-names report:
+    python3 scripts/check-verify-report.py {{report}}
+
 # Ejecuta el binario: just run --version
 run *args:
     cargo run -p debtscope-cli -- {{args}}

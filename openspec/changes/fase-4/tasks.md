@@ -340,7 +340,7 @@ Cambio de modelo que salió de aquí: **los datos de un lockfile (`packages` y `
 
 ---
 
-## T-29: `registry`: puerto, doble y reglas (recortable)
+## T-29: `registry`: puerto, doble y reglas (recortada)
 
 **Qué.** `debtscope-registry` con `RegistryClient`, el doble, la caché y las reglas de privacidad, sin ninguna dependencia de red.
 
@@ -349,7 +349,9 @@ Cambio de modelo que salió de aquí: **los datos de un lockfile (`packages` y `
 - Cálculo de «desactualizada» y licencia con respuestas sintéticas de crates.io, npm y PyPI.
 - Esquema 4 con el bloque opcional `online`.
 
-## T-30: Adaptador HTTP y `--online` (recortable)
+**Recortada** por decisión del usuario al cerrar el hito 4.3 (con `ask_user`): REQ-14 queda como trabajo futuro, sin `debtscope-registry` ni cliente HTTP. El esquema 4 no tiene el bloque `online`.
+
+## T-30: Adaptador HTTP y `--online` (recortada)
 
 **Qué.** `HttpClient` con `ureq` detrás de la *feature* `online`, la opción de la CLI y el rechazo sin la *feature*.
 
@@ -358,6 +360,8 @@ Cambio de modelo que salió de aquí: **los datos de un lockfile (`packages` y `
 - Decisión sobre `ureq` documentada (TLS, tamaño, plataformas) y `just deny` en verde con la *feature*.
 - La CI compila la *feature* en los tres sistemas y la guarda de red de T-01 sigue en verde en el binario por defecto.
 - Comprobación manual con los registros reales (`just online-check`), anotada en la bitácora.
+
+**Recortada** junto con T-29.
 
 ---
 
@@ -368,6 +372,8 @@ Cambio de modelo que salió de aquí: **los datos de un lockfile (`packages` y `
 **Aceptación.**
 - Cada ADR con la plantilla de la spec, las mediciones de T-14, T-21 y las de T-30 si existen.
 - El modelo de amenazas enlaza cada riesgo con la prueba que lo cubre.
+
+**Hecha** junto con T-32 (commit de T-31/T-32). ADR-0010 y `docs/threat-model.md`; no hay ADR-0011 porque `--online` se recortó. `scripts/check-verify-report.py` comprueba que cada prueba citada existe (`just verify-names`).
 
 ## T-32: Informe de verificación, spec y README
 
