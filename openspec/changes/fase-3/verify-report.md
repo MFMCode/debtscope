@@ -93,11 +93,34 @@ Decisiones de modelado sin equivalente en SonarSource: los accesores y observado
 - **W-07. El umbral de hotspot (0,90) sigue siendo provisional.** Con la complejidad cognitiva, los archivos con funciones vacías empatan en 0 y no producen hotspots; la recalibración con `ripgrep`, `tokio` y `cargo` es T-21.
 - **W-08. El plazo de 5 s no interrumpe la recuperación de errores del final del archivo.** `tree-sitter` solo llama al control de progreso entre pasos del análisis; al llegar al final de un archivo con miles de niveles sin cerrar, la gramática de Swift cierra todos de golpe en un único paso de unos 3,4 s (en *debug*) en el que no hay ninguna llamada. Medido con `Limits` de 1, 3 y 4,3 s: el análisis tarda 4,3 s igualmente. Es lineal en el tamaño (en *release*, Swift 0,8 s para 512 KiB, 1,6 s para 1 MiB y 3,2 s para 2 MiB; Kotlin y Rust, unas ocho veces menos), así que con el tamaño máximo por defecto (1 MiB) queda acotado, pero con `--max-file-size` mayor el plazo de 5 s deja de ser una garantía para ese tipo de entrada. Salió en la CI de Linux (10,6 s con el ejecutor cargado, límite de la prueba 10 s). La prueba usa ahora 256 KiB para ese caso; no se ha cambiado el motor. Si T-22 lo recomienda, la salida es descartar por tamaño los archivos de más de N MiB antes de analizarlos.
 
+## T-20: Tamaño y tiempo de compilación por gramática
+
+Medido con `scripts/grammar-sizes.py` (`just sizes`): CLI en *release* (`lto = "thin"`, `strip = true`), un directorio de destino nuevo por caso, tras una compilación de calentamiento descartada. «Aporta» es la diferencia con `none` (sin ninguna gramática). Con `-j1` el tiempo es el trabajo total de compilación; con todos los núcleos, buena parte de la compilación de C de las gramáticas queda tapada por el resto del grafo de dependencias.
+
+Con `-j1` el tiempo es el trabajo total de compilación: no lo enmascara el paralelismo, y su diferencia con `none` es el coste de la gramática.
+
+| Gramáticas | Binario (MiB) | Aporta (MiB) | Compilación (s) | Con `-j1` (s) | Aporta con `-j1` (s) |
+|---|---:|---:|---:|---:|---:|
+| none | 2.79 | +0.00 | 17 | 70 | +0 |
+| rust | 3.97 | +1.18 | 17 | 71 | +1 |
+| python | 3.33 | +0.54 | 16 | 70 | +1 |
+| typescript | 5.66 | +2.87 | 16 | 72 | +2 |
+| javascript | 3.30 | +0.51 | 16 | 70 | +1 |
+| java | 3.30 | +0.51 | 16 | 70 | +0 |
+| kotlin | 6.21 | +3.42 | 17 | 71 | +1 |
+| swift | 6.92 | +4.13 | 16 | 72 | +2 |
+| all | 15.28 | +12.49 | 19 | 81 | +11 |
+
+- **El coste es tamaño, no tiempo.** Cada gramática añade de 0 a 2 s de compilación (en serie) y todas juntas 11 s sobre 70 s; con 8 núcleos el total pasa de 17 s a 19 s. El resultado coincide con la medición previa de T-20 (Rust 1,2 MB, Python 0,5, TypeScript con TSX 2,9, JavaScript 0,5, Java 0,5, Kotlin 3,4, Swift 4,1).
+- **Las tres más caras son Swift (+4,1 MiB), Kotlin (+3,4) y TypeScript/TSX (+2,9)**: 10,4 de los 12,5 MiB que suman todas. Con las dos primeras gramáticas (Rust y Python) el binario es de unos 4,5 MiB (2,8 + 1,2 + 0,5; medido antes: 4,4) frente a 15,3 con todas. Es el argumento de las *features* por gramática (REQ-10.3), que ya están y se prueban una a una en la CI.
+- **Decisión para el ADR-0009:** mantener las siete activas por defecto (el binario de 15,3 MiB es aceptable para una herramienta de escritorio) y documentar en el README cómo reducirlo.
+- **Pendiente: Linux y Windows.** La medición está en un trabajo manual (`.github/workflows/grammar-sizes.yml`, `workflow_dispatch`) que escribe la misma tabla en el resumen de cada trabajo. macOS está medido en local; las cifras de los otros dos se anotan aquí cuando se lance.
+
 ## Pendiente de las tareas siguientes
 
 | Tarea | Qué falta |
 |---|---|
-| T-20 | Tamaño del binario y tiempo de compilación por gramática en los tres sistemas (medición previa en macOS: Rust 1,2 MB, Python 0,5, TypeScript con TSX 3,0, JavaScript 0,5, Java 0,5, Kotlin 3,5, Swift 4,3; 13,4 MB con todas) |
+| T-20 | Las cifras de Linux y Windows (lanzar `grammar-sizes.yml`); macOS ya está medido |
 | T-21 | Recalibración del umbral de hotspot y efecto de contar el código de pruebas de Rust (D-03) |
 | T-22 | Rendimiento (RNF-01) con `ripgrep` y `cargo`; comparación informativa con `rust-code-analysis` |
 | T-23 | ADR-0009, este informe completo, README, spec y entrada final en la bitácora |

@@ -66,6 +66,10 @@ grammars:
       cargo nextest run --no-fail-fast -p debtscope-structure -p debtscope-scan -p debtscope-cli --no-default-features --features "$g" || exit 1; \
     done
 
+# Tamaño del binario y tiempo de compilación por gramática (compila desde cero 20 veces)
+sizes:
+    python3 scripts/grammar-sizes.py
+
 # Compara los adaptadores git y gix sobre un repositorio: just differential <ruta>
 differential path:
     ORACLE_PATH="{{path}}" cargo test -p debtscope-history --features gix,testing --test differential live_differential_comparison --release -- --ignored --nocapture

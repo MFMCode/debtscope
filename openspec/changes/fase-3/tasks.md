@@ -206,6 +206,8 @@ Orden de recorte, de primero a último: T-19 (métricas extra), T-16 (Kotlin), T
 - Tabla con tamaño del binario y tiempo de compilación por gramática, sola y con todas, en los tres sistemas.
 - Resultado listo para el ADR-0009 (T-23).
 
+**Hecho en macOS.** `scripts/grammar-sizes.py` (`just sizes`) y el trabajo manual `grammar-sizes.yml` para los tres sistemas. Resultado en `verify-report.md`: el coste de cada gramática es tamaño (Swift +4,1 MiB, Kotlin +3,4, TypeScript +2,9, Rust +1,2, Python, JavaScript y Java +0,5), no tiempo (0 a 2 s en serie cada una, 11 s todas). **Falta** lanzar el trabajo para Linux y Windows.
+
 ## T-21: Recalibración del umbral
 
 **Qué.** `ripgrep`, `tokio` y `cargo` con 0,90 y la complejidad cognitiva (escenario F3-SC-26); medición del efecto de contar el código de pruebas en Rust (D-03).

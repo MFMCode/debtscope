@@ -340,3 +340,11 @@ Comprobación del hito 3.2: `git diff fase-3.1 fase-3.2 -- crates/structure/src/
 **Causa.** No era T-19 ni un ejecutor lento sin más. Midiendo en local, con `Limits` de 1 s, 3 s y 4,3 s el análisis tardaba 4,3 s igualmente: `tree-sitter` solo llama al control de progreso entre pasos, y al llegar al final del archivo la gramática de Swift cierra de golpe los ~150 000 niveles abiertos en un único paso de unos 3,4 s (en *debug*) sin ninguna llamada intermedia. En un ejecutor cargado, 2,5 veces más. El coste es lineal (en *release*, 1,6 s por MiB en Swift; Kotlin y Rust, unas ocho veces menos), así que con el tamaño máximo por defecto (1 MiB) está acotado, pero el plazo de 5 s no cubre ese paso si se sube `--max-file-size`.
 
 **Qué se hizo.** La prueba usa 256 KiB para ese caso (con el motivo en un comentario) y la limitación queda en el informe de verificación (W-08) y en el diseño (3.4). No toqué el motor: lo que habría que decidir, en T-22, es si descartar por tamaño antes de analizar. Estaba presumiendo en la bitácora y en el informe que el plazo era una garantía; no lo era para esta entrada.
+
+## Tamaño y tiempo de compilación por gramática (T-20, macOS)
+
+**Medición.** `scripts/grammar-sizes.py` compila el CLI en *release* desde cero sin gramáticas, con cada una y con todas, con todos los núcleos y con `-j1`. Resultado en macOS (8 núcleos): todas las gramáticas suman +12,5 MiB (binario de 15,3 MiB; sin ninguna, 2,8 MiB), de los cuales Swift +4,1, Kotlin +3,4 y TypeScript/TSX +2,9. La compilación casi no cambia: +11 s sobre 70 s en serie, y de 17 s a 19 s con 8 núcleos.
+
+**Una primera medición engañosa.** La primera versión del script daba tiempos que salían menores con gramática que sin ella (−6 s): la primera compilación, con la caché fría, se llevaba el ruido. Añadí una compilación de calentamiento y la medida en serie (`-j1`), que no depende del paralelismo, y las cifras pasaron a ser coherentes (0 a 2 s por gramática).
+
+**Pendiente.** Linux y Windows: hay que empujar y lanzar a mano el trabajo `Tamaño por gramática` (Actions, *Run workflow*) y anotar las tablas del resumen. Sin eso, T-20 está hecha solo para macOS.

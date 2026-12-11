@@ -1,0 +1,35 @@
+name: Tamaño por gramática
+
+# Medición manual (T-20): no forma parte de la CI de cada commit porque compila
+# el CLI desde cero nueve veces por sistema. Se lanza desde la pestaña Actions.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  sizes:
+    name: Tamaño y compilación (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - name: Instalar toolchain fijado
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - name: Medir
+        run: python scripts/grammar-sizes.py
