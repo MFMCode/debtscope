@@ -2,7 +2,7 @@
 
 Fase: dependencias, secretos e higiene (REQ-13 a 16 y 19). Referencias: [`proposal.md`](proposal.md), [`spec.md`](spec.md), [`design.md`](design.md) y [`tasks.md`](tasks.md).
 
-> **Estado de este informe.** Provisional: cubre solo el hito **4.1** (dependencias, REQ-13). Los hitos 4.2 (secretos), 4.3 (higiene) y 4.4 (`--online`) se añaden al cerrar cada uno.
+> **Estado de este informe.** Provisional: cubre los hitos **4.1** (dependencias, REQ-13) y **4.2** (secretos, REQ-15). Los hitos 4.3 (higiene) y 4.4 (`--online`) se añaden al cerrar cada uno.
 
 ## Resumen del hito 4.1
 
@@ -70,3 +70,40 @@ Sin hallazgos en carreras, orden y `--jobs`, ni en pánicos por *slicing* o desb
 ## Avisos
 
 - **W-12. Supervivientes de mutación aceptados en los lectores de Gradle y Swift (17).** Los dos son de mejor esfuerzo (REQ-13.2) y se recorren con un cursor sobre texto, no con un analizador. Los supervivientes son: (a) mutaciones de la aritmética del cursor en rutas de recuperación (`+`/`-`/`*` sobre dónde se reanuda tras un comentario sin cerrar o una llamada truncada: `parse_build` 328 y 333, `call` 217, 223, 227, 252, `parse_package` 300, 305, 311), cuyo único efecto es dónde se reanuda un texto ya degenerado y que no cambian ninguna dependencia leída; (b) equivalentes: `tokens.len()` con `<=` (un trozo vacío no casa con ningún brazo), el brazo `upToNextMajor` de `interpret` (sin él cae en el caso general y da lo mismo) y los guardas «con `true`» cuyo cuerpo vuelve a comprobar la condición (`argument` 284, `call` 229, `parse_package` 308); (c) el brazo `b'"'` de `parse_package`, que protege de un `.package(` dentro de una cadena: sin él, la lectura de esa cadena como código no produce una dependencia porque faltan las comillas de la URL. Sin ninguno de ellos se produce un pánico, un bucle ni una fuga: las pruebas hostiles, las de propiedades y el corpus siguen pasando.
+
+# Hito 4.2: secretos (REQ-15)
+
+## Resumen
+
+| Comprobación | Resultado |
+|---|---|
+| Pruebas (`cargo test --workspace --all-features`) | **865 correctas** y 3 pruebas de documentación `compile_fail` (el valor completo no se puede convertir en un `Masked`) |
+| Mutación | MUTACION_42 |
+| Calibración de las reglas de alta confianza (F4-SC-24) | **0 hallazgos** en `ripgrep`, `cargo`, `tokio` y este repositorio (1 428 archivos) |
+| Calibración de la entropía | 4 hallazgos en `cargo`, 3 falsos positivos corregidos (ver abajo); queda 1, un token de ejemplo de la documentación |
+| Coste de leer todos los archivos | `cargo` 1,58 → 1,51 s con 1 hilo y 0,51 → 0,54 s con 8; `ripgrep` 0,22 → 0,23 y 0,12 → 0,10 s; memoria +1 a +3 MB (14,0–25,5 → 15,5–28,8 MB) |
+
+## Matriz de cumplimiento de REQ-15
+
+| Criterio | Pruebas principales | Resultado |
+|---|---|---|
+| 1. Patrones de alta confianza (prefijos conocidos y claves privadas) y entropía, con confianza | `req_15_every_prefix_of_every_rule_is_found_with_its_prefix_and_length_masked`, `req_15_one_character_less_is_not_a_finding`, `req_15_one_more_character_glued_to_letters_or_digits_is_not_a_finding`, `req_15_the_lowercase_or_uppercase_flipped_prefix_is_not_a_finding`, `req_15_a_key_inside_a_longer_word_is_not_a_finding`, `req_15_a_private_key_block_is_one_finding_on_its_header_line`, `req_15_quoting_the_header_in_a_sentence_is_not_a_finding`, `req_15_a_random_value_gives_a_medium_or_a_low_finding_masked_with_only_its_length` | Cumple |
+| 2. Se ignoran `.env.example`, pruebas, lockfiles, binarios y rellenos | `req_15_the_default_exclusions_hide_templates_tests_lockfiles_binaries_vendored_and_generated`, `req_15_test_files_are_recognized_by_folder_and_by_name`, `req_15_templates_are_recognized_by_the_name_of_the_file`, `req_15_placeholders_are_not_findings`, `req_15_include_tests_adds_the_findings_of_test_files` | Cumple |
+| 3. Supresión con `.debtscope-ignore` o `debtscope:ignore` | `req_15_suppressions_hide_findings_and_are_counted`, `req_15_the_marker_on_the_same_or_the_previous_line_suppresses_and_counts`, `req_15_a_debtscope_ignore_pattern_never_hides_a_file_it_does_not_match` | Cumple |
+| 4. Ninguna salida contiene un secreto completo | `req_15_no_output_contains_a_key_or_a_fragment_of_eight_characters_of_it` (terminal, JSON y *stderr*, con claves en una ruta, un nombre de dependencia, un comentario y un mensaje de error), `req_15_a_key_in_the_path_of_a_fatal_error_is_masked_on_stderr`, `req_15_the_masks_have_the_exact_formats_of_the_spec`, las tres pruebas `compile_fail` de `Masked`, `req_15_no_file_of_the_repository_contains_a_literal_shaped_like_a_secret`, `redact` (`crates/secrets/tests/redact.rs`) | Cumple |
+| 5. No se bloquea con líneas enormes ni binarios | `req_15_a_one_mebibyte_line_and_the_worst_cases_finish_fast`, `req_15_huge_lines_the_worst_case_and_binaries_finish_fast_and_the_binary_has_no_findings`, `req_15_an_enormous_line_is_not_evaluated_by_entropy`, propiedades de `robustness.rs` | Cumple |
+
+Informe (F4-SC-29 y F4-SC-30, parte de secretos): `req_15_the_secrets_block_validates_and_the_schema_rejects_its_deformations` y `req_15_the_terminal_report_with_secrets_matches_the_reference_snapshot`.
+
+## Decisiones y hallazgos del hito
+
+- **`redact` como última barrera.** F4-SC-17 exige que una clave que aparezca en una ruta, un nombre de dependencia, un comentario (`markers.text` copia la línea) o un mensaje de error no salga entera. `Masked` solo protege los hallazgos; el resto del informe copia texto del repositorio. La CLI pasa la terminal, el JSON y el *stderr* por `secrets::redact`, que sustituye cualquier clave de formato fijo por su valor enmascarado.
+- **`.debtscope-ignore` cuenta como supresión.** Un archivo cubierto por él se lee y sus hallazgos se cuentan en `suppressed` (F4-SC-21: `suppressed` = 3).
+- **Ocultos.** Se recorren siempre y los que no se piden con `--hidden` van a `FileList.extra`, que solo se lee para los secretos; las carpetas de caché de herramientas (`.venv`, `.gradle`, `.idea`, `.cache`…) no se recorren sin `--hidden`. Los totales de líneas no cambian.
+- **Entropía, calibración.** Tres falsos positivos de `cargo` (`credential-provider = "cargo:token"` dos veces y `cache_key = "CARGO_CACHE_RUSTC_INFO"`) se corrigieron con dos segmentos de nombre que no son un secreto (`provider`, `cache`) y con la regla de que un valor que es un identificador (palabras sin dígitos separadas por `_ : . -`) no es un secreto.
+- **Un binario se descarta con sus primeros 8 KiB**, sin leer el resto, en los archivos que solo se leen por los secretos.
+
+## Avisos
+
+- **W-13. La entropía no se enmascara en el texto copiado.** `redact` solo conoce las reglas de formato fijo: un secreto «por entropía» que aparezca en un comentario captado como marcador (`// TODO: api_key = "…"`) saldría en `markers.text`. Es un límite de la regla de menor confianza.
+- **W-14. La entropía solo mira literales entre comillas** (`api_key = "…"`, `"api_key": "…"`); un `.env` con `DB_PASSWORD=valor` sin comillas no da hallazgo por entropía (sí por las reglas de formato fijo).
