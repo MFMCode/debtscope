@@ -16,6 +16,7 @@ mod location;
 pub mod node;
 pub mod pin;
 pub mod pnpm;
+pub mod python;
 
 /// Si `version` es la de un paquete del registro. Una URL, una ruta o una referencia de
 /// Git (`git+https://…`, `file:…`) lleva `:` y podría llevar credenciales: no se
@@ -32,6 +33,8 @@ pub enum FileKind {
     PackageJson,
     PackageLock,
     PnpmLock,
+    RequirementsTxt,
+    PyprojectToml,
 }
 
 /// Reconoce un manifiesto o un lockfile por el nombre de su archivo (la última
@@ -43,6 +46,8 @@ pub fn classify(path: &str) -> Option<FileKind> {
         "package.json" => Some(FileKind::PackageJson),
         "package-lock.json" => Some(FileKind::PackageLock),
         "pnpm-lock.yaml" => Some(FileKind::PnpmLock),
+        "requirements.txt" => Some(FileKind::RequirementsTxt),
+        "pyproject.toml" => Some(FileKind::PyprojectToml),
         _ => None,
     }
 }
@@ -141,6 +146,8 @@ pub fn parse(kind: FileKind, text: &str) -> Result<Parsed, ParseError> {
         FileKind::PackageJson => node::parse_manifest(text).map(Parsed::Manifest),
         FileKind::PackageLock => node::parse_lock(text).map(Parsed::Lock),
         FileKind::PnpmLock => pnpm::parse_lock(text).map(Parsed::Lock),
+        FileKind::RequirementsTxt => Ok(Parsed::Manifest(python::parse_requirements(text))),
+        FileKind::PyprojectToml => python::parse_pyproject(text).map(Parsed::Manifest),
     }
 }
 
@@ -159,12 +166,29 @@ mod tests {
             Some(FileKind::PackageLock)
         );
         assert_eq!(classify("pnpm-lock.yaml"), Some(FileKind::PnpmLock));
+        assert_eq!(
+            classify("requirements.txt"),
+            Some(FileKind::RequirementsTxt)
+        );
+        assert_eq!(
+            classify("svc/pyproject.toml"),
+            Some(FileKind::PyprojectToml)
+        );
         for other in [
             "cargo.toml",
             "Cargo.toml.bak",
             "MyCargo.toml",
             "Cargo.tom",
             "src/Cargo",
+            "Package.json",
+            "package.json5",
+            "package-lock.json.bak",
+            "npm-shrinkwrap.json",
+            "pnpm-lock.yml",
+            "pnpm-workspace.yaml",
+            "requirements-dev.txt",
+            "Requirements.txt",
+            "pyproject.toml.bak",
         ] {
             assert_eq!(classify(other), None, "{other}");
         }

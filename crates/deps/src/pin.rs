@@ -170,6 +170,78 @@ fn is_semver(version: &str) -> bool {
     is_full_version(core) && pre.is_none_or(identifiers) && build.is_none_or(identifiers)
 }
 
+/// Clasificación de un requisito de Python.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PythonSpec {
+    pub pin: Pin,
+    /// La versión fijada, si es `Exact`.
+    pub exact: Option<String>,
+}
+
+fn exact(version: &str) -> PythonSpec {
+    PythonSpec {
+        pin: Pin::Exact,
+        exact: Some(version.to_string()),
+    }
+}
+
+fn spec(pin: Pin) -> PythonSpec {
+    PythonSpec { pin, exact: None }
+}
+
+/// Un conjunto de especificadores PEP 440 (`==1.2.3`, `>=1,<2`, `~=1.2`).
+///
+/// Es `Exact` si alguno es `==` o `===` con una versión sin comodín; sin
+/// especificadores es `Any`; todo lo demás es `Range`.
+pub fn python_specifier(specifier: &str) -> PythonSpec {
+    let specifier = specifier.trim();
+    let specifier = specifier
+        .strip_prefix('(')
+        .and_then(|inner| inner.strip_suffix(')'))
+        .unwrap_or(specifier)
+        .trim();
+    if specifier.is_empty() {
+        return spec(Pin::Any);
+    }
+    for clause in specifier.split(',') {
+        let clause = clause.trim();
+        let version = clause
+            .strip_prefix("===")
+            .or_else(|| clause.strip_prefix("=="))
+            .map(str::trim);
+        if let Some(version) = version
+            && !version.is_empty()
+            && !version.contains('*')
+        {
+            return exact(version);
+        }
+    }
+    spec(Pin::Range)
+}
+
+/// Una restricción de versión de Poetry. A diferencia de PEP 440 y de Cargo, una
+/// versión sin operador (`1.2.3`) es exacta.
+pub fn poetry_constraint(constraint: &str) -> PythonSpec {
+    let constraint = constraint.trim();
+    if constraint.is_empty() || constraint == "*" {
+        return spec(Pin::Any);
+    }
+    let version = constraint.strip_prefix("==").map_or(constraint, str::trim);
+    if is_plain_version(version) {
+        exact(version)
+    } else {
+        spec(Pin::Range)
+    }
+}
+
+/// Empieza por un dígito y no lleva operadores ni comodines.
+fn is_plain_version(version: &str) -> bool {
+    version.starts_with(|c: char| c.is_ascii_digit())
+        && version
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'+' | b'-' | b'_' | b'!'))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -198,6 +270,64 @@ mod tests {
         assert_eq!(pin("github:u/r"), Some(Pin::Any));
         assert_eq!(node_spec("  ").requirement, None);
         assert_eq!(node_spec("^1").requirement.as_deref(), Some("^1"));
+    }
+
+    #[test]
+    fn req_13_python_specifiers_are_exact_only_with_a_plain_equals() {
+        for exact in [
+            "==1.2.3",
+            "== 1.2.3",
+            "===1.2.3",
+            "==1.2.3,!=1.0",
+            "!=1.0,==1.2.3",
+            "==1.0+local",
+            " ==1.2.3 ",
+        ] {
+            assert_eq!(python_specifier(exact).pin, Pin::Exact, "{exact}");
+        }
+        assert_eq!(python_specifier("==1.2.3").exact.as_deref(), Some("1.2.3"));
+        assert_eq!(python_specifier("== 1.2.3").exact.as_deref(), Some("1.2.3"));
+        assert_eq!(python_specifier("===1.2.3").exact.as_deref(), Some("1.2.3"));
+        assert_eq!(
+            python_specifier("!=1.0,==1.2.3").exact.as_deref(),
+            Some("1.2.3")
+        );
+    }
+
+    #[test]
+    fn req_13_python_specifiers_that_admit_several_versions_are_a_range() {
+        for range in [
+            "==1.*", "==1.2.*", "~=1.2", ">=1", ">=1,<2", "<3", ">1", "<=2", "!=1", "(>=1)", "==",
+            "==",
+        ] {
+            let spec = python_specifier(range);
+            assert_eq!(spec.pin, Pin::Range, "{range}");
+            assert_eq!(spec.exact, None, "{range}");
+        }
+    }
+
+    #[test]
+    fn req_13_a_python_requirement_without_specifier_is_any() {
+        for any in ["", "  ", "()"] {
+            assert_eq!(python_specifier(any).pin, Pin::Any, "{any:?}");
+        }
+    }
+
+    #[test]
+    fn req_13_poetry_constraints_are_classified() {
+        for exact in ["1.2.3", "==1.2.3", "1.2", "2", "1.2.3-beta.1", " 1.2.3 "] {
+            assert_eq!(poetry_constraint(exact).pin, Pin::Exact, "{exact}");
+        }
+        assert_eq!(poetry_constraint("1.2.3").exact.as_deref(), Some("1.2.3"));
+        assert_eq!(poetry_constraint("==1.2.3").exact.as_deref(), Some("1.2.3"));
+        for range in [
+            "^1.2", "~1.2", ">=1,<2", "1.*", "1.2.*", ">1", "<2", "!=1", "^1 || ^2", "==1.*",
+        ] {
+            assert_eq!(poetry_constraint(range).pin, Pin::Range, "{range}");
+        }
+        for any in ["*", "", "  "] {
+            assert_eq!(poetry_constraint(any).pin, Pin::Any, "{any:?}");
+        }
     }
 
     #[test]

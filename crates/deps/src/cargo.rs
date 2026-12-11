@@ -29,7 +29,7 @@ fn toml_error(text: &str, error: &toml::de::Error) -> ParseError {
     }
 }
 
-fn parse_table(text: &str) -> Result<Table, ParseError> {
+pub(crate) fn parse_table(text: &str) -> Result<Table, ParseError> {
     toml::from_str::<Table>(text).map_err(|error| toml_error(text, &error))
 }
 
