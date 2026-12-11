@@ -40,6 +40,10 @@ bench:
 oracle path:
     ORACLE_PATH="{{path}}" cargo test -p debtscope-scan --test oracle live_comparison_with_tokei -- --ignored --nocapture
 
+# Compara las dependencias con `cargo metadata` y `npm ls` en vivo sobre una ruta: just oracle-deps <ruta>
+oracle-deps path:
+    ORACLE_PATH="{{path}}" cargo test -p debtscope-deps --test oracle live_ -- --ignored --nocapture
+
 # Ejecuta el binario: just run --version
 run *args:
     cargo run -p debtscope-cli -- {{args}}

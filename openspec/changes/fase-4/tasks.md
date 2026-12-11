@@ -4,7 +4,7 @@ Cada tarea sigue el ciclo **rojo → verde → refactor**: primero las pruebas q
 
 Orden: T-01 y T-02 (base), T-03 a T-14 (**hito 4.1**, dependencias), T-15 (revisión y punto de control), T-16 a T-23 (**hito 4.2**, secretos), T-24 a T-28 (**hito 4.3**, higiene y privacidad), T-29 y T-30 (**hito 4.4**, `--online`), T-31 a T-33 (cierre).
 
-**Método acordado desde T-10** (para gastar menos contexto sin bajar la calidad): (1) las tareas parecidas se hacen en un solo ciclo y un solo commit (T-12 con T-13, T-16 con T-17, T-24 con T-25, T-31 con T-32); (2) cada tarea deja aquí **una línea** («Hecha, commit X») y el detalle (hallazgos, decisiones, cifras) va al informe de verificación del hito; (3) la mutación se pasa **una vez por hito y crate**, no tras cada tarea; (4) `just check`, la matriz de gramáticas, la mutación y las mediciones las ejecuta un subagente que devuelve solo el resultado; (5) los lectores de Gradle y Swift (T-12 y T-13) los implementa un subagente en segundo plano con una especificación cerrada, y se revisan al integrarlos; (6) los resúmenes al usuario son de 6 a 8 líneas.
+**Método acordado desde T-10** (para gastar menos contexto sin bajar la calidad): (1) las tareas parecidas se hacen en un solo ciclo y un solo commit (T-12 con T-13, T-16 con T-17, T-24 con T-25, T-31 con T-32); (2) cada tarea deja aquí **una línea** («Hecha, commit X») y el detalle (hallazgos, decisiones, cifras) va al informe de verificación del hito; (3) la mutación se pasa **una vez por hito y crate**, no tras cada tarea; (4) `just check`, la matriz de gramáticas, la mutación y las mediciones las ejecuta un subagente que devuelve solo el resultado; (5) los lectores de Gradle y Swift (T-12 y T-13) los implementa un subagente en segundo plano con una especificación cerrada, y se revisan al integrarlos; (6) los resúmenes al usuario son de 6 a 8 líneas; (7) **subagentes sin atascos** (tras el de T-12/T-13): encargo cerrado con la lista de archivos que puede tocar, criterio de parada y tope de unas 15 llamadas; **árbol propio** (`git worktree` en el directorio de sesión y `CARGO_TARGET_DIR` propio, para no compartir el bloqueo de `cargo` ni dejar el árbol principal sin compilar); **ningún comando sin límite** (siempre `initial_wait` y `stop_bash`; no se lanzan pruebas que lleven más de unos minutos); **commit propio** en una rama que yo integro; **vigilancia**: tras el primer aviso miro la fecha de los archivos de su árbol y, si en 10 minutos no hay cambios, le pido un informe y, sin respuesta, sigo yo sin esperar. Un subagente no se deja «corriendo» en segundo plano sin una tarea nueva.
 
 Orden de recorte, de primero a último: T-29 y T-30 (`--online`), T-12 y T-13 (Gradle y Swift), T-22 (entropía).
 
@@ -140,6 +140,8 @@ Cambio de modelo que salió de aquí: **los datos de un lockfile (`packages` y `
 **Aceptación.**
 - F4-SC-14: coincidencia total o diferencias documentadas una a una (por ejemplo, paquetes de otras plataformas).
 - El resultado se anota en el informe de verificación y en la bitácora.
+
+**Hecha** (commit de T-11). Coincidencia total en 6 casos; detalle en la bitácora.
 
 ## T-12: Gradle (recortable)
 
