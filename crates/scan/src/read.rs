@@ -8,21 +8,43 @@ use std::io::Read;
 use std::path::Path;
 
 use debtscope_core::{
-    DepError, DepErrorReason, FileOutcome, LanguageKind, LanguageSpec, SkipReason, SkippedFile,
-    analyze_text, detect_language, is_generated_text, is_vendored_path,
+    DepError, DepErrorReason, FileOutcome, LanguageKind, LanguageSpec, SecretFinding, SkipReason,
+    SkippedFile, analyze_text, detect_language, is_example_path, is_excluded_path,
+    is_generated_text, is_test_path, is_vendored_path,
 };
 use debtscope_deps::{FileKind, MAX_MANIFEST_BYTES, ParsedFile, classify, parse};
+use debtscope_secrets::scan_text;
 use debtscope_structure::{Limits, analyze};
+use ignore::gitignore::Gitignore;
 
 /// Bytes iniciales que se examinan para decidir si un archivo es binario.
 pub const BINARY_SNIFF_BYTES: usize = 8192;
 
 /// Lo que sale de un archivo: su resultado para el conteo y, si es un manifiesto o un
-/// lockfile de dependencias, lo que se ha leído de él o por qué no se pudo.
+/// lockfile de dependencias, lo que se ha leído de él o por qué no se pudo; y, si se
+/// pidió y el archivo se examinó, sus secretos.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileScan {
     pub outcome: FileOutcome,
     pub manifest: Option<Result<ParsedFile, DepError>>,
+    pub secrets: Option<FileSecrets>,
+}
+
+/// Los secretos de un archivo examinado.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FileSecrets {
+    pub findings: Vec<SecretFinding>,
+    /// Hallazgos ocultados por una supresión o por `.debtscope-ignore`.
+    pub suppressed: u64,
+}
+
+/// Cómo se buscan los secretos.
+#[derive(Debug, Clone, Copy)]
+pub struct SecretConfig<'a> {
+    /// Si también se examinan los archivos de pruebas.
+    pub include_tests: bool,
+    /// Las rutas de `.debtscope-ignore`: sus hallazgos se cuentan como suprimidos.
+    pub ignore: &'a Gitignore,
 }
 
 /// Procesa el archivo `relative` (con `/` como separador) dentro de `root` y devuelve
@@ -42,13 +64,57 @@ pub fn process_file(root: &Path, relative: &str, max_file_size: u64) -> FileOutc
 /// compilación (`node_modules/`, `vendor/`, `target/`…) no son del proyecto y no se leen.
 /// El archivo se lee una sola vez.
 pub fn process_file_full(root: &Path, relative: &str, max_file_size: u64) -> FileScan {
-    let spec = detect_language(relative);
-    let kind = classify(relative).filter(|_| !is_vendored_path(relative));
-    if spec.is_none() && kind.is_none() {
-        return FileScan {
-            outcome: FileOutcome::Unrecognized,
-            manifest: None,
-        };
+    read_file(root, relative, max_file_size, true, None)
+}
+
+/// Como [`process_file_full`], y además busca secretos en el mismo archivo, leído una sola
+/// vez, sea cual sea su extensión.
+pub fn process_file_with_secrets(
+    root: &Path,
+    relative: &str,
+    max_file_size: u64,
+    secrets: &SecretConfig<'_>,
+) -> FileScan {
+    read_file(root, relative, max_file_size, true, Some(secrets))
+}
+
+/// Solo los secretos de un archivo que no cuenta para los totales (un archivo oculto sin
+/// `--hidden`): ni se cuenta ni se lee como manifiesto. `None` si no se examinó.
+pub fn scan_secrets_only(
+    root: &Path,
+    relative: &str,
+    max_file_size: u64,
+    secrets: &SecretConfig<'_>,
+) -> Option<FileSecrets> {
+    read_file(root, relative, max_file_size, false, Some(secrets)).secrets
+}
+
+/// Si la ruta se examina en busca de secretos: no es un lockfile ni de una carpeta
+/// vendorizada, ni una plantilla (`.env.example`), ni de pruebas salvo que se pidan. Se
+/// decide solo con la ruta, antes de abrir el archivo.
+fn wants_secrets(relative: &str, config: &SecretConfig<'_>) -> bool {
+    !is_excluded_path(relative)
+        && !is_example_path(relative)
+        && (config.include_tests || !is_test_path(relative))
+}
+
+fn read_file(
+    root: &Path,
+    relative: &str,
+    max_file_size: u64,
+    counted: bool,
+    secrets: Option<&SecretConfig<'_>>,
+) -> FileScan {
+    let spec = detect_language(relative).filter(|_| counted);
+    let kind = classify(relative).filter(|_| counted && !is_vendored_path(relative));
+    let secrets = secrets.filter(|config| wants_secrets(relative, config));
+    let nothing = || FileScan {
+        outcome: FileOutcome::Unrecognized,
+        manifest: None,
+        secrets: None,
+    };
+    if spec.is_none() && kind.is_none() && secrets.is_none() {
+        return nothing();
     }
     let skip = |reason| {
         FileOutcome::Skipped(SkippedFile {
@@ -69,9 +135,10 @@ pub fn process_file_full(root: &Path, relative: &str, max_file_size: u64) -> Fil
                 detail: None,
             })
         }),
+        secrets: None,
     };
 
-    let Ok(file) = File::open(root.join(relative)) else {
+    let Ok(mut file) = File::open(root.join(relative)) else {
         return failure(SkipReason::Unreadable);
     };
     let limit = if kind.is_some() {
@@ -81,20 +148,69 @@ pub fn process_file_full(root: &Path, relative: &str, max_file_size: u64) -> Fil
     };
     // Se lee un byte más que el límite para distinguir un archivo justo en el
     // límite de uno demasiado grande, sin cargar nunca más de lo permitido.
+    let mut remaining = limit.saturating_add(1);
     let mut bytes = Vec::new();
-    if file
-        .take(limit.saturating_add(1))
-        .read_to_end(&mut bytes)
-        .is_err()
-    {
+    if spec.is_none() && kind.is_none() {
+        // Solo se mira por los secretos: un binario se descarta con sus primeros bytes, sin
+        // leer el resto (imágenes, ejecutables).
+        let head = remaining.min(BINARY_SNIFF_BYTES as u64);
+        if (&mut file).take(head).read_to_end(&mut bytes).is_err() {
+            return failure(SkipReason::Unreadable);
+        }
+        if bytes.contains(&0) {
+            return nothing();
+        }
+        remaining -= bytes.len() as u64;
+    }
+    if (&mut file).take(remaining).read_to_end(&mut bytes).is_err() {
         return failure(SkipReason::Unreadable);
     }
     let manifest = kind.map(|kind| read_manifest(relative, kind, &bytes));
+    let found = secrets.and_then(|config| find_secrets(relative, &bytes, max_file_size, config));
     let outcome = match spec {
-        Some(spec) => count(relative, spec, bytes, max_file_size),
+        Some(spec) => count(relative, spec, &bytes, max_file_size),
         None => FileOutcome::Unrecognized,
     };
-    FileScan { outcome, manifest }
+    FileScan {
+        outcome,
+        manifest,
+        secrets: found,
+    }
+}
+
+/// Los secretos de un archivo de texto dentro del límite de tamaño. Los binarios, el texto
+/// que no es UTF-8 y los archivos que se declaran generados no se examinan.
+fn find_secrets(
+    relative: &str,
+    bytes: &[u8],
+    max_file_size: u64,
+    config: &SecretConfig<'_>,
+) -> Option<FileSecrets> {
+    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > max_file_size
+        || bytes.iter().take(BINARY_SNIFF_BYTES).any(|byte| *byte == 0)
+    {
+        return None;
+    }
+    let text = std::str::from_utf8(bytes).ok()?;
+    if is_generated_text(text) {
+        return None;
+    }
+    let found = scan_text(relative, text);
+    let ignored = config
+        .ignore
+        .matched_path_or_any_parents(relative, false)
+        .is_ignore();
+    Some(if ignored {
+        FileSecrets {
+            findings: Vec::new(),
+            suppressed: found.suppressed + found.findings.len() as u64,
+        }
+    } else {
+        FileSecrets {
+            findings: found.findings,
+            suppressed: found.suppressed,
+        }
+    })
 }
 
 /// Lee un manifiesto. Un archivo que no es texto (binario o sin UTF-8 válido) está
@@ -123,7 +239,7 @@ fn read_manifest(relative: &str, kind: FileKind, bytes: &[u8]) -> Result<ParsedF
 }
 
 /// El resultado para el conteo de líneas de un archivo de lenguaje reconocido.
-fn count(relative: &str, spec: &LanguageSpec, bytes: Vec<u8>, max_file_size: u64) -> FileOutcome {
+fn count(relative: &str, spec: &LanguageSpec, bytes: &[u8], max_file_size: u64) -> FileOutcome {
     let skip = |reason| {
         FileOutcome::Skipped(SkippedFile {
             path: relative.to_string(),
@@ -136,18 +252,18 @@ fn count(relative: &str, spec: &LanguageSpec, bytes: Vec<u8>, max_file_size: u64
     if bytes.iter().take(BINARY_SNIFF_BYTES).any(|byte| *byte == 0) {
         return skip(SkipReason::Binary);
     }
-    let Ok(text) = String::from_utf8(bytes) else {
+    let Ok(text) = std::str::from_utf8(bytes) else {
         return skip(SkipReason::NotUtf8);
     };
 
     let structure =
-        (spec.kind == LanguageKind::Code).then(|| analyze(relative, &text, &Limits::default()));
+        (spec.kind == LanguageKind::Code).then(|| analyze(relative, text, &Limits::default()));
 
     FileOutcome::Analyzed {
         path: relative.to_string(),
         language: spec.name.to_string(),
-        analysis: analyze_text(&text, spec),
-        generated: is_generated_text(&text),
+        analysis: analyze_text(text, spec),
+        generated: is_generated_text(text),
         structure,
     }
 }

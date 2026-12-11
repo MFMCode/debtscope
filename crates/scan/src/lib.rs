@@ -11,12 +11,16 @@ pub mod walk;
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 
-use debtscope_core::{DependencyReport, FileOutcome};
+use debtscope_core::{DependencyReport, FileOutcome, SecretReport};
 use debtscope_deps::{ParsedFile, assemble::assemble};
+use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use rayon::prelude::*;
 use thiserror::Error;
 
-pub use read::{FileScan, process_file, process_file_full};
+pub use read::{
+    FileScan, FileSecrets, SecretConfig, process_file, process_file_full,
+    process_file_with_secrets, scan_secrets_only,
+};
 pub use walk::{FileList, list_files};
 
 /// Tamaño máximo de archivo analizado por defecto: 1 MiB.
@@ -44,6 +48,8 @@ pub struct ScanOptions {
     pub include_hidden: bool,
     /// Hilos de análisis; `None` usa el paralelismo disponible.
     pub jobs: Option<NonZeroUsize>,
+    /// Si también se buscan secretos en los archivos de pruebas.
+    pub include_tests: bool,
 }
 
 impl Default for ScanOptions {
@@ -52,6 +58,7 @@ impl Default for ScanOptions {
             max_file_size: DEFAULT_MAX_FILE_SIZE,
             include_hidden: false,
             jobs: None,
+            include_tests: false,
         }
     }
 }
@@ -68,6 +75,8 @@ pub struct ScanOutput {
     pub outcomes: Vec<FileOutcome>,
     /// Manifiestos y lockfiles de dependencias, ya ensamblados.
     pub dependencies: DependencyReport,
+    /// Secretos de todos los archivos de texto, ocultos y de cualquier extensión incluidos.
+    pub secrets: SecretReport,
 }
 
 /// Recorre `root` y procesa cada archivo en paralelo.
@@ -77,15 +86,37 @@ pub struct ScanOutput {
 pub fn scan(root: &Path, options: &ScanOptions) -> Result<ScanOutput, ScanError> {
     let list = list_files(root, options.include_hidden)?;
     let pool = build_pool(options.jobs)?;
-    let scans: Vec<FileScan> = pool.install(|| {
-        list.files
-            .par_iter()
-            .map(|relative| process_file_full(root, relative, options.max_file_size))
-            .collect()
+    let ignore = load_secret_ignore(root);
+    let config = SecretConfig {
+        include_tests: options.include_tests,
+        ignore: &ignore,
+    };
+    let (scans, extra): (Vec<FileScan>, Vec<Option<FileSecrets>>) = pool.install(|| {
+        (
+            list.files
+                .par_iter()
+                .map(|relative| {
+                    process_file_with_secrets(root, relative, options.max_file_size, &config)
+                })
+                .collect(),
+            list.extra
+                .par_iter()
+                .map(|relative| scan_secrets_only(root, relative, options.max_file_size, &config))
+                .collect(),
+        )
     });
     let mut outcomes = Vec::with_capacity(scans.len() + list.unreadable.len());
     let mut files: Vec<ParsedFile> = Vec::new();
     let mut errors = Vec::new();
+    let mut findings = Vec::new();
+    let (mut suppressed, mut examined) = (0u64, 0u64);
+    let mut take_secrets = |secrets: Option<FileSecrets>| {
+        if let Some(secrets) = secrets {
+            examined += 1;
+            suppressed += secrets.suppressed;
+            findings.extend(secrets.findings);
+        }
+    };
     for scanned in scans {
         outcomes.push(scanned.outcome);
         match scanned.manifest {
@@ -93,12 +124,23 @@ pub fn scan(root: &Path, options: &ScanOptions) -> Result<ScanOutput, ScanError>
             Some(Err(error)) => errors.push(error),
             None => {}
         }
+        take_secrets(scanned.secrets);
     }
+    extra.into_iter().for_each(&mut take_secrets);
     outcomes.extend(list.unreadable.into_iter().map(FileOutcome::Skipped));
     Ok(ScanOutput {
         outcomes,
         dependencies: assemble(files, errors),
+        secrets: SecretReport::new(findings, suppressed, examined),
     })
+}
+
+/// `.debtscope-ignore` de la raíz: patrones de ruta con la sintaxis de `.gitignore`, solo
+/// para los secretos. Sin el archivo, o con líneas que no se entienden, no ignora nada.
+fn load_secret_ignore(root: &Path) -> Gitignore {
+    let mut builder = GitignoreBuilder::new(root);
+    let _ = builder.add(root.join(".debtscope-ignore"));
+    builder.build().unwrap_or_else(|_| Gitignore::empty())
 }
 
 /// Recorre `root` y devuelve solo el resultado de cada archivo para el conteo.

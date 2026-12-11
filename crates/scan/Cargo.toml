@@ -25,6 +25,7 @@ swift = ["debtscope-structure/swift"]
 [dependencies]
 debtscope-core = { version = "0.1.0", path = "../core" }
 debtscope-deps = { version = "0.1.0", path = "../deps" }
+debtscope-secrets = { version = "0.1.0", path = "../secrets" }
 debtscope-structure = { version = "0.1.0", path = "../structure", default-features = false }
 ignore = "0.4.35"
 rayon = "1.12.0"

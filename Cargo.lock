@@ -549,6 +549,7 @@ dependencies = [
  "criterion",
  "debtscope-core",
  "debtscope-deps",
+ "debtscope-secrets",
  "debtscope-structure",
  "ignore",
  "rayon",

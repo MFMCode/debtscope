@@ -221,6 +221,8 @@ Cambio de modelo que salió de aquí: **los datos de un lockfile (`packages` y `
 - La exclusión por ruta no abre el archivo (se comprueba con un archivo ilegible que no genera error).
 - Casos límite del relleno: `AKIAIOSFODNN7EXAMPLE` (relleno por `EXAMPLE`), valor de un solo carácter repetido.
 
+**Hecha** junto con T-19 (commit de T-18/T-19). `.debtscope-ignore` cuenta como supresión (el hallazgo se lee y se cuenta); la exclusión por ruta evita abrir el archivo (la prueba con un archivo ilegible solo comprueba que no da error: que no se abre lo garantiza el código, que decide antes de `File::open`).
+
 ## T-19: Integración en `scan`: ocultos, cualquier extensión, binarios y líneas enormes
 
 **Qué.** Lo de la sección 5 del diseño: recorrido con ocultos y `extra`, `FileScan`, lectura única y escaneo de secretos.
@@ -230,6 +232,8 @@ Cambio de modelo que salió de aquí: **los datos de un lockfile (`packages` y `
 - F4-SC-22: un archivo de 1 MiB en una línea, otro del peor caso y un binario terminan con plazo acotado, sin hallazgos en el binario.
 - `--jobs 1` y `--jobs 8` dan el mismo resultado.
 - Las pruebas de la fase 1 (conteo, oráculo de `tokei`) siguen en verde sin tocarlas.
+
+**Hecha** (commit de T-18/T-19). Los ocultos van en `FileList.extra`; las carpetas de caché de herramientas (`.venv`, `.gradle`, `.idea`, `.cache`…) no se recorren sin `--hidden`; un archivo que no es de un lenguaje reconocido solo se abre si pasa las exclusiones por ruta, y un binario se descarta con sus primeros 8 KiB.
 
 ## T-20: Informe, terminal y CLI de secretos
 

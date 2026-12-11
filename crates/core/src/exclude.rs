@@ -33,6 +33,15 @@ pub fn is_vendored_path(path: &str) -> bool {
     directories.any(|directory| EXCLUDED_DIRECTORIES.contains(&directory))
 }
 
+/// Si el archivo es una plantilla de configuración, no una configuración real: `*.example`,
+/// `*.sample` y `.env.template`. El nombre completo cuenta, no la ruta.
+pub fn is_example_path(path: &str) -> bool {
+    let file_name = path.rsplit('/').next().unwrap_or(path);
+    file_name.ends_with(".example")
+        || file_name.ends_with(".sample")
+        || file_name == ".env.template"
+}
+
 /// Carpetas de pruebas y de datos de prueba.
 const TEST_DIRECTORIES: &[&str] = &["test", "tests", "__tests__", "spec", "fixtures", "testdata"];
 
@@ -232,5 +241,32 @@ mod tests {
         }
         // Solo cuentan las carpetas, no el nombre del archivo.
         assert!(!is_test_path("src/test"));
+    }
+
+    #[test]
+    fn req_15_templates_are_recognized_by_the_name_of_the_file() {
+        for template in [
+            ".env.example",
+            ".env.sample",
+            ".env.template",
+            "config/app.example",
+            "a/b/settings.sample",
+            "x.example",
+        ] {
+            assert!(is_example_path(template), "{template}");
+        }
+        for real in [
+            ".env",
+            ".env.local",
+            "example.rs",
+            "examples/a.rs",
+            "a.example.rs",
+            "sample/a.txt",
+            "notes.template",
+            "dir.example/real.env",
+            "",
+        ] {
+            assert!(!is_example_path(real), "{real}");
+        }
     }
 }

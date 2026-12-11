@@ -261,6 +261,7 @@ fn analyze(
         max_file_size: args.max_file_size,
         include_hidden: args.hidden,
         jobs: args.jobs,
+        include_tests: false,
     };
     let scanned = scan(&args.path, &options)?;
     let mut report = build_report(

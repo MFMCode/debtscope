@@ -47,7 +47,8 @@ pub use deps::{
     find_duplicates,
 };
 pub use exclude::{
-    GENERATED_HEADER_LINES, is_excluded_path, is_generated_text, is_test_path, is_vendored_path,
+    GENERATED_HEADER_LINES, is_example_path, is_excluded_path, is_generated_text, is_test_path,
+    is_vendored_path,
 };
 pub use fetch::fetch_commits;
 pub use history::{

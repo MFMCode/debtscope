@@ -15,8 +15,11 @@ use crate::ScanError;
 /// Archivos encontrados, con rutas relativas a la raíz y separador `/`.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct FileList {
-    /// Rutas de archivos, ordenadas.
+    /// Rutas de archivos, ordenadas: los que no están ocultos o, con `--hidden`, todos.
     pub files: Vec<String>,
+    /// Los archivos ocultos que no están en `files` (sin `--hidden`), ordenados. Solo se
+    /// leerán para los secretos: no entran en los totales ni en las dependencias.
+    pub extra: Vec<String>,
     /// Entradas que no se pudieron leer durante el recorrido, ordenadas por ruta.
     pub unreadable: Vec<SkippedFile>,
 }
@@ -25,11 +28,17 @@ pub struct FileList {
 pub fn list_files(root: &Path, include_hidden: bool) -> Result<FileList, ScanError> {
     check_root(root)?;
 
+    // Se recorre siempre con los ocultos: sin `--hidden` los de `extra` se leen para los
+    // secretos (`.env`, `.npmrc`...). Las carpetas de caché de herramientas, que pueden tener
+    // miles de archivos que no son del proyecto, solo se recorren si se pide `--hidden`.
     let walker = WalkBuilder::new(root)
-        .hidden(!include_hidden)
+        .hidden(false)
         .require_git(false)
         .follow_links(false)
-        .filter_entry(|entry| entry.file_name() != ".git")
+        .filter_entry(move |entry| {
+            let name = entry.file_name();
+            name != ".git" && (include_hidden || !TOOL_CACHE_DIRECTORIES.iter().any(|d| name == *d))
+        })
         .build();
 
     let mut list = FileList::default();
@@ -37,7 +46,12 @@ pub fn list_files(root: &Path, include_hidden: bool) -> Result<FileList, ScanErr
         match result {
             Ok(entry) => {
                 if entry.file_type().is_some_and(|kind| kind.is_file()) {
-                    list.files.push(relative_path(root, entry.path()));
+                    let relative = relative_path(root, entry.path());
+                    if include_hidden || !is_hidden(&relative) {
+                        list.files.push(relative);
+                    } else {
+                        list.extra.push(relative);
+                    }
                 }
             }
             Err(error) => {
@@ -51,9 +65,31 @@ pub fn list_files(root: &Path, include_hidden: bool) -> Result<FileList, ScanErr
         }
     }
     list.files.sort();
+    list.extra.sort();
     list.unreadable.sort_by(|a, b| a.path.cmp(&b.path));
     list.unreadable.dedup();
     Ok(list)
+}
+
+/// Carpetas ocultas de herramientas (entornos virtuales, cachés, editores) que no se
+/// recorren sin `--hidden`.
+const TOOL_CACHE_DIRECTORIES: &[&str] = &[
+    ".venv",
+    ".tox",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".gradle",
+    ".cache",
+    ".next",
+    ".nuxt",
+    ".idea",
+    ".terraform",
+];
+
+/// Si algún componente de la ruta empieza por `.`.
+fn is_hidden(relative: &str) -> bool {
+    relative.split('/').any(|part| part.starts_with('.'))
 }
 
 fn check_root(root: &Path) -> Result<(), ScanError> {
