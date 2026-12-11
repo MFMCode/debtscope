@@ -4,6 +4,8 @@
 //! calculados (ecosistemas, manifiestos sin lockfile, un comprobador de `.gitignore` y los
 //! archivos versionados) y no abre ningún archivo.
 
+use std::collections::HashSet;
+
 use serde::Serialize;
 
 use crate::deps::Ecosystem;
@@ -31,8 +33,9 @@ pub struct HygieneCheck {
 
 /// Lo que necesita [`evaluate`].
 pub struct HygieneInput<'a> {
-    /// Rutas de los archivos del repositorio, relativas y con `/`, ocultos incluidos y
-    /// sin `.git/`.
+    /// Rutas de los archivos del repositorio que recorre el análisis, relativas y con `/`:
+    /// los ocultos incluidos, pero no los que ignora `.gitignore` (ni el del usuario), ni
+    /// `.git/`, ni las carpetas vendorizadas ni las cachés de herramientas.
     pub paths: &'a [String],
     /// Ecosistemas con algún manifiesto.
     pub ecosystems: &'a [Ecosystem],
@@ -44,6 +47,10 @@ pub struct HygieneInput<'a> {
     pub ignores: &'a dyn Fn(&str) -> bool,
     /// Archivos que Git versiona; `None` si no es un repositorio de Git o falta `git`.
     pub tracked: Option<&'a [String]>,
+    /// Si `git` no pudo dar la lista aun siendo un repositorio (plazo agotado, lista
+    /// enorme, fallo): no es lo mismo que «no aplicable», porque no permite dar por buena la
+    /// comprobación.
+    pub tracked_failed: bool,
 }
 
 /// La puntuación de higiene con su desglose.
@@ -304,13 +311,25 @@ fn lockfiles(input: &HygieneInput<'_>) -> HygieneCheck {
     )
 }
 
+/// Si el archivo versionado está dentro de una carpeta `target/` de Cargo: la que tiene
+/// un `Cargo.toml` al lado. Una carpeta `target` cualquiera (`src/target/mod.rs`) no lo es.
+fn in_cargo_target(path: &str, tracked: &HashSet<&str>) -> bool {
+    let parts: Vec<&str> = path.split('/').collect();
+    (0..parts.len().saturating_sub(1)).any(|at| {
+        parts[at] == "target"
+            && (at == 0 && tracked.contains("Cargo.toml")
+                || at > 0
+                    && tracked.contains(format!("{}/Cargo.toml", parts[..at].join("/")).as_str()))
+    })
+}
+
 /// Si un archivo versionado no debería estarlo.
-fn is_unwanted(path: &str) -> bool {
+fn is_unwanted(path: &str, tracked: &HashSet<&str>) -> bool {
     let name = path.rsplit('/').next().unwrap_or(path);
     let component = |wanted: &str| path.split('/').rev().skip(1).any(|part| part == wanted);
     let env = (name == ".env" || name.starts_with(".env.")) && !is_example_path(path);
     env || component("node_modules")
-        || component("target")
+        || in_cargo_target(path, tracked)
         || component("__pycache__")
         || name.ends_with(".pyc")
         || name == ".DS_Store"
@@ -322,6 +341,13 @@ fn is_unwanted(path: &str) -> bool {
 }
 
 fn tracked_files(input: &HygieneInput<'_>) -> HygieneCheck {
+    if input.tracked_failed {
+        return HygieneCheck {
+            id: "tracked_files",
+            status: CheckStatus::Fail,
+            detail: "could not read the list of files Git tracks (timeout or error)".to_string(),
+        };
+    }
     let Some(tracked) = input.tracked else {
         return HygieneCheck {
             id: "tracked_files",
@@ -329,9 +355,10 @@ fn tracked_files(input: &HygieneInput<'_>) -> HygieneCheck {
             detail: "not a Git repository, or git is not available".to_string(),
         };
     };
+    let known: HashSet<&str> = tracked.iter().map(String::as_str).collect();
     let unwanted: Vec<String> = tracked
         .iter()
-        .filter(|path| is_unwanted(path))
+        .filter(|path| is_unwanted(path, &known))
         .cloned()
         .collect();
     check(
@@ -370,6 +397,7 @@ mod tests {
             lockless: &lockless,
             ignores: &ignores,
             tracked: tracked.as_deref(),
+            tracked_failed: false,
         })
     }
 
@@ -635,6 +663,7 @@ mod tests {
             "node_modules/x/index.js",
             "web/node_modules/a.js",
             "target/debug/a",
+            "crates/x/target/debug/a",
             "pkg/__pycache__/a.cpython.pyc",
             "a.pyc",
             ".DS_Store",
@@ -646,7 +675,14 @@ mod tests {
             "id_rsa",
             ".ssh/id_ed25519",
         ] {
-            let checks = run(&[], &[], &[], 0, &[], Some(&["src/main.rs", tracked]));
+            let checks = run(
+                &[],
+                &[],
+                &[],
+                0,
+                &[],
+                Some(&["src/main.rs", "Cargo.toml", "crates/x/Cargo.toml", tracked]),
+            );
             assert_eq!(
                 status(&checks, "tracked_files"),
                 CheckStatus::Fail,
@@ -676,6 +712,8 @@ mod tests {
             "logs/readme.md",
             "catalog.logic",
             "target",
+            "src/target/mod.rs",
+            "web/target/index.ts",
         ] {
             let checks = run(&[], &[], &[], 0, &[], Some(&[tracked]));
             assert_eq!(
@@ -754,5 +792,41 @@ mod tests {
             })
         );
         assert_eq!(serde_json::to_value(CheckStatus::Fail).unwrap(), "fail");
+    }
+
+    #[test]
+    fn req_16_a_failed_listing_is_a_fail_not_a_not_applicable() {
+        let files: Vec<String> = Vec::new();
+        let ignores = |_: &str| false;
+        let checks = evaluate(&HygieneInput {
+            paths: &files,
+            ecosystems: &[],
+            lockable: 0,
+            lockless: &[],
+            ignores: &ignores,
+            tracked: None,
+            tracked_failed: true,
+        });
+        assert_eq!(status(&checks, "tracked_files"), CheckStatus::Fail);
+        assert!(detail(&checks, "tracked_files").contains("could not read"));
+        let report = HygieneReport::new(checks);
+        assert!(report.possible >= 1);
+    }
+
+    #[test]
+    fn req_16_a_target_folder_is_cargos_only_beside_a_cargo_manifest() {
+        let beside = run(&[], &[], &[], 0, &[], Some(&["Cargo.toml", "target/a"]));
+        assert_eq!(status(&beside, "tracked_files"), CheckStatus::Fail);
+        let nested = run(
+            &[],
+            &[],
+            &[],
+            0,
+            &[],
+            Some(&["app/Cargo.toml", "app/target/a"]),
+        );
+        assert_eq!(status(&nested, "tracked_files"), CheckStatus::Fail);
+        let elsewhere = run(&[], &[], &[], 0, &[], Some(&["Cargo.toml", "app/target/a"]));
+        assert_eq!(status(&elsewhere, "tracked_files"), CheckStatus::Pass);
     }
 }

@@ -71,7 +71,10 @@ pub fn lock_status(report: &DependencyReport, paths: &[String]) -> LockStatus {
             Ecosystem::Rust | Ecosystem::Swift => manifest.lockfile.is_some(),
             Ecosystem::Node => manifest.lockfile.is_some() || has_any(paths, dir, NODE_LOCKS, true),
             Ecosystem::Python => {
+                // Un `requirements.txt` sin nada declarado (o solo con `-r otro.txt`, cuyas
+                // dependencias no se ven aquí) no demuestra que todo esté fijado.
                 let all_exact = file_name(&manifest.path) == "requirements.txt"
+                    && !manifest.declared.is_empty()
                     && manifest.declared.iter().all(|dependency| {
                         dependency.pin.is_none() || dependency.pin == Some(Pin::Exact)
                     });
@@ -208,7 +211,7 @@ mod tests {
             vec![manifest("requirements.txt", Ecosystem::Python, None, &[])],
             &[],
         );
-        assert!(empty.lockless.is_empty());
+        assert_eq!(empty.lockless, ["requirements.txt"]);
     }
 
     #[test]

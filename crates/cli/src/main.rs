@@ -218,10 +218,16 @@ fn evaluate_repository_hygiene(
     scan: &debtscope_scan::HygieneScan,
     args: &AnalyzeArgs,
 ) -> debtscope_core::HygieneReport {
-    let tracked = GitCli::new(&args.path)
+    let listed = GitCli::new(&args.path)
         .with_timeout(args.git_timeout.0)
-        .tracked_files()
-        .ok();
+        .tracked_files();
+    // Sin repositorio o sin `git` la comprobación no es aplicable; cualquier otro fallo no
+    // permite darla por buena.
+    let tracked_failed = !matches!(
+        listed,
+        Ok(_) | Err(HistoryError::NotARepository | HistoryError::GitNotFound)
+    );
+    let tracked = listed.ok();
     let ignores = |path: &str| scan.gitignore.ignores(path);
     let checks = debtscope_core::evaluate_hygiene(&debtscope_core::HygieneInput {
         paths: &scan.paths,
@@ -230,6 +236,7 @@ fn evaluate_repository_hygiene(
         lockless: &scan.locks.lockless,
         ignores: &ignores,
         tracked: tracked.as_deref(),
+        tracked_failed,
     });
     debtscope_core::HygieneReport::new(checks)
 }

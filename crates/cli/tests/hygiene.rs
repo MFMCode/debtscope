@@ -152,15 +152,15 @@ fn req_16_dependencies_secrets_and_hygiene_are_identical_with_any_number_of_jobs
     for i in 0..40 {
         repo.write(
             &format!("pkg{i}/package.json"),
-            &format!("{{\"dependencies\": {{\"a{i}\": \"^1\"}}}}"),
+            format!("{{\"dependencies\": {{\"a{i}\": \"^1\"}}}}"),
         );
         repo.write(
             &format!("pkg{i}/Cargo.toml"),
-            &format!("[package]\nname = \"p{i}\"\n[dependencies]\nserde = \"1\"\n"),
+            format!("[package]\nname = \"p{i}\"\n[dependencies]\nserde = \"1\"\n"),
         );
         repo.write(
             &format!("cfg{i}/.env"),
-            &format!(
+            format!(
                 "api_key = \"{}\"\n",
                 "aB3dE5gH7jK9mN1pQ3sT5vW7yZ2bD4f"
                     .chars()

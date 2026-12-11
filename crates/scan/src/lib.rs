@@ -89,8 +89,10 @@ impl RootGitignore {
 /// Lo que necesita la higiene y solo el recorrido conoce.
 #[derive(Debug, Clone)]
 pub struct HygieneScan {
-    /// Rutas de los archivos del repositorio, ordenadas, ocultos incluidos y sin las de
-    /// carpetas vendorizadas.
+    /// Rutas de los archivos que recorre el análisis, ordenadas: ocultos incluidos, pero sin
+    /// los ignorados por `.gitignore`, `.ignore` o el ignore global del usuario (lo que
+    /// hace el resultado dependiente de la máquina, como el resto del recorrido), las
+    /// cachés de herramientas ni las carpetas vendorizadas.
     pub paths: Vec<String>,
     /// Ecosistemas de los manifiestos del proyecto (sin los de carpetas de pruebas).
     pub ecosystems: Vec<Ecosystem>,
