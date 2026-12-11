@@ -430,7 +430,9 @@ fn req_13_nothing_in_a_repository_is_ever_executed() {
     // Cada archivo crearía un centinela si alguien lo ejecutara.
     let dir = TempDir::new().unwrap();
     let marker = dir.path().join("PWNED");
-    let marker_text = marker.display().to_string();
+    // Con `/` también en Windows: una `\` en el JSON de `package.json` sería un escape inválido
+    // y el manifiesto no se leería.
+    let marker_text = marker.display().to_string().replace('\\', "/");
     write(dir.path(), "package.json", format!(r#"{{"scripts": {{"postinstall": "touch {marker_text}", "preinstall": "touch {marker_text}"}}, "dependencies": {{"a": "1.0.0"}}}}"#).as_bytes());
     write(
         dir.path(),
@@ -459,6 +461,11 @@ fn req_13_nothing_in_a_repository_is_ever_executed() {
     );
     let output = scan(dir.path(), &ScanOptions::default()).unwrap();
     assert!(!marker.exists(), "algo del repositorio se ejecutó");
+    assert_eq!(
+        output.dependencies.errors,
+        [],
+        "todos los manifiestos se leen"
+    );
     assert_eq!(output.dependencies.manifests.len(), 4);
 }
 
