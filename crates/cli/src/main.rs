@@ -15,6 +15,7 @@ use debtscope_core::{
 use debtscope_history::GitCli;
 use debtscope_report::{JsonReporter, TerminalReporter};
 use debtscope_scan::{DEFAULT_MAX_FILE_SIZE, ScanOptions, scan};
+use debtscope_secrets::redact;
 
 // Los `///` de este archivo son el texto de ayuda de `clap`: es texto de
 // producto y se mantiene en inglés (decisión 15 de la especificación).
@@ -53,6 +54,10 @@ struct AnalyzeArgs {
     /// Also analyze hidden files and directories.
     #[arg(long)]
     hidden: bool,
+
+    /// Also look for secrets in test files (tests/, *_test.*, fixtures/...), skipped by default.
+    #[arg(long)]
+    include_tests: bool,
 
     /// Do not read the Git history.
     #[arg(long)]
@@ -200,7 +205,7 @@ fn main() -> ExitCode {
     match run(cli, &mut io::stdout().lock(), &mut io::stderr().lock()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            eprintln!("error: {error:#}");
+            eprintln!("error: {}", redact(&format!("{error:#}")));
             ExitCode::from(1)
         }
     }
@@ -243,7 +248,8 @@ fn attach_history(
                 ""
             };
             // Un fallo al escribir el aviso no debe impedir el informe.
-            let _ = writeln!(err, "note: history not available: {error}{hint}");
+            let message = format!("note: history not available: {error}{hint}");
+            let _ = writeln!(err, "{}", redact(&message));
             History::Unavailable {
                 reason: UnavailableReason::from(&error),
             }
@@ -261,7 +267,7 @@ fn analyze(
         max_file_size: args.max_file_size,
         include_hidden: args.hidden,
         jobs: args.jobs,
-        include_tests: false,
+        include_tests: args.include_tests,
     };
     let scanned = scan(&args.path, &options)?;
     let mut report = build_report(
@@ -272,11 +278,16 @@ fn analyze(
         },
     );
     report.dependencies = scanned.dependencies;
+    report.secrets = scanned.secrets;
     attach_history(&mut report, args, source, err);
     let text = match args.format {
         Format::Terminal => TerminalReporter.render(&report),
         Format::Json => JsonReporter.render(&report),
     }?;
+
+    // Última barrera de REQ-15.4: una clave que aparezca en una ruta, un nombre o un
+    // comentario sale enmascarada, nunca entera.
+    let text = redact(&text);
 
     // Un cierre anticipado de la salida (`debtscope analyze | head`) no es un error.
     match out.write_all(text.as_bytes()).and_then(|()| out.flush()) {
@@ -311,6 +322,7 @@ mod tests {
             jobs: None,
             max_file_size: DEFAULT_MAX_FILE_SIZE,
             hidden: false,
+            include_tests: false,
             no_history: false,
             since: None,
             until: None,

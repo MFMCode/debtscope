@@ -19,7 +19,9 @@ impl Reporter for JsonReporter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixtures::{empty, sample, sample_with_dependencies, sample_with_history};
+    use crate::fixtures::{
+        empty, sample, sample_with_dependencies, sample_with_history, sample_with_secrets,
+    };
     use serde_json::{Value, json};
     use std::path::Path;
 
@@ -204,6 +206,86 @@ mod tests {
     }
 
     #[test]
+    fn req_15_the_secrets_block_validates_and_the_schema_rejects_its_deformations() {
+        let schema = schema();
+        let valid = parsed(&sample_with_secrets());
+        assert_valid(&schema, &valid);
+        assert_eq!(valid["secrets"]["findings"].as_array().unwrap().len(), 3);
+        assert_eq!(
+            valid["secrets"]["findings"][1]["masked"],
+            json!("ghp_…[40]")
+        );
+
+        let mutate = |edit: &dyn Fn(&mut Value)| {
+            let mut instance = valid.clone();
+            edit(&mut instance);
+            instance
+        };
+        let cases = [
+            (
+                "hallazgo sin masked",
+                mutate(&|v| {
+                    v["secrets"]["findings"][0]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("masked");
+                }),
+            ),
+            (
+                "confianza desconocida",
+                mutate(&|v| {
+                    v["secrets"]["findings"][0]["confidence"] = json!("certain");
+                }),
+            ),
+            (
+                "campo adicional en el hallazgo",
+                mutate(&|v| {
+                    v["secrets"]["findings"][0]["value"] = json!("x");
+                }),
+            ),
+            (
+                "línea 0",
+                mutate(&|v| {
+                    v["secrets"]["findings"][0]["line"] = json!(0);
+                }),
+            ),
+            (
+                "ruta absoluta",
+                mutate(&|v| {
+                    v["secrets"]["findings"][0]["path"] = json!("/home/u/.env");
+                }),
+            ),
+            (
+                "resumen sin files_scanned",
+                mutate(&|v| {
+                    v["secrets"]["summary"]
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("files_scanned");
+                }),
+            ),
+            (
+                "contador negativo",
+                mutate(&|v| {
+                    v["secrets"]["summary"]["suppressed"] = json!(-1);
+                }),
+            ),
+            (
+                "bloque ausente",
+                mutate(&|v| {
+                    v.as_object_mut().unwrap().remove("secrets");
+                }),
+            ),
+        ];
+        for (name, instance) in cases {
+            assert!(
+                !schema.is_valid(&instance),
+                "el esquema debería rechazar: {name}"
+            );
+        }
+    }
+
+    #[test]
     fn req_07_the_generated_flag_only_appears_when_true_and_the_schema_accepts_it() {
         let schema = schema();
         let mut report = sample();
@@ -241,7 +323,7 @@ mod tests {
             json!({"path": "big.rs", "reason": "too_large"})
         );
         let keys: Vec<_> = value.as_object().unwrap().keys().cloned().collect();
-        assert_eq!(keys.len(), 11);
+        assert_eq!(keys.len(), 12);
 
         let text = render(&sample());
         let positions: Vec<_> = [
@@ -255,6 +337,7 @@ mod tests {
             "markers",
             "skipped",
             "dependencies",
+            "secrets",
             "history",
         ]
         .iter()

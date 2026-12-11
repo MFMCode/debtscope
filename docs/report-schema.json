@@ -15,6 +15,7 @@
     "markers",
     "skipped",
     "dependencies",
+    "secrets",
     "history"
   ],
   "properties": {
@@ -175,6 +176,7 @@
       }
     },
     "dependencies": { "$ref": "#/$defs/dependencies" },
+    "secrets": { "$ref": "#/$defs/secrets" },
     "history": {
       "description": "Historia de Git: disponible, o el motivo por el que no lo está.",
       "oneOf": [
@@ -185,6 +187,42 @@
   },
   "$defs": {
     "ecosystem": { "enum": ["rust", "node", "python", "gradle", "swift"] },
+    "secrets": {
+      "description": "Secretos encontrados, siempre enmascarados: el valor completo no sale nunca.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["summary", "findings"],
+      "properties": {
+        "summary": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["total", "high", "medium", "low", "suppressed", "files_scanned"],
+          "properties": {
+            "total": { "$ref": "#/$defs/count" },
+            "high": { "$ref": "#/$defs/count" },
+            "medium": { "$ref": "#/$defs/count" },
+            "low": { "$ref": "#/$defs/count" },
+            "suppressed": { "$ref": "#/$defs/count" },
+            "files_scanned": { "$ref": "#/$defs/count" }
+          }
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["rule", "confidence", "path", "line", "masked"],
+            "properties": {
+              "rule": { "type": "string", "minLength": 1 },
+              "confidence": { "enum": ["high", "medium", "low"] },
+              "path": { "$ref": "#/$defs/relativePath" },
+              "line": { "type": "integer", "minimum": 1 },
+              "masked": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    },
     "dependencies": {
       "description": "Dependencias directas declaradas en los manifiestos y lo que dicen sus lockfiles.",
       "type": "object",

@@ -245,6 +245,8 @@ Cambio de modelo que salió de aquí: **los datos de un lockfile (`packages` y `
 - F4-SC-30, parte de secretos.
 - `--include-tests` documentado en la ayuda de la CLI y en el README.
 
+**Hecha** (commit de T-20). Decisión nueva: `secrets::redact`, una última barrera en la CLI que sustituye cualquier clave de formato fijo del texto de salida (terminal, JSON y *stderr*) por su valor enmascarado; así una clave en una ruta, un nombre de dependencia, un comentario (`markers`) o un mensaje de error no sale entera.
+
 ## T-21: Calibración y rendimiento
 
 **Qué.** Las reglas de alta confianza sobre `ripgrep`, `tokio`, `cargo` y este repositorio, y la medición del coste de leer todos los archivos.

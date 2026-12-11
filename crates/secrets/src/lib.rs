@@ -8,6 +8,6 @@ mod engine;
 mod placeholder;
 mod rules;
 
-pub use engine::{ScanResult, scan_text};
+pub use engine::{ScanResult, redact, scan_text};
 pub use placeholder::is_placeholder;
 pub use rules::{PRIVATE_KEY_RULE, RULES, Rule};

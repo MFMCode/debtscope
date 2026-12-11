@@ -35,6 +35,7 @@ debtscope-core = { version = "0.1.0", path = "../core" }
 debtscope-history = { version = "0.1.0", path = "../history" }
 debtscope-report = { version = "0.1.0", path = "../report" }
 debtscope-scan = { version = "0.1.0", path = "../scan", default-features = false }
+debtscope-secrets = { version = "0.1.0", path = "../secrets" }
 
 [dev-dependencies]
 debtscope-history = { version = "0.1.0", path = "../history", features = ["testing"] }

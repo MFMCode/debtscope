@@ -36,7 +36,7 @@ Herramienta de línea de comandos, escrita en Rust, que analiza un repositorio y
 ## Uso
 
 ```sh
-debtscope analyze [RUTA] [--format terminal|json] [--jobs N] [--max-file-size BYTES] [--hidden]
+debtscope analyze [RUTA] [--format terminal|json] [--jobs N] [--max-file-size BYTES] [--hidden] [--include-tests]
                   [--no-history] [--since AAAA-MM-DD] [--until AAAA-MM-DD] [--max-commits N]
                   [--half-life DÍAS] [--max-files-per-commit N] [--hotspot-threshold P]
                   [--anonymize-authors] [--git-timeout SEGUNDOS]
@@ -50,6 +50,7 @@ debtscope analyze [RUTA] [--format terminal|json] [--jobs N] [--max-file-size BY
 | `-j`, `--jobs` | Número de hilos; por defecto, el paralelismo disponible |
 | `--max-file-size` | Los archivos más grandes de estos bytes se omiten; por defecto, 1 MiB |
 | `--hidden` | Analiza también archivos y carpetas ocultos |
+| `--include-tests` | Busca secretos también en los archivos de pruebas (`tests/`, `*_test.*`, `fixtures/`…), que se omiten por defecto |
 | `--no-history` | No lee la historia de Git |
 | `--since`, `--until` | Ventana manual de la historia (`AAAA-MM-DD`; `--until` incluye el día entero) |
 | `--max-commits` | Máximo de commits, los más recientes; por defecto, 5000 |

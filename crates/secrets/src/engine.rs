@@ -1,9 +1,11 @@
 //! El motor: busca las reglas en un texto y devuelve hallazgos ya enmascarados.
 
+use std::borrow::Cow;
+
 use debtscope_core::{Confidence, Masked, SecretFinding};
 
 use crate::placeholder::is_placeholder;
-use crate::rules::{PRIVATE_KEY_RULE, RULES, compiled, private_key_header};
+use crate::rules::{PRIVATE_KEY_RULE, RULES, Rule, compiled, private_key_header};
 
 /// Texto de una supresión en una línea.
 const IGNORE_MARKER: &str = "debtscope:ignore";
@@ -67,15 +69,19 @@ struct KeyBlock {
     last: usize,
 }
 
-/// Busca secretos en `text`, el contenido del archivo `path`.
-///
-/// El valor completo no sale de aquí: cada hallazgo lleva solo el prefijo fijo de su regla
-/// y una longitud (véase [`Masked`]). Los valores de relleno no son hallazgos.
-pub fn scan_text(path: &str, text: &str) -> ScanResult {
-    let bytes = text.as_bytes();
-    let lines = Lines::new(text);
-    let mut found: Vec<(usize, &'static str, Confidence, Masked)> = Vec::new();
+/// Una clave de formato fijo encontrada: dónde está y de qué regla.
+struct Hit {
+    start: usize,
+    end: usize,
+    rule: &'static Rule,
+}
 
+/// Las claves de formato fijo de `text`, por posición. Una que va pegada a letras, dígitos o
+/// `_` por delante, o a un carácter de su clase por detrás, es parte de una palabra más
+/// larga; un valor de relleno tampoco cuenta.
+fn hits(text: &str) -> Vec<Hit> {
+    let bytes = text.as_bytes();
+    let mut hits = Vec::new();
     for (rule, regex) in RULES.iter().zip(compiled()) {
         for candidate in regex.find_iter(text) {
             let (start, end) = (candidate.start(), candidate.end());
@@ -83,22 +89,70 @@ pub fn scan_text(path: &str, text: &str) -> ScanResult {
             let after = bytes.get(end).copied();
             let in_longer_word = before.is_some_and(|b| b.is_ascii_alphanumeric() || b == b'_')
                 || after.is_some_and(rule.continues);
-            if in_longer_word || is_placeholder(&candidate.as_str()[rule.prefix_len()..]) {
-                continue;
+            if !in_longer_word && !is_placeholder(&candidate.as_str()[rule.prefix_len()..]) {
+                hits.push(Hit { start, end, rule });
             }
-            let Some(masked) = Masked::with_prefix(
-                &candidate.as_str()[..rule.prefix_len()],
-                candidate.as_str().chars().count(),
-            ) else {
-                continue;
-            };
-            found.push((lines.number(start), rule.id, rule.confidence, masked));
         }
+    }
+    hits.sort_by_key(|hit| hit.start);
+    hits
+}
+
+/// El valor enmascarado de una clave encontrada: su prefijo fijo y su longitud.
+fn mask(rule: &Rule, found: &str) -> Option<Masked> {
+    Masked::with_prefix(&found[..rule.prefix_len()], found.chars().count())
+}
+
+/// `text` con cada clave de formato fijo sustituida por su valor enmascarado: es la última
+/// barrera antes de escribir una salida, para que una clave que aparezca en una ruta, en el
+/// nombre de una dependencia, en un comentario o en un mensaje no salga entera.
+pub fn redact(text: &str) -> Cow<'_, str> {
+    let hits = hits(text);
+    if hits.is_empty() {
+        return Cow::Borrowed(text);
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut copied = 0;
+    for hit in hits {
+        if hit.start < copied {
+            continue;
+        }
+        let Some(masked) = mask(hit.rule, &text[hit.start..hit.end]) else {
+            continue;
+        };
+        out.push_str(&text[copied..hit.start]);
+        out.push_str(masked.as_str());
+        copied = hit.end;
+    }
+    out.push_str(&text[copied..]);
+    Cow::Owned(out)
+}
+
+/// Busca secretos en `text`, el contenido del archivo `path`.
+///
+/// El valor completo no sale de aquí: cada hallazgo lleva solo el prefijo fijo de su regla
+/// y una longitud (véase [`Masked`]). Los valores de relleno no son hallazgos.
+pub fn scan_text(path: &str, text: &str) -> ScanResult {
+    let lines = Lines::new(text);
+    let mut found_hits: Vec<(usize, &'static str, Confidence, Masked)> = Vec::new();
+
+    for hit in hits(text) {
+        let found = &text[hit.start..hit.end];
+        let Some(masked) = mask(hit.rule, found) else {
+            continue;
+        };
+        found_hits.push((
+            lines.number(hit.start),
+            hit.rule.id,
+            hit.rule.confidence,
+            masked,
+        ));
     }
 
     let blocks = key_blocks(text, &lines);
     // Un bloque de clave privada es un solo hallazgo: lo que parezca otra clave dentro de él
     // no cuenta.
+    let mut found = found_hits;
     found.retain(|(line, ..)| !blocks.iter().any(|b| (b.first..=b.last).contains(line)));
     found.extend(blocks.into_iter().map(|block| {
         (

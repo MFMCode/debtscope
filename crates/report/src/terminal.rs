@@ -6,8 +6,8 @@
 use std::fmt::Write;
 
 use debtscope_core::{
-    Complexity, DepErrorReason, Ecosystem, History, HistoryReport, MarkerKind, Report, ReportError,
-    Reporter, SkipReason, UnavailableReason,
+    Complexity, Confidence, DepErrorReason, Ecosystem, History, HistoryReport, MarkerKind, Report,
+    ReportError, Reporter, SkipReason, UnavailableReason,
 };
 
 /// Número máximo de archivos omitidos que se listan.
@@ -18,6 +18,9 @@ pub const MAX_LISTED_FUNCTIONS: usize = 10;
 
 /// Paquetes duplicados y errores que lista la sección de dependencias.
 pub const MAX_LISTED_DEPENDENCIES: usize = 20;
+
+/// Hallazgos de secretos que lista la sección de secretos.
+pub const MAX_LISTED_SECRETS: usize = 20;
 
 /// Filas de cada lista de la sección de historia (hotspots, autores y parejas).
 pub const MAX_LISTED_HISTORY: usize = 10;
@@ -48,6 +51,7 @@ impl Reporter for TerminalReporter {
         );
         out.push_str(&complexity_section(report));
         out.push_str(&dependencies_section(report));
+        out.push_str(&secrets_section(report));
         out.push_str(&history_section(&report.history));
         Ok(out)
     }
@@ -205,6 +209,59 @@ fn complexity_section(report: &Report) -> String {
         .collect();
     out.push_str("Most complex functions\n");
     out.push_str(&table(&header, &rows, &[1, 2]));
+    out
+}
+
+fn confidence_label(confidence: Confidence) -> &'static str {
+    match confidence {
+        Confidence::High => "high",
+        Confidence::Medium => "medium",
+        Confidence::Low => "low",
+    }
+}
+
+fn secrets_section(report: &Report) -> String {
+    let summary = &report.secrets.summary;
+    if summary.files_scanned == 0 && summary.total == 0 && summary.suppressed == 0 {
+        return String::new();
+    }
+    let mut out = format!(
+        "\nSecrets: {} found ({} high, {} medium, {} low), {} suppressed, {} files scanned\n",
+        summary.total,
+        summary.high,
+        summary.medium,
+        summary.low,
+        summary.suppressed,
+        summary.files_scanned
+    );
+    if report.secrets.findings.is_empty() {
+        return out;
+    }
+    let header = ["Confidence", "Rule", "Location", "Value"]
+        .map(String::from)
+        .to_vec();
+    let rows: Vec<Vec<String>> = report
+        .secrets
+        .findings
+        .iter()
+        .take(MAX_LISTED_SECRETS)
+        .map(|finding| {
+            vec![
+                confidence_label(finding.confidence).to_string(),
+                printable(finding.rule),
+                format!("{}:{}", printable(&finding.path), finding.line),
+                printable(finding.masked.as_str()),
+            ]
+        })
+        .collect();
+    if report.secrets.findings.len() > MAX_LISTED_SECRETS {
+        let _ = writeln!(
+            out,
+            "First {MAX_LISTED_SECRETS} of {}",
+            report.secrets.findings.len()
+        );
+    }
+    out.push_str(&table(&header, &rows, &[0, 1, 2, 3]));
     out
 }
 
@@ -536,7 +593,7 @@ mod tests {
     use super::*;
     use crate::fixtures::{
         analyzed, coded, empty, marker, parsed, sample, sample_with_dependencies,
-        sample_with_history, skipped, tool,
+        sample_with_history, sample_with_secrets, skipped, tool,
     };
     use debtscope_core::{MarkerKind, SkipReason, build_report};
 
@@ -690,6 +747,55 @@ Unrecognized files: 0
         let text = render(&sample_with_dependencies());
         assert!(!text.contains('\u{1b}'), "{text}");
         insta::assert_snapshot!(text);
+    }
+
+    #[test]
+    fn req_15_the_terminal_report_with_secrets_matches_the_reference_snapshot() {
+        let text = render(&sample_with_secrets());
+        assert!(!text.contains('\u{1b}'), "{text}");
+        insta::assert_snapshot!(text);
+    }
+
+    #[test]
+    fn req_15_the_terminal_has_no_secrets_section_before_any_file_is_scanned() {
+        assert!(!render(&sample()).contains("Secrets"));
+    }
+
+    #[test]
+    fn req_15_a_clean_scan_says_how_many_files_it_looked_at() {
+        use debtscope_core::SecretReport;
+        let mut report = sample();
+        report.secrets = SecretReport::new(Vec::new(), 0, 7);
+        let text = render(&report);
+        assert!(
+            text.contains(
+                "Secrets: 0 found (0 high, 0 medium, 0 low), 0 suppressed, 7 files scanned\n"
+            ),
+            "{text}"
+        );
+        assert!(!text.contains("Confidence"));
+    }
+
+    #[test]
+    fn req_15_the_terminal_lists_at_most_twenty_findings() {
+        use debtscope_core::{Confidence, Masked, SecretFinding, SecretReport};
+        let findings = (1..=25)
+            .map(|line| SecretFinding {
+                rule: "npm_token",
+                confidence: Confidence::High,
+                path: "a.env".to_string(),
+                line,
+                masked: Masked::with_prefix("npm_", 40).unwrap(),
+            })
+            .collect();
+        let mut report = sample();
+        report.secrets = SecretReport::new(findings, 0, 1);
+        let text = render(&report);
+        assert!(text.contains("First 20 of 25"), "{text}");
+        assert!(
+            text.contains("a.env:20") && !text.contains("a.env:21"),
+            "{text}"
+        );
     }
 
     #[test]

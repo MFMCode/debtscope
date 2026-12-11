@@ -72,6 +72,7 @@ fn req_04_analyze_prints_the_json_report_of_a_directory() {
             "markers": [{"path": "a.rs", "line": 2, "kind": "todo", "text": "TODO: x"}],
             "skipped": [],
             "dependencies": {"manifests": [], "lockfiles": [], "errors": [], "summary": {"ecosystems": [], "errors": 0}},
+            "secrets": {"summary": {"total": 0, "high": 0, "medium": 0, "low": 0, "suppressed": 0, "files_scanned": 2}, "findings": []},
             "history": {"status": "unavailable", "reason": "not_a_repository"}
         })
     );
@@ -142,6 +143,8 @@ Most complex functions
 Value  Location  Function
 -----  --------  --------
     1  a.rs:1    a
+
+Secrets: 0 found (0 high, 0 medium, 0 low), 0 suppressed, 2 files scanned
 
 History: unavailable (not a git repository)
 "
@@ -515,6 +518,7 @@ fn req_04_help_lists_the_command_and_its_options() {
         "--jobs",
         "--max-file-size",
         "--hidden",
+        "--include-tests",
         "--no-history",
         "--since",
         "--until",

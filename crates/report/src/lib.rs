@@ -193,6 +193,49 @@ pub(crate) mod fixtures {
     }
 
     /// Informe sin ningún archivo.
+    /// `sample()` con secretos: dos de alta confianza, uno de media y una supresión.
+    pub(crate) fn sample_with_secrets() -> Report {
+        use debtscope_core::{Confidence, Masked, SecretFinding, SecretReport};
+
+        let finding =
+            |path: &str, line: u32, rule: &'static str, confidence, masked| SecretFinding {
+                rule,
+                confidence,
+                path: path.to_string(),
+                line,
+                masked,
+            };
+        let mut report = sample();
+        report.secrets = SecretReport::new(
+            vec![
+                finding(
+                    "config/.env",
+                    3,
+                    "github_token",
+                    Confidence::High,
+                    Masked::with_prefix("ghp_", 40).unwrap(),
+                ),
+                finding(
+                    "deploy/id_rsa",
+                    1,
+                    "private_key",
+                    Confidence::High,
+                    Masked::block("RSA", 26).unwrap(),
+                ),
+                finding(
+                    "bad\u{1b}[31m.txt",
+                    9,
+                    "generic_secret",
+                    Confidence::Medium,
+                    Masked::length_only(24),
+                ),
+            ],
+            1,
+            12,
+        );
+        report
+    }
+
     /// `sample()` con dependencias de tres ecosistemas, un duplicado, un error y texto hostil.
     pub(crate) fn sample_with_dependencies() -> Report {
         use debtscope_core::{

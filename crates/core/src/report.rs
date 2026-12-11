@@ -15,6 +15,7 @@ use crate::deps::DependencyReport;
 use crate::exclude::is_excluded_path;
 use crate::history_report::{History, UnavailableReason};
 use crate::marker::MarkerKind;
+use crate::secrets::SecretReport;
 
 /// Versión del formato del informe. Solo cambia si se rompe el esquema.
 pub const SCHEMA_VERSION: u32 = 4;
@@ -168,6 +169,8 @@ pub struct Report {
     /// Dependencias. `build_report` la deja vacía; quien las lee del repositorio la
     /// sustituye (como la historia).
     pub dependencies: DependencyReport,
+    /// Secretos. `build_report` la deja vacía; quien los busca la sustituye.
+    pub secrets: SecretReport,
     /// Historia de Git. `build_report` la deja como no solicitada; quien la
     /// calcula la sustituye con `build_history`.
     pub history: History,
@@ -314,6 +317,7 @@ pub fn build_report(outcomes: impl IntoIterator<Item = FileOutcome>, tool: ToolI
         markers,
         skipped,
         dependencies: DependencyReport::new(Vec::new(), Vec::new(), Vec::new()),
+        secrets: SecretReport::new(Vec::new(), 0, 0),
         history: History::Unavailable {
             reason: UnavailableReason::Disabled,
         },
@@ -794,6 +798,14 @@ mod tests {
         assert!(report.dependencies.manifests.is_empty());
         assert!(report.dependencies.lockfiles.is_empty());
         assert_eq!(report.dependencies.summary.errors, 0);
+    }
+
+    #[test]
+    fn req_15_a_report_starts_with_no_secrets() {
+        let report = build_report(Vec::new(), tool());
+        assert!(report.secrets.findings.is_empty());
+        assert_eq!(report.secrets.summary.total, 0);
+        assert_eq!(report.secrets.summary.files_scanned, 0);
     }
 
     #[test]
