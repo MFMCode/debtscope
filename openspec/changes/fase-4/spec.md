@@ -144,6 +144,7 @@ Solo con `--online`: `debtscope` consulta crates.io, npm y PyPI para saber la ú
 - **L-03.** Las dependencias transitivas solo se cuentan; sus requisitos no se analizan.
 - **L-04.** Solo el árbol de trabajo: un secreto ya borrado pero presente en la historia de Git no se detecta.
 - **L-05.** Las reglas de alta confianza no cubren todos los proveedores; la entropía produce falsos positivos por diseño y por eso es de confianza media o baja.
+- **L-06.** La comprobación `gitignore` usa solo el `.gitignore` de la raíz: los de subcarpetas y `.git/info/exclude` no se consideran.
 
 ## Enfoque
 

@@ -1,0 +1,323 @@
+# Tareas: fase 4
+
+Cada tarea sigue el ciclo **rojo → verde → refactor**: primero las pruebas que fallan, después la implementación mínima y, al final, la limpieza. Se cierra con `just check` en verde y, en los módulos nuevos, con `cargo mutants` sin supervivientes (los equivalentes se explican o se eliminan reescribiendo). Todas las claves de prueba se **construyen por partes** en tiempo de ejecución.
+
+Orden: T-01 y T-02 (base), T-03 a T-14 (**hito 4.1**, dependencias), T-15 (revisión y punto de control), T-16 a T-23 (**hito 4.2**, secretos), T-24 a T-28 (**hito 4.3**, higiene y privacidad), T-29 y T-30 (**hito 4.4**, `--online`), T-31 a T-33 (cierre).
+
+Orden de recorte, de primero a último: T-29 y T-30 (`--online`), T-12 y T-13 (Gradle y Swift), T-22 (entropía).
+
+---
+
+## T-01: Crates `deps` y `secrets`, dependencias y la guarda de red
+
+**Qué.** Crear `crates/deps` y `crates/secrets` con `toml`, `serde_json`, `saphyr` y `regex` (versiones exactas del diseño). Sin lógica todavía. Ampliar `rnf_05` (ni `deps` ni `secrets` dependen de `scan`, `history` ni `report`) y **escribir la prueba de que el árbol de dependencias del binario por defecto no contiene ningún cliente HTTP** (F4-SC-31, parte estática).
+
+**Aceptación.**
+- Rojo: la prueba del cliente HTTP falla si se añade `ureq` a un crate por defecto (se demuestra con un control, como en la fase 2).
+- `just check` y `just deny` en verde (licencias de las cuatro dependencias).
+- `core` no gana dependencias (`rnf_05`).
+- La CI compila y pasa en los tres sistemas.
+
+## T-02: Modelo de dependencias en `core`
+
+**Qué.** `core::deps`: `Ecosystem`, `DepKind`, `DepSource`, `Pin`, `Dependency`, `Manifest`, `Duplicate`, `DepError`, `DependencyReport` y `DepSummary`; `find_duplicates` sobre `(nombre, versión)`.
+
+**Aceptación.**
+- El resumen cuenta por `pin`, las que tienen `resolved` y las **no `exact` y sin `resolved`** (F4-SC-09, parte del resumen).
+- Duplicados: dos versiones distintas dan duplicado, la misma versión repetida no, las versiones salen ordenadas y sin repetir (F4-SC-10, parte pura).
+- Propiedad: el resultado no depende del orden de entrada.
+- Serialización de cada tipo con nombres estables (`snake_case`).
+
+## T-03: Rust
+
+**Qué.** `deps`: `parse` para `Cargo.toml` y `Cargo.lock`, y la clasificación de `pin` de Rust.
+
+**Aceptación.**
+- F4-SC-01 y la parte de lectura de F4-SC-02: tablas de dependencias, de desarrollo, de compilación, por `target`, `workspace.dependencies`, `package = "x"`, `optional`, `path`, `git` (con `rev`, `tag` y `branch`).
+- La tabla de `pin` de Rust: `=1.2.3` exacto; `1.2.3`, `^`, `~`, `>=`, `1.*` rango; `*` cualquiera.
+- Un `Cargo.toml` truncado da `Malformed` con línea y columna, **sin texto**.
+- `Cargo.lock`: paquetes, y la lista `dependencies` del paquete raíz con y sin versión.
+
+## T-04: Node: `package.json` y `package-lock.json`
+
+**Qué.** `parse` de `package.json` y `package-lock.json` (formatos 1, 2 y 3) y la clasificación de `pin` de Node.
+
+**Aceptación.**
+- F4-SC-03: las cinco secciones de `package.json` con su `kind`; `resolved` correcto en los tres formatos; las entradas `link` no cuentan; un `lockfileVersion` desconocido da `UnsupportedVersion`.
+- La tabla de `pin`: `1.2.3` exacto; `^`, `~`, `>=`, `1.x`, rangos y etiquetas rango; `*`, `latest` y vacío cualquiera; `file:`, `link:` y `workspace:` son `path`; `git+…#<sha de 40>` exacto.
+- Nombres con ámbito (`@tipos/nodo`) y paquetes anidados (`node_modules/a/node_modules/b`).
+
+## T-05: Node: `pnpm-lock.yaml`
+
+**Qué.** `parse` de `pnpm-lock.yaml` con `saphyr`, formatos 6.x y 9.0.
+
+**Aceptación.**
+- F4-SC-04: `resolved` sin el sufijo *peer*; las variantes *peer* de un paquete no son duplicados.
+- Un formato desconocido da `UnsupportedVersion`; un YAML vacío o roto, `Malformed`.
+- La bomba de alias de la sección 8 y el anidamiento extremo dan `Malformed` en un plazo acotado (la parte de F4-SC-12 de este formato).
+
+## T-06: Python
+
+**Qué.** `parse` de `requirements.txt` y `pyproject.toml`, y la clasificación de `pin` de Python.
+
+**Aceptación.**
+- F4-SC-05: cada línea del ejemplo (comentarios, `-r`, extras, marcadores, URL con `@`, `--hash`, continuaciones con `\`).
+- F4-SC-06: PEP 621, `dependency-groups` y Poetry; `python` de Poetry no cuenta.
+- La tabla de `pin`: `==1.2.3` exacto; `==1.*`, `~=`, `>=`, `<`, `!=` y listas con comas rango; sin especificador, cualquiera.
+- Propiedad: ninguna línea de `requirements.txt` hace entrar en pánico al lector (`proptest` con texto arbitrario).
+
+## T-07: Emparejado, resolución y ensamblado
+
+**Qué.** `deps::assemble`: lockfile de cada manifiesto (misma carpeta o la más cercana por encima), herencia de `workspace = true`, `resolved`, `locked_packages`, `duplicates`, errores y orden total.
+
+**Aceptación.**
+- F4-SC-02 completo (*workspace* con raíz virtual) y F4-SC-10 completo.
+- Propiedad: el resultado no depende del orden de los archivos de entrada.
+- Un manifiesto sin lockfile queda con `lockfile` ausente y sin `resolved`.
+- Un manifiesto cuyo lockfile falló aparece en el informe con sus directas y el error del lockfile en `errors`.
+
+## T-08: Entrada hostil y límites
+
+**Qué.** Los límites de la sección 3 del diseño y las pruebas hostiles de cada lector.
+
+**Aceptación.**
+- F4-SC-12 completo: 100 000 niveles de JSON, un TOML de un millón de claves, la bomba de alias, un lockfile mayor que `MAX_MANIFEST_BYTES`; sin pánico, con plazo y memoria acotados, en un hilo de pila pequeña.
+- F4-SC-11: ningún `detail` ni mensaje de error contiene un fragmento del archivo (se comprueba con un archivo cuyo contenido es una clave sintética).
+- Mutación del corpus (como `req_18_mutated_corpus_files_never_panic…`): cada archivo del corpus, con bytes cambiados, no entra en pánico.
+
+## T-09: Integración en `scan`
+
+**Qué.** `scan` clasifica con `deps::classify`, lee los manifiestos con `MAX_MANIFEST_BYTES`, llama a `parse` y devuelve el `ScanOutput` del diseño (sección 5), con `deps::assemble` tras la recogida indexada.
+
+**Aceptación.**
+- F4-SC-13: los archivos centinela con scripts de cada ecosistema no se ejecutan; no se lanza ningún proceso salvo `git`.
+- F4-SC-15, parte de dependencias: el resultado es idéntico con `--jobs 1` y `--jobs 8`.
+- Los totales de líneas y la complejidad no cambian respecto a la fase 3 (las pruebas existentes siguen en verde sin tocarlas).
+- Un manifiesto ilegible o demasiado grande entra en `errors`, no en `skipped`.
+
+## T-10: Informe: esquema 4 (dependencias) y terminal
+
+**Qué.** `Report.dependencies`, `schema_version` 4, el esquema con el bloque y su sección **Dependencies**.
+
+**Aceptación.**
+- F4-SC-29, parte de dependencias: el esquema acepta lo emitido y rechaza `pin` desconocido, `reason` desconocido, manifiesto sin `partial`, campos adicionales y `declared` mal formado.
+- F4-SC-30, parte de dependencias: sección con totales por ecosistema, los 20 primeros duplicados y los errores; texto de archivo pasado por `printable()`.
+- Instantáneas actualizadas y revisadas.
+- Las pruebas e2e de `crates/cli/tests/analyze.rs` esperan la versión 4.
+
+## T-11: Oráculos `cargo metadata` y `npm ls`
+
+**Qué.** Pruebas **en vivo** (ignoradas por defecto, con `just oracle-deps <ruta>`) y una comparación guardada: sobre este repositorio y los de calibración, el conjunto `(nombre, versión)` de `Cargo.lock` frente a `cargo metadata --locked`; sobre un proyecto de Node con `package-lock.json`, frente a `npm ls --all --package-lock-only --json`.
+
+**Aceptación.**
+- F4-SC-14: coincidencia total o diferencias documentadas una a una (por ejemplo, paquetes de otras plataformas).
+- El resultado se anota en el informe de verificación y en la bitácora.
+
+## T-12: Gradle (recortable)
+
+**Qué.** `parse` de `libs.versions.toml` y de `build.gradle(.kts)`, con `partial: true`.
+
+**Aceptación.**
+- F4-SC-07: `version.ref` resuelto, coordenadas literales, `libs.x.y` resuelto con el catálogo y lo no resoluble **no inventado**.
+- La tabla de `pin` de Gradle (`1.2.3` exacto; `1.+`, `[1.0,2.0)` rango; `latest.release` cualquiera).
+- Entrada hostil: un `build.gradle` de 1 MiB de una línea no cuelga las expresiones regulares.
+
+## T-13: Swift (recortable)
+
+**Qué.** `parse` de `Package.swift` y de `Package.resolved` (1, 2 y 3), con `partial: true`.
+
+**Aceptación.**
+- F4-SC-08: `from:` rango, `exact:` exacto, `branch:` cualquiera, `revision:` exacto; `resolved` del `Package.resolved` en los tres formatos.
+- Un `Package.resolved` de versión desconocida da `UnsupportedVersion`.
+
+## T-14: Verificación del hito 4.1
+
+**Qué.** `verify-report.md` provisional del hito 4.1 con la matriz REQ-13 → prueba, y `docs/implemented-requirements.txt` con REQ-13.
+
+**Aceptación.**
+- Cada criterio de REQ-13 tiene al menos una prueba `req_13_*` y la CI lo exige.
+- Mutación de `deps` y de lo nuevo en `core::deps` sin supervivientes.
+- Medición de tiempo y memoria frente a la fase 3 (`ripgrep` y `cargo`), con un `package-lock.json` grande para el pico de memoria de la decisión D-09.
+
+## T-15: Revisión del hito 4.1 y punto de control
+
+**Qué.** Revisión de calidad como la del hito 3.1 (T-14 de la fase 3): carreras, errores, comentarios, entrada hostil, mensajes de error sin contenido, claridad de las tablas de `pin`.
+
+**Aceptación.**
+- Los hallazgos corregidos con su prueba, y el resto anotado como aviso.
+- Etiqueta local `fase-4.1`.
+- Entrada en la bitácora.
+
+---
+
+## T-16: Tipos de secretos y enmascarado en `core`
+
+**Qué.** `core::secrets`: `Confidence`, `Masked` con sus tres constructores, `SecretFinding`, resumen; `core::exclude::is_test_path`.
+
+**Aceptación.**
+- `Masked::with_prefix` rechaza un prefijo de más de 12 caracteres y **ningún constructor acepta un valor completo**: una prueba `compile_fail` de *rustdoc* (sin dependencias nuevas) demuestra que no hay forma de construirlo desde un valor.
+- Formatos exactos de la sección 2.2: `ghp_…[40]`, `…[24]`, `RSA PRIVATE KEY block…[26 lines]`.
+- `is_test_path`: todos los patrones de la spec 2.3, positivos y negativos (`latest/` no es de prueba; `contest.rs` tampoco).
+
+## T-17: Reglas y motor
+
+**Qué.** `debtscope-secrets`: tabla de reglas de alta confianza, comprobación de límites en código, `private_key` multilínea y `scan_text`.
+
+**Aceptación.**
+- F4-SC-16: por **cada** regla, un positivo y los negativos (un carácter de menos, uno de más pegado a letras o dígitos, prefijo en minúsculas, dentro de una palabra más larga).
+- F4-SC-18: el bloque de clave privada y la mera cita de la cabecera.
+- La clave se **fabrica por partes** en la prueba, y una prueba de repositorio verifica que ningún archivo del repositorio contiene un literal con la forma de una regla.
+- Propiedad: `scan_text` no entra en pánico con texto arbitrario y los números de línea son siempre válidos.
+- Cada regla compila, tiene prefijo y casos (como la completitud del corpus de la fase 3).
+
+## T-18: Exclusiones y supresiones
+
+**Qué.** Valores de relleno, exclusión por ruta (antes de abrir), `.debtscope-ignore` y `debtscope:ignore`.
+
+**Aceptación.**
+- F4-SC-19 (con y sin `--include-tests`) y F4-SC-21 (`suppressed` = 3).
+- La exclusión por ruta no abre el archivo (se comprueba con un archivo ilegible que no genera error).
+- Casos límite del relleno: `AKIAIOSFODNN7EXAMPLE` (relleno por `EXAMPLE`), valor de un solo carácter repetido.
+
+## T-19: Integración en `scan`: ocultos, cualquier extensión, binarios y líneas enormes
+
+**Qué.** Lo de la sección 5 del diseño: recorrido con ocultos y `extra`, `FileScan`, lectura única y escaneo de secretos.
+
+**Aceptación.**
+- F4-SC-20: `.env` versionado, `config.ini` y un archivo sin extensión aparecen; un `.env.local` ignorado por `.gitignore` no; los totales de líneas son los de siempre sin `--hidden`.
+- F4-SC-22: un archivo de 1 MiB en una línea, otro del peor caso y un binario terminan con plazo acotado, sin hallazgos en el binario.
+- `--jobs 1` y `--jobs 8` dan el mismo resultado.
+- Las pruebas de la fase 1 (conteo, oráculo de `tokei`) siguen en verde sin tocarlas.
+
+## T-20: Informe, terminal y CLI de secretos
+
+**Qué.** `Report.secrets`, esquema, sección **Secrets**, `--include-tests`.
+
+**Aceptación.**
+- F4-SC-17 completo: terminal, JSON y *stderr* de un repositorio con una clave de cada regla (incluida en una ruta, en un nombre de dependencia y en un mensaje de error) no contienen ningún fragmento de 8 o más caracteres seguidos que no sea el prefijo fijo.
+- F4-SC-29, parte de secretos (hallazgo sin `masked`, `confidence` desconocida).
+- F4-SC-30, parte de secretos.
+- `--include-tests` documentado en la ayuda de la CLI y en el README.
+
+## T-21: Calibración y rendimiento
+
+**Qué.** Las reglas de alta confianza sobre `ripgrep`, `tokio`, `cargo` y este repositorio, y la medición del coste de leer todos los archivos.
+
+**Aceptación.**
+- F4-SC-24: ningún hallazgo de alta confianza, o cada uno revisado a mano y explicado.
+- Tiempo y memoria de `ripgrep` y `cargo` con `--jobs 1` y `--jobs 8` frente a la fase 3, en la bitácora; el objetivo (que `cargo` no pase de 2 s con 8 hilos sin historia) se confirma o se renegocia con la medición.
+- Si leer todos los archivos cuesta demasiado, se decide aquí (por ejemplo, saltar por extensiones de datos conocidas).
+
+## T-22: Entropía (recortable)
+
+**Qué.** La regla de la sección 2.1 de la spec: segmentación del nombre, referencias, entropía de Shannon y confianza media o baja.
+
+**Aceptación.**
+- F4-SC-23: los dos positivos con la longitud como único `masked`, y los cuatro negativos.
+- `monkey = "…"` no cuenta; `db_password` y `apiKey` sí.
+- Una línea de más de 16 KiB no se evalúa.
+- Calibración sobre los cuatro repositorios: el número de hallazgos se registra y se revisa; si el ruido es excesivo, se sube el umbral antes de activarla.
+
+## T-23: Verificación del hito 4.2 y punto de control
+
+**Qué.** Matriz REQ-15 → prueba en `verify-report.md`, `docs/implemented-requirements.txt` con REQ-15, revisión de calidad del hito y etiqueta `fase-4.2`.
+
+**Aceptación.**
+- Cada criterio de REQ-15 con su prueba `req_15_*`.
+- Mutación de `secrets` sin supervivientes; los equivalentes, explicados.
+- La revisión incluye específicamente **fugas**: cada `format!`, `Display` y mensaje de error del camino de un hallazgo.
+
+---
+
+## T-24: Higiene en `core`
+
+**Qué.** `core::hygiene::evaluate` con las nueve comprobaciones y `HygieneInput`.
+
+**Aceptación.**
+- F4-SC-25: un caso `pass`, uno `fail` y, donde existe, uno `not_applicable` por comprobación, y el `detail` de un `fail` dice qué falta (con un máximo de 10 rutas).
+- F4-SC-28: `earned`, `possible` y `percent` con un decimal; sin comprobaciones aplicables, `possible` 0 y el porcentaje es 0,0.
+- Mayúsculas y minúsculas en los nombres (`readme.md`), carpetas en la raíz y en `.github/`.
+
+## T-25: `tracked_files`
+
+**Qué.** El puerto `TrackedFiles` en `core`, el adaptador `GitCli::tracked_files` y el doble en memoria.
+
+**Aceptación.**
+- F4-SC-27 con repositorios de Git reales sintéticos: `.env`, `.DS_Store` y `node_modules/x/index.js` versionados dan `fail`; un `.env.example` no cuenta; sin Git, `not_applicable`.
+- Endurecimiento igual que el resto de llamadas a `git`: configuración aislada, sin shell, plazo, y la prueba de configuración hostil con su control.
+- Rutas con espacios, Unicode y saltos de línea (`-z`).
+
+## T-26: Integración y salidas de higiene
+
+**Qué.** El comprobador de `.gitignore` real en `scan`, los manifiestos sin lockfile desde `deps`, `Report.hygiene`, esquema y sección **Hygiene**.
+
+**Aceptación.**
+- F4-SC-26: usa las reglas reales (negaciones y subcarpetas del `.gitignore` de la raíz), no texto.
+- F4-SC-29 y F4-SC-30, partes de higiene.
+- Higiene de este repositorio: se anota el resultado y cada fallo se revisa.
+
+## T-27: Privacidad
+
+**Qué.** Las pruebas de REQ-19 que quedan, más la guarda de red del binario con *feature* de los clientes.
+
+**Aceptación.**
+- F4-SC-31: el árbol del binario por defecto no tiene cliente HTTP (ya en T-01), y el análisis con la red bloqueada termina con normalidad (en Linux, con un espacio de nombres de red vacío si el ejecutor lo permite; si no, se documenta).
+- F4-SC-32: un repositorio con claves sintéticas, nombres de archivo y mensajes de commit con texto dirigido a un agente de IA y manifiestos defectuosos; el *stderr* no contiene contenido, y el comportamiento no cambia (SC-09).
+- Revisión de todos los `eprintln!`, `Display` y mensajes de error del camino nuevo.
+
+## T-28: Verificación del hito 4.3 y cierre del esquema 4
+
+**Qué.** Matriz REQ-16 y REQ-19, `docs/implemented-requirements.txt` con REQ-16 y REQ-19, revisión y etiqueta `fase-4.3`.
+
+**Aceptación.**
+- Cada criterio con su prueba `req_16_*` o `req_19_*`.
+- F4-SC-29 completo (todas las deformaciones del esquema) y F4-SC-15 completo con los tres bloques.
+- Mutación de `core::hygiene` y de lo nuevo en `scan` sin supervivientes.
+
+---
+
+## T-29: `registry`: puerto, doble y reglas (recortable)
+
+**Qué.** `debtscope-registry` con `RegistryClient`, el doble, la caché y las reglas de privacidad, sin ninguna dependencia de red.
+
+**Aceptación.**
+- F4-SC-33 con el doble: la consulta lleva solo nombre y versión (se comprueba con un cliente que registra lo recibido); plazo, respuesta enorme y error dan `unknown`; la segunda ejecución usa la caché; el informe declara `online: true`.
+- Cálculo de «desactualizada» y licencia con respuestas sintéticas de crates.io, npm y PyPI.
+- Esquema 4 con el bloque opcional `online`.
+
+## T-30: Adaptador HTTP y `--online` (recortable)
+
+**Qué.** `HttpClient` con `ureq` detrás de la *feature* `online`, la opción de la CLI y el rechazo sin la *feature*.
+
+**Aceptación.**
+- F4-SC-34: sin la *feature*, `--online` falla con un mensaje claro y sin tráfico.
+- Decisión sobre `ureq` documentada (TLS, tamaño, plataformas) y `just deny` en verde con la *feature*.
+- La CI compila la *feature* en los tres sistemas y la guarda de red de T-01 sigue en verde en el binario por defecto.
+- Comprobación manual con los registros reales (`just online-check`), anotada en la bitácora.
+
+---
+
+## T-31: ADR y modelo de amenazas
+
+**Qué.** ADR-0010 (dependencias, secretos e higiene: diseño, límites y decisiones D-01 a D-10), ADR-0011 si se hace `--online`, y `docs/threat-model.md` (repositorios maliciosos, fuga de secretos por el propio informe, dependencias comprometidas, descarga de binarios).
+
+**Aceptación.**
+- Cada ADR con la plantilla de la spec, las mediciones de T-14, T-21 y las de T-30 si existen.
+- El modelo de amenazas enlaza cada riesgo con la prueba que lo cubre.
+
+## T-32: Informe de verificación, spec y README
+
+**Qué.** `verify-report.md` completo (matriz REQ-13 a 16 y 19, y 14 si se hizo, comprobada contra el código; límites L-01 a L-06 y avisos), spec (secciones 4.2, 10 y 11), `docs/report-schema.json`, README (uso, formatos, reglas de secretos, higiene, `--include-tests`, limitaciones) y bitácora.
+
+**Aceptación.**
+- Los nombres de prueba del informe existen todos en el código (se comprueba con un script, como en la fase 3).
+- `just check` y `just deny` en verde y la CI en verde en los tres sistemas.
+
+## T-33: Revisión final de calidad
+
+**Qué.** La revisión de cierre, como la de la fase 3: motor y lectores, integración, carreras, fugas, comentarios y documentación; una revisión independiente y mis propias medidas.
+
+**Aceptación.**
+- Defectos reales corregidos con su prueba y el resto documentado.
+- Mutación final de `deps`, `secrets` y lo nuevo de `core` y `scan`.
+- Entrada final de la fase 4 en la bitácora.
