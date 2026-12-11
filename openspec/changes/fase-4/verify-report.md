@@ -49,3 +49,20 @@ Leer los manifiestos no cambia el tiempo en repositorios reales y suma unos 5 MB
 - **Windows (corregido).** `req_13_nothing_in_a_repository_is_ever_executed` escribía la ruta del archivo centinela, con `\` en Windows, dentro de un `package.json`: un escape de JSON inválido que dejaba el manifiesto sin leer. Ahora usa `/` y el test comprueba que no haya errores de lectura.
 - **Coste cuadrático (corregido).** La resolución de `libs.x.y` de Gradle recorría el catálogo entero por referencia; ahora usa un mapa por catálogo (prueba con 50 000 referencias).
 - **Mutación.** Supervivientes iniciales: límite de 256 bytes de una coordenada, carpeta a la que sirve un catálogo, comillas escapadas y cadenas sin cerrar en `skip_string`, constante de 16 MiB y su frontera. Todos con prueba propia.
+
+## Revisión del hito (T-15)
+
+Un agente de revisión (solo lectura) y la mutación encontraron, y se corrigieron con su prueba:
+
+| Hallazgo | Corrección |
+|---|---|
+| `node_spec` solo ocultaba URL `http(s)://` y de Git: una `ftp://usuario:clave@…` o `HTTPS://…` llegaba entera a `requirement` | Toda cadena con `://` se trata como URL: sin requisito, `Exact` |
+| `python_specifier`: `pkg==1.0 https://u:p@h/x` copiaba el texto como versión resuelta y la marcaba `Exact` | `==` exige una versión simple (dígitos, letras y `. + - _ !`); si no, `Range` y sin texto |
+| Poetry: `1.2.x` y `1.x` salían `Exact` (son comodines) | Un segmento `x` es comodín: `Range` |
+| Gradle: `prefer` solo es una preferencia blanda y se leía como versión fijada | `prefer` no se lee; sin `strictly` ni `require` la versión queda desconocida |
+| `libs.acme:foo` (grupo Maven que empieza por `libs.`) se buscaba en el catálogo y se descartaba | Una referencia al catálogo no contiene `:` |
+| Swift: `MAX_CALL` no acotaba el trabajo con `.package(//…` repetido (n²; 116 s sin el arreglo, con un texto de 16 MiB) | El recorrido del comentario se acota a `limit` |
+| npm: carpeta de proyecto de miles de segmentos en un lockfile daba coste cuadrático al resolver | Carpetas de más de 4096 bytes no se resuelven |
+| Comentarios falsos: `Dependency.requirement` («tal cual»), `MAX_MANIFEST_BYTES` («antes de leer») y `process_file` («no se abren») | Reescritos según el código |
+
+Sin hallazgos en carreras, orden y `--jobs`, ni en pánicos por *slicing* o desbordes.

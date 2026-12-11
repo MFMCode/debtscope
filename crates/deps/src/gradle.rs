@@ -832,4 +832,42 @@ implementation(kotlin("stdlib"))
         assert!(declared_names("config.implementation('g:a:1')").is_empty());
         assert_eq!(declared_names("x.y\nimplementation('g:a:1')"), ["g:a"]);
     }
+
+    #[test]
+    fn req_13_the_windows_of_a_coordinate_and_of_a_catalog_reference_are_bounded() {
+        let coordinate = |length: usize| {
+            let version = "1".repeat(length - "g:a:".len());
+            declared_names(&format!(
+                "dependencies {{\n  implementation('g:a:{version}')\n}}"
+            ))
+        };
+        assert_eq!(coordinate(255), ["g:a"]);
+        assert!(coordinate(256).is_empty());
+        let long = format!(
+            "dependencies {{ implementation(libs.{}) }}",
+            "a".repeat(300)
+        );
+        let names = declared_names(&long);
+        assert_eq!(names.len(), 1);
+        assert_eq!(names[0].len(), MAX_TOKEN);
+    }
+
+    #[test]
+    fn req_13_dependencies_on_one_line_and_after_comments_without_spaces_are_all_read() {
+        assert_eq!(
+            declared_names(
+                "implementation('g:a:1');implementation('g:b:2');implementation(\"g:c:3\")"
+            ),
+            ["g:a", "g:b", "g:c"]
+        );
+        for text in [
+            "/**/implementation('g:a:1')",
+            "/* x */implementation('g:a:1')",
+            "/* a * b / c */implementation('g:a:1')",
+            "// c\nimplementation('g:a:1')",
+            "//\nimplementation('g:a:1')",
+        ] {
+            assert_eq!(declared_names(text), ["g:a"], "{text}");
+        }
+    }
 }

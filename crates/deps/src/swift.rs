@@ -930,4 +930,64 @@ let multi = """
             [("hi".to_string(), Some("...2.0.0".to_string()))]
         );
     }
+
+    #[test]
+    fn req_13_a_requirement_form_after_other_arguments_still_finds_the_url_that_follows() {
+        let url = "url: \"https://github.com/o/after\"";
+        for form in [
+            ".exact(\"1.0.0\")",
+            ".branch(\"main\")",
+            ".upToNextMinor(from: \"1.0.0\")",
+            "\"1.0.0\"..<\"2.0.0\"",
+            "\"1.0.0\"...\"2.0.0\"",
+            "\"1.0.0\"...",
+            "...\"2.0.0\"",
+            "..<\"2.0.0\"",
+            "exact: \"1.0.0\"",
+            "from: \"1.0.0\"",
+        ] {
+            let found = names(&format!(".package(name: \"n\", {form}, {url})"));
+            assert_eq!(found.len(), 1, "{form}: {found:?}");
+            assert_eq!(found[0].0, "after", "{form}");
+            assert!(found[0].1.is_some(), "{form}");
+        }
+    }
+
+    #[test]
+    fn req_13_a_shown_requirement_has_no_colon_backslash_whitespace_or_control_character() {
+        for value in ["1:0", "1\\0", "1 0", "1\t0", "1\u{7}0", ""] {
+            let found = package(&pkg("odd", &format!("from: \"{value}\"")));
+            assert_eq!(found[0].requirement, None, "{value:?}");
+            assert_eq!(found[0].pin, Some(Pin::Range), "{value:?}");
+        }
+        let long = "1".repeat(201);
+        assert_eq!(
+            package(&pkg("long", &format!("from: \"{long}\"")))[0].requirement,
+            None
+        );
+        let fits = "1".repeat(200 - "from:".len());
+        assert!(
+            package(&pkg("fits", &format!("from: \"{fits}\"")))[0]
+                .requirement
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn req_13_a_local_package_needs_a_usable_folder_name() {
+        for path in ["../..", ".", "/", "a\u{7}b", &"x".repeat(201)] {
+            assert!(
+                names(&format!(".package(path: \"{path}\")")).is_empty(),
+                "{path:?}"
+            );
+        }
+        assert_eq!(
+            names(".package(path: \"../Lib/\")"),
+            [("lib".to_string(), None)]
+        );
+        assert_eq!(
+            names(&format!(".package(path: \"{}\")", "x".repeat(200))).len(),
+            1
+        );
+    }
 }
