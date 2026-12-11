@@ -436,3 +436,15 @@ Tres revisiones: el motor (agente de revisión), la integración (carreras, dete
 
 **Método.** Esta vez los subagentes (calibración, mutación y revisión) terminaron en 2 a 11 minutos, sin atascos: worktree y `CARGO_TARGET_DIR` propios, tope de llamadas, comandos acotados y respuesta corta. Yo no volví a esperar con `sleep`: cuando algo tarda, lo lanzo y sigo con otra cosa.
 
+## Cierre del hito 4.3: higiene y privacidad (T-24 a T-28)
+
+**Qué hay.** Las nueve comprobaciones de higiene (`core::hygiene`, una función pura), el puerto `TrackedFiles` con su adaptador `git ls-files -z`, el bloque `hygiene` del informe (esquema 4 cerrado con los tres bloques), la sección de la terminal y las pruebas de privacidad. 924 pruebas.
+
+**La higiene de este repositorio** dio al principio 5 de 9 y me sorprendió: eran dos falsos fallos míos, no del repositorio. Los manifiestos del corpus de pruebas (`crates/deps/tests/corpus/…`, con `package.json`, `build.gradle` y `Package.swift` de ejemplo) contaban como ecosistemas del proyecto —por eso `gitignore` pedía `node_modules/`, `.build/`, `build/`— y como manifiestos sin lockfile. Ahora los manifiestos de carpetas de pruebas no cuentan. El resultado, **7 de 9**, deja dos carencias reales: no hay `CONTRIBUTING.md` ni `SECURITY.md`.
+
+**Revisión.** La más relevante: un fallo de `git ls-files` (plazo agotado, lista enorme) pasaba a `not_applicable`, que además baja `possible` y sube el porcentaje; ahora es un `fail` con su detalle. También: `target` solo es el de Cargo junto a un `Cargo.toml`, y un `requirements.txt` vacío o con solo `-r` no demuestra nada.
+
+**Mutación.** Sin supervivientes salvo un equivalente. En `tracked_files` quedaban cinco, todos del límite de lectura de 32 MiB, que no se podía probar con un repositorio real; lo hice configurable (`with_max_tracked_bytes`) y se prueba con el valor exacto.
+
+**Método.** Los dos subagentes (mutación y revisión) terminaron en 2 y 6 minutos sin intervención. La matriz de gramáticas la lancé en segundo plano y mientras tanto solo toqué documentación para no alterar lo que compilaba.
+

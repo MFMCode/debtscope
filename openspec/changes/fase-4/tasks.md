@@ -325,6 +325,8 @@ Cambio de modelo que salió de aquí: **los datos de un lockfile (`packages` y `
 - F4-SC-32: un repositorio con claves sintéticas, nombres de archivo y mensajes de commit con texto dirigido a un agente de IA y manifiestos defectuosos; el *stderr* no contiene contenido, y el comportamiento no cambia (SC-09).
 - Revisión de todos los `eprintln!`, `Display` y mensajes de error del camino nuevo.
 
+**Hecha** (commit de T-27). El análisis con un espacio de nombres de red vacío solo se ejecuta en Linux si `unshare -rn` funciona; en macOS y Windows se omite y las otras dos pruebas (proxies a un puerto muerto y el árbol sin cliente HTTP) cubren la ausencia de red.
+
 ## T-28: Verificación del hito 4.3 y cierre del esquema 4
 
 **Qué.** Matriz REQ-16 y REQ-19, `docs/implemented-requirements.txt` con REQ-16 y REQ-19, revisión y etiqueta `fase-4.3`.
@@ -333,6 +335,8 @@ Cambio de modelo que salió de aquí: **los datos de un lockfile (`packages` y `
 - Cada criterio con su prueba `req_16_*` o `req_19_*`.
 - F4-SC-29 completo (todas las deformaciones del esquema) y F4-SC-15 completo con los tres bloques.
 - Mutación de `core::hygiene` y de lo nuevo en `scan` sin supervivientes.
+
+**Hecha** (commit de T-28; etiqueta `fase-4.3`). Informe en `verify-report.md`.
 
 ---
 

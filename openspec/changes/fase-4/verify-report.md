@@ -2,7 +2,7 @@
 
 Fase: dependencias, secretos e higiene (REQ-13 a 16 y 19). Referencias: [`proposal.md`](proposal.md), [`spec.md`](spec.md), [`design.md`](design.md) y [`tasks.md`](tasks.md).
 
-> **Estado de este informe.** Provisional: cubre los hitos **4.1** (dependencias, REQ-13) y **4.2** (secretos, REQ-15). Los hitos 4.3 (higiene) y 4.4 (`--online`) se añaden al cerrar cada uno.
+> **Estado de este informe.** Provisional: cubre los hitos **4.1** (dependencias, REQ-13), **4.2** (secretos, REQ-15) y **4.3** (higiene y privacidad, REQ-16 y REQ-19). El hito 4.4 (`--online`) se añade al cerrarlo.
 
 ## Resumen del hito 4.1
 
@@ -124,3 +124,46 @@ Sin hallazgos en pánicos por *slicing*, en carreras ni en dependencia de `--job
 
 - **W-13. La entropía no se enmascara en el texto copiado.** `redact` solo conoce las reglas de formato fijo: un secreto «por entropía» que aparezca en un comentario captado como marcador (`// TODO: api_key = "…"`) saldría en `markers.text`. Es un límite de la regla de menor confianza.
 - **W-14. La entropía solo mira literales entre comillas** (`api_key = "…"`, `"api_key": "…"`); un `.env` con `DB_PASSWORD=valor` sin comillas no da hallazgo por entropía (sí por las reglas de formato fijo).
+
+# Hito 4.3: higiene y privacidad (REQ-16 y REQ-19)
+
+## Resumen
+
+| Comprobación | Resultado |
+|---|---|
+| `just grammars` (8 entradas) | Correcto |
+| Pruebas (`cargo test --workspace --all-features`) | **924 correctas**; `clippy -D warnings`, `just deny` y las pruebas de documentación correctos |
+| Mutación | `core::hygiene` 59 mutantes y `deps::locks` 20: **0 supervivientes** (un equivalente: `at > 0` frente a `>=` en `in_cargo_target`, que no cambia nada porque `/Cargo.toml` no puede estar versionado); `GitCli::tracked_files` y `base_command` 13 mutantes, con 5 supervivientes iniciales (el límite de lectura de 32 MiB y su frontera) que se mataron haciendo el límite configurable y probando su valor exacto; `scan` (`RootGitignore`) 3 y `evaluate_repository_hygiene` 6: sin supervivientes |
+| Determinismo (F4-SC-15) | Dependencias, secretos e higiene idénticos con `--jobs 1`, `3` y `8` (80 manifiestos, 40 hallazgos) |
+| Higiene de este repositorio | **7 de 9 (77,8 %)**: fallan `contributing` y `security`, carencias reales |
+
+## Matriz de cumplimiento
+
+| Requisito | Criterio | Pruebas principales | Resultado |
+|---|---|---|---|
+| REQ-16 | Lista de comprobaciones con puntuación y desglose | `req_16_the_nine_checks_come_in_the_order_of_the_spec`, `req_16_the_score_counts_applicable_checks_and_rounds_to_one_decimal`, `req_16_the_report_serializes_with_stable_names`, `req_16_the_hygiene_block_validates_and_the_schema_rejects_its_deformations`, `req_16_the_terminal_report_with_hygiene_matches_the_reference_snapshot` | Cumple |
+| REQ-16 | Cada comprobación con un caso `pass`, uno `fail` y, donde existe, uno `not_applicable` | `req_16_readme_and_license_are_looked_for_in_the_root_in_any_case`, `req_16_contributing_and_security_are_looked_for_in_the_root_github_and_docs`, `req_16_continuous_integration_is_any_of_the_known_files`, `req_16_gitignore_must_exist_and_ignore_the_artifact_of_each_ecosystem`, `req_16_lockfiles_pass_fail_or_do_not_apply`, `req_16_tracked_files_flag_secrets_dependencies_builds_and_junk`, `req_16_a_tidy_repository_passes_every_check` | Cumple |
+| REQ-16 | `.gitignore` por sus reglas reales | `req_16_the_gitignore_uses_the_real_rules_with_negations_anchors_and_subfolders`, `req_16_the_gitignore_is_judged_by_its_real_rules_not_by_its_text` | Cumple |
+| REQ-16 | Archivos versionados con Git real | `req_16_tracked_files_lists_what_git_versions_and_not_what_is_only_on_disk`, `req_16_tracked_files_keeps_spaces_unicode_and_newlines_in_paths`, `req_16_a_hostile_configuration_does_not_run_programs_when_listing_tracked_files` (con su control), `req_16_things_git_should_not_track_fail_the_check_but_an_example_does_not`, `req_16_without_git_the_tracked_files_check_does_not_apply` | Cumple |
+| REQ-19 | 1. Sin red por defecto | `req_19_the_default_binary_has_no_network_client` (y su control), `req_19_the_default_binary_runs_with_every_network_hint_pointing_nowhere`, `req_19_the_analysis_completes_with_an_empty_network_namespace` (Linux) | Cumple |
+| REQ-19 | 2. Registros y *stderr* sin contenido del repositorio | `req_19_the_stderr_has_no_content_of_files_manifests_or_commits`, `req_19_text_aimed_at_an_agent_is_only_data_and_changes_no_behavior`, `req_15_no_output_contains_a_key_or_a_fragment_of_eight_characters_of_it` | Cumple |
+
+**Revisión de `eprintln!`, `Display` y mensajes de error del camino nuevo (T-27).** Solo hay dos puntos de escritura al *stderr* en todo el código: el error fatal (`error: …`, con la ruta y el error del sistema) y la nota de historia (`note: history not available: …`, con la primera línea, de hasta 200 caracteres, del error de `git`); los dos pasan por `redact`. Los errores de lectura de manifiestos llevan ruta, categoría y a lo sumo línea y columna; los `detail` de higiene solo citan rutas (como máximo 10) y frases fijas.
+
+## Revisión del hito (T-28)
+
+Un agente de revisión (solo lectura) y la mutación encontraron, y se corrigieron con su prueba:
+
+| Hallazgo | Corrección |
+|---|---|
+| `tracked_files().ok()` convertía un plazo agotado, una lista enorme o un fallo de `git` en `not_applicable` con el detalle «no es un repositorio», lo que reducía `possible` e inflaba el porcentaje | Solo «no es un repositorio» y «falta `git`» son `not_applicable`; cualquier otro fallo es `fail` con su propio detalle |
+| Una carpeta `target` cualquiera (`src/target/mod.rs`) se marcaba como artefacto de Cargo | Solo cuenta con un `Cargo.toml` al lado |
+| Un `requirements.txt` vacío, o con solo `-r otro.txt`, daba por fijado todo | Sin dependencias declaradas no demuestra nada y exige lockfile |
+| Dos falsos fallos en este repositorio: los manifiestos del corpus de pruebas contaban como del proyecto (`gitignore` y `lockfiles`) | Los manifiestos de carpetas de pruebas no cuentan para la higiene (sí figuran en dependencias) |
+| Comentarios («ocultos incluidos») sin matizar que el recorrido respeta los `.gitignore` | Reescritos |
+
+## Avisos
+
+- **W-15. La higiene depende del recorrido.** Las rutas son las que recorre el análisis: respeta `.gitignore`, `.ignore` y el ignore global del usuario, así que un `README` ignorado por una regla global no cuenta y el resultado puede variar de una máquina a otra (como el resto del recorrido).
+- **W-16. Manifiestos rotos y `lockfiles`.** Un manifiesto que no se puede leer no cuenta como manifiesto para `lockfiles` (aparece en `dependencies.errors`); un repositorio con solo manifiestos rotos da `not_applicable`.
+- **W-17. `yarn.lock` y sus parientes cuentan como lockfile de Node** (`yarn.lock`, `bun.lockb`, `bun.lock`, `npm-shrinkwrap.json`, en la carpeta o en una superior) aunque `debtscope` no los lea: sin eso, cualquier proyecto con Yarn fallaría `lockfiles`.
