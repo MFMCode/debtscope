@@ -91,7 +91,7 @@ Puntos que podían interpretarse de varias formas y que quedan fijados. Todos lo
 5. **Commit masivo:** el que modifica más de 50 archivos (REQ-07, REQ-09).
 6. **Tamaño máximo de archivo analizado:** 1 MiB. Los mayores se omiten y se registran (REQ-01).
 7. **Mínimos de acoplamiento temporal:** 5 commits compartidos y grado ≥ 0,30 (REQ-09).
-8. **Calibración:** estos valores se validan sobre repositorios reales durante las fases 2 y 3. Si una medición aconseja cambiarlos, el cambio se registra en el ADR correspondiente (sección 10). La calibración de la fase 2 está en el ADR-0006.
+8. **Calibración:** estos valores se validan sobre repositorios reales durante las fases 2 y 3. Si una medición aconseja cambiarlos, el cambio se registra en el ADR correspondiente (sección 10). La calibración de las fases 2 y 3 está en el ADR-0006.
 
 ### 4.3 Requisitos funcionales
 
@@ -292,7 +292,7 @@ Prioridad: **M** = obligatorio del MVP; **D** = deseable (se recorta antes que l
 3. **Función por archivo pura**, resultados ordenados antes de generar el informe; la agregación es por suma.
 4. **Estados como tipos**, no cadenas (`Complexity::{Structural, Approximate}`, niveles de confianza, identificadores).
 5. **JSON versionado como contrato**; el HTML se genera a partir de él.
-6. **Mapeo por lenguaje y ecosistema como datos.** Añadir un lenguaje o un ecosistema no debe tocar el motor (medido en el ADR).
+6. **Mapeo por lenguaje y ecosistema como datos.** Añadir un lenguaje o un ecosistema no debe tocar el motor (medido en el ADR-0009: Java, Kotlin y Swift, 0 líneas del motor).
 7. **Offline por defecto.**
 8. **Fases con criterio de salida y orden de recorte** (sección 11).
 9. **Acceso a Git:** `git` CLI como adaptador por defecto y `gix` como segundo adaptador, con test diferencial entre ambos. El adaptador por defecto solo cambia si el benchmark lo justifica (ADR-0007: sigue siendo `git` CLI).
@@ -300,7 +300,7 @@ Prioridad: **M** = obligatorio del MVP; **D** = deseable (se recorta antes que l
 11. **Gramática de Kotlin:** `tree-sitter-kotlin-ng`. Si no compila contra la versión de `tree-sitter` elegida, Kotlin pasa al orden de recorte.
 12. **Tolerancia frente a `tokei`:** ±2 % de líneas de código por lenguaje en los lenguajes sin contenido incrustado. Markdown y HTML se comparan por total de líneas por archivo, porque `tokei` atribuye su contenido incrustado a otros lenguajes. Las diferencias sistemáticas se documentan (ver `openspec/changes/fase-1/design.md`, sección 3.1).
 13. **Valores predeterminados** de umbrales, vida media, tamaños y topes: los de la sección 4.2.
-14. **Peso de las gramáticas:** se mide en la fase 3 (tamaño del binario y tiempo de compilación con y sin cada *feature*) y se registra en el ADR 5.
+14. **Peso de las gramáticas:** se mide en la fase 3 (tamaño del binario y tiempo de compilación con y sin cada *feature*) y se registra en el ADR-0009.
 15. **Idiomas:** la documentación del proyecto (README, spec, ADR, bitácora) está en español. Los identificadores, el texto de la CLI y las etiquetas del informe están en **inglés**, en un único punto, sin sistema de traducciones.
 
 ### EVITAR
@@ -464,10 +464,7 @@ Los ADR son inmutables: se reemplazan, no se borran, y se numeran por **orden de
 6. Definición de hotspot: percentiles, decaimiento y cuadrantes (fase 2).
 7. Acceso a Git: `git` CLI por defecto y `gix` opcional, con prueba diferencial (fase 2).
 8. Lectura acotada de la historia y plazo de lectura (fase 2).
-
-**Previstos**, que se escriben con las mediciones de su fase:
-
-- Complejidad cognitiva y mapeo por lenguaje como datos, con las líneas del motor tocadas al añadir lenguajes (fase 3).
+9. Complejidad cognitiva con `tree-sitter` y un lenguaje por tabla de datos, con el tamaño y la compilación por gramática y las líneas del motor tocadas al añadir lenguajes (fase 3).
 - Estructural frente a aproximado y percentiles por grupo (fase 3).
 - Offline por defecto y diseño de `--online` (fase 4).
 - Secretos: patrones, entropía y enmascarado (fase 4).

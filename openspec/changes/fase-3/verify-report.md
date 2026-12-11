@@ -2,7 +2,7 @@
 
 Fase: complejidad cognitiva con `tree-sitter` (REQ-10, REQ-11 y REQ-12). Referencias: [`proposal.md`](proposal.md), [`spec.md`](spec.md), [`design.md`](design.md) y [`tasks.md`](tasks.md).
 
-> **Estado de este informe.** Cubre los hitos **3.1** (motor, Rust, Python y TypeScript/JavaScript, informe, hotspots), **3.2** (Java, Kotlin y Swift sin tocar el motor) y del **3.3** las métricas extra (T-19), el tamaño y la compilación por gramática (T-20, solo macOS) la calibración del umbral (T-21) y el rendimiento (T-22). Las secciones marcadas como *pendiente* se completan en T-23 (ADR-0009 y cierre).
+> **Estado de este informe.** Completo: cubre los hitos **3.1** (motor, Rust, Python y TypeScript/JavaScript, informe, hotspots), **3.2** (Java, Kotlin y Swift sin tocar el motor) y **3.3** (métricas extra, tamaño y compilación por gramática, calibración del umbral y rendimiento), el ADR-0009 y la revisión final. Queda una medición pendiente (cifras de tamaño en Linux y Windows) y se indica al final.
 
 ## Resumen
 
@@ -13,7 +13,7 @@ Fase: complejidad cognitiva con `tree-sitter` (REQ-10, REQ-11 y REQ-12). Referen
 | `just grammars` (cada gramática sola y ninguna: clippy y pruebas de `structure`, `scan` y la CLI) | Correcto en las 8 entradas de la matriz |
 | `just deny` | Correcto; las siete gramáticas y `tree-sitter` son MIT |
 | Cobertura (`cargo llvm-cov`, todas las *features*) | **98,2 % de líneas**; `complexity` 100 %, `compile` 99,5 %, `engine` 97,6 %, `grammar` 96,4 %, `tables/mod` 100 % (las tablas por lenguaje marcan 0 %: son datos `static` evaluados en compilación; `language.rs` marca 77,9 % por el mismo artefacto, ya que sus únicas líneas sin ejecutar son las funciones `const fn` auxiliares) |
-| Mutación (`cargo-mutants`) | Sin supervivientes en `structure` (106 mutantes en la revisión del hito 3.1, repetida con el motor tras T-19: 66 mutantes, 57 detectados, 8 no compilables y 1 *timeout*; y en `grammar.rs` y `tables/mod.rs`), `core::complexity`, `core::report`, `core::history_report`, `core::language`, `scan::read`, `report::terminal` y `report::json`. Los *timeouts* son bucles infinitos provocados por el mutante |
+| Mutación (`cargo-mutants`) | Sin supervivientes en `structure` (106 mutantes en la revisión del hito 3.1, repetida con el motor al cerrar la fase: 67 mutantes, 58 detectados, 8 no compilables y 1 *timeout*; y en `grammar.rs` y `tables/mod.rs`), `core::complexity`, `core::report`, `core::history_report`, `core::language`, `scan::read`, `report::terminal` y `report::json`. Los *timeouts* son bucles infinitos provocados por el mutante |
 | Oráculo de los ejemplos publicados (F3-SC-22) | Totales exactos en Rust, Python, TypeScript, Java y, para los siete primeros ejemplos, Kotlin y Swift; `save` en TypeScript y JavaScript |
 | Oráculo de conteo con `tokei` 15.0.0 | Coincidencia exacta en los corpus de Kotlin (23, 7, 5) y Swift (20, 5, 4) |
 | Sensibilidad de las tablas (se quita o altera **una fila** y se exige que algún caso falle) | 7 tablas, **155 modificaciones** (Rust 19, Python 15, TypeScript 26, JavaScript 26, Java 22, Kotlin 20, Swift 27): **154 detectadas**. La que no, `opaque: token_tree` de Rust, es una optimización y no una regla de puntuación: los *tokens* de una macro nunca coinciden con un nodo de la tabla, así que el valor es el mismo con y sin ella (medido: −18 % de tiempo en un archivo hostil de 1 MiB de macro). Los supervivientes de las primeras pasadas eran huecos del corpus y están cubiertos |
@@ -175,9 +175,15 @@ Los módulos `#[cfg(test)]` pesan poco (de 0,2 % a 4,3 %); lo que pesa es el dir
 - **Cadenas `let` de Rust (corregido).** `if let Some(x) = a && let Some(y) = b && x > y` daba 1 en lugar de 2: la gramática representa la cadena con un nodo `let_chain`, no con un `binary_expression`, y sus `&&` no contaban (RCA tampoco los cuenta). Se añadió `let_chain` a los lógicos de la tabla de Rust, con un archivo de corpus (`let_chains.rs`, 11), y se comprobó que sin esa fila el corpus falla. `cargo` usa 73 cadenas así. La calibración del umbral no cambia.
 - **W-10. `str![…]` rompe el análisis de una función de Rust (límite de la gramática).** `tree-sitter-rust` 0.24.2 no admite una macro llamada `str!` (la macro `snapbox::str![…]` que usa `cargo`) porque `str` es un tipo primitivo: el archivo sale como parcial. En `cargo`, 530 de 1395 archivos Rust salen parciales: 524 en `tests/` (su causa no se ha comprobado una a una; muchos son fixtures y usan esa misma macro), 5 en `crates/` y 1 en `src/`. De los cinco archivos de código (`key.rs`, `partial_version.rs`, `index.rs`, `rust_version.rs`, `frontmatter.rs`) se comprobó que el primer error es `str![…]`, siempre en sus pruebas. Un archivo parcial es una cota inferior (W-04). En `ripgrep` y `tokio` no hay ninguno.
 
-## Pendiente de las tareas siguientes
+## Revisión final de calidad (T-23)
 
-| Tarea | Qué falta |
-|---|---|
-| T-20 | Las cifras de Linux y Windows (lanzar `grammar-sizes.yml`); macOS ya está medido |
-| T-23 | ADR-0009, este informe completo, README, spec y entrada final en la bitácora |
+Revisión independiente (un agente de revisión de código sin acceso a mis notas) del código de producción de la fase, con la instrucción de informar solo de defectos reales con un caso concreto. Encontró **uno**, que comprobé con un caso mínimo antes de arreglarlo:
+
+- **Un comentario entre `else` e `if` convertía el `else if` en un `if` anidado en Java, Kotlin y Swift.** En esas gramáticas `else` es un *token* hermano del `if`, y el motor solo recordaba «mi hermano anterior es un `else`» para el hijo inmediato: un comentario en medio lo borraba. `if (a) { } else /* nota */ if (b) { }` daba 4 en lugar de 2 (y anidamiento 2 en lugar de 1), lo que infla el valor del archivo, sus percentiles y el `top_functions`. Rust, TypeScript, JavaScript y Python no se veían afectados (su `else` es un nodo que agrupa a todos sus hijos). Los corpus no tenían ningún comentario en esa posición: por eso no lo vio ni la sensibilidad de las tablas ni las propiedades aleatorias, que no generan comentarios. **Corregido** (los comentarios, *extras* de la gramática, no cuentan como hermano) con dos casos nuevos por lenguaje (`block_comment` y `line_comment`, 2 cada uno) que antes daban 4; la mutación del motor vuelve a quedar sin supervivientes (el mutante que quita la comprobación se detecta).
+- El revisor confirmó que no hay otros defectos en: el motor iterativo (orden de la pila, nivel del `else if`, secuencias lógicas, nodos opacos), la compilación de tablas (identificadores por nombre y búsquedas con límites), la aritmética saturada, el orden total de `top_functions` (independiente de `--jobs`), el redondeo del porcentaje estructural, la serialización frente al esquema y la agrupación de percentiles. La única conducta que depende de `--jobs` es el plazo de 5 s por archivo, que la spec pide (F3-SC-18).
+
+Otros defectos que encontró el trabajo de cierre, ya corregidos o documentados: el guardia especulativo de `lines_of` (eliminado, T-19), la prueba hostil de Swift que dependía del ejecutor y el plazo que no interrumpe el final del análisis (W-08), las cadenas `let` de Rust (corregidas, T-22) y `str![…]` (W-10, límite de la gramática).
+
+## Pendiente
+
+- **Linux y Windows en T-20.** Las cifras de tamaño y compilación por gramática solo están medidas en macOS. El trabajo `Tamaño por gramática` (`grammar-sizes.yml`, lanzamiento manual) escribe la misma tabla para los tres sistemas; hay que lanzarlo y anotar las tablas. El ADR-0009 se apoya en las cifras de macOS y lo dice.

@@ -374,3 +374,17 @@ Comprobación del hito 3.2: `git diff fase-3.1 fase-3.2 -- crates/structure/src/
 **W-08.** Con 1 MiB de tamaño máximo por defecto la entrada hostil queda acotada, así que no añadí un descarte por tamaño adicional.
 
 Siguiente y última: T-23 (ADR-0009, informe completo, README y spec, revisión final).
+
+## Cierre de la fase 3 (T-23)
+
+**Entregado.** Complejidad cognitiva por función en Rust, Python, TypeScript/TSX, JavaScript, Java, Kotlin y Swift, con un motor iterativo y una tabla de datos por lenguaje; archivos estructurales o aproximados (un tipo, nunca una cadena); esquema 3 con las 20 funciones más complejas, sus líneas y su anidamiento máximo; hotspots que usan la nueva métrica con el umbral 0,90 confirmado; una *feature* de Cargo por gramática con su matriz de CI. ADR-0009, informe de verificación completo, spec y README al día.
+
+**Cifras de la fase.** 546 pruebas, cobertura de líneas 98,2 %, mutación sin supervivientes en el motor y en `core::complexity`, `core::report` y `core::language`, 155 modificaciones de tablas (154 detectadas; la que no es una optimización medida). Java, Kotlin y Swift: 0 líneas del motor cambiadas. `cargo` (314 000 líneas): 0,44 s con 8 hilos. Binario: 2,8 MiB sin gramáticas, 15,3 MiB con las siete.
+
+**La revisión final encontró un defecto real que mis pruebas no podían ver.** Un revisor independiente señaló, y comprobé con un caso mínimo, que `else /* nota */ if` en Java, Kotlin y Swift se contaba como un `if` anidado (4 en lugar de 2), porque `else` es un *token* hermano y el comentario cortaba la memoria del hermano anterior. Ni la sensibilidad de las tablas ni las propiedades aleatorias lo detectaban porque ningún corpus ni generador metía un comentario en ese punto. Arreglado con una comprobación de *extras* y dos casos por lenguaje; la mutación del motor sigue limpia. Lección: la sensibilidad mide si las pruebas ven cada fila de la tabla, no si el corpus cubre las formas del código real; lo que encontró errores fue ejecutar sobre repositorios reales (`let` encadenados, `str![…]`) y una revisión externa.
+
+**Otros hallazgos del cierre** (cada uno con su commit y su registro): el plazo de 5 s que no interrumpe el final del análisis (W-08), un guardia especulativo que quité (T-19), las cadenas `let` de Rust, `str![…]` en `tree-sitter-rust` (W-10), el código de pruebas entre los hotspots (W-09).
+
+**Pendiente, y es mío de avisar.** Las cifras de tamaño y compilación de Linux y Windows (T-20): el trabajo manual `Tamaño por gramática` existe pero no se ha lanzado. La decisión del ADR-0009 se apoya en macOS y lo dice.
+
+**Siguiente:** fase 4 (dependencias, secretos e higiene).

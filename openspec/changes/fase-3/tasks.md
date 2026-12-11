@@ -242,3 +242,5 @@ Orden de recorte, de primero a último: T-19 (métricas extra), T-16 (Kotlin), T
 - Entrada de la fase 3 en `docs/bitacora.md`.
 - `just check` y `just deny` en verde y la CI en verde en los tres sistemas.
 - Revisión final de calidad como la de las fases anteriores.
+
+**Hecho.** ADR-0009, informe de verificación completo (matriz comprobada: los 50 nombres de prueba citados existen), spec (ADR y decisiones 6 y 14), README y bitácora. La revisión final encontró un defecto real (un comentario entre `else` e `if` en Java, Kotlin y Swift), corregido con corpus y mutación. `just check`, `just deny` y la matriz de gramáticas en verde; falta anotar las cifras de Linux y Windows de T-20.

@@ -2,13 +2,13 @@
 
 Herramienta de línea de comandos, escrita en Rust, que analiza un repositorio y explica **dónde se concentra su deuda técnica**: hotspots (archivos que cambian mucho y son complejos), propiedad del código, acoplamiento temporal, complejidad cognitiva, dependencias, secretos expuestos e higiene del repositorio. Funciona en local y sin red por defecto.
 
-> **Estado:** fases 0 a 2 completadas. `debtscope analyze` cuenta líneas por lenguaje y, si el directorio es un repositorio de Git, calcula hotspots, autores y acoplamiento temporal; emite el informe en terminal y JSON. Las demás funcionalidades se implementan por fases; ver el plan en [`docs/spec.md`](docs/spec.md), sección 11.
+> **Estado:** fases 0 a 3 completadas. `debtscope analyze` cuenta líneas por lenguaje, calcula la complejidad cognitiva de cada función en Rust, Python, TypeScript/JavaScript, Java, Kotlin y Swift y, si el directorio es un repositorio de Git, hotspots, autores y acoplamiento temporal; emite el informe en terminal y JSON. Las demás funcionalidades se implementan por fases; ver el plan en [`docs/spec.md`](docs/spec.md), sección 11.
 
 ## Funcionalidades
 
 **Disponibles (fase 1)**
 - Recorrido de un repositorio respetando `.gitignore` e `.ignore`, sin archivos ocultos ni enlaces simbólicos, con límite de tamaño y detección de binarios.
-- Conteo de líneas de código, comentarios y en blanco para 14 lenguajes y formatos: Rust, TypeScript, JavaScript, Java, Python, Shell, Dockerfile, Makefile, YAML, TOML, JSON, HTML, CSS y Markdown.
+- Conteo de líneas de código, comentarios y en blanco para 16 lenguajes y formatos: Rust, TypeScript, JavaScript, Java, Kotlin, Swift, Python, Shell, Dockerfile, Makefile, YAML, TOML, JSON, HTML, CSS y Markdown.
 - Marcadores `TODO`, `FIXME` y `HACK` dentro de comentarios, con archivo y línea.
 - Totales por lenguaje, por carpeta y por archivo.
 - Análisis en paralelo (`--jobs`) con salida determinista.
@@ -17,14 +17,19 @@ Herramienta de línea de comandos, escrita en Rust, que analiza un repositorio y
 
 **Disponibles (fase 2): historia de Git**
 - Ventana de análisis `auto`: termina en el **último commit** (no en hoy), cubre 12 meses, se amplía hasta 100 commits y se limita a 5000. El informe indica la ventana y por qué.
-- **Hotspots** con churn ponderado por edad (vida media de 90 días), percentiles, `score` y cuadrantes (`hotspot`, `active_simple`, `complex_stable`, `stable`; umbral 0,90), cada uno con su motivo en texto. En esta fase la complejidad es aproximada (líneas de código); la fase 3 añadirá la estructural.
+- **Hotspots** con churn ponderado por edad (vida media de 90 días), percentiles, `score` y cuadrantes (`hotspot`, `active_simple`, `complex_stable`, `stable`; umbral 0,90), cada uno con su motivo en texto. La complejidad que entra es la cognitiva de la fase 3 (o, en los archivos sin gramática, las líneas de código, marcadas como aproximadas).
 - **Autores:** número de autores, proporción del principal y *bus factor* por archivo; respeta `.mailmap`, excluye bots y puede anonimizar nombres. Los emails nunca salen en el informe.
 - **Acoplamiento temporal:** archivos que cambian juntos, con las parejas de carpetas distintas destacadas.
 - Se ignoran merges, commits que tocan más de 50 archivos, lockfiles, carpetas vendorizadas y archivos generados. Sin historia (no es un repositorio, falta `git`, se agotó el plazo...) el análisis sigue y lo indica.
 - Dos adaptadores intercambiables: el programa `git` (por defecto) y la biblioteca `gix` (opcional), con una prueba que exige el mismo resultado ([ADR-0007](docs/adr/0007-acceso-a-git.md)).
 
-**Previstas (fases 3 a 5)**
-- Complejidad cognitiva por función con `tree-sitter`.
+**Disponibles (fase 3): complejidad cognitiva con `tree-sitter`**
+- **Complejidad cognitiva por función** (la métrica de SonarSource) para Rust, Python, TypeScript/TSX, JavaScript, Java, Kotlin y Swift. Cada archivo de código lleva su valor total y su peor función; el informe lista las 20 funciones más complejas del repositorio, cada una con sus líneas y su anidamiento máximo (estas dos cifras son informativas y no entran en ningún `score`).
+- **Estructural o aproximado, nunca una cadena:** un archivo sin gramática (Shell, HTML, CSS, una gramática no compilada...) usa sus líneas de código como estimación y se marca como aproximado, con el motivo. El resumen indica el porcentaje de archivos analizados estructuralmente y cuántos son parciales (con errores de sintaxis: su valor es un mínimo fiable).
+- Cada lenguaje es una **tabla de datos** que lee un único motor iterativo, de modo que añadir Java, Kotlin y Swift no tocó el motor ([ADR-0009](docs/adr/0009-complejidad-cognitiva-con-tree-sitter-y-tablas.md)). Los totales publicados por SonarSource se reproducen exactamente; las diferencias deliberadas están en el [informe de verificación](openspec/changes/fase-3/verify-report.md).
+- Entrada no confiable: el análisis es iterativo (sin desbordar la pila con miles de niveles de anidamiento) y tiene un plazo de 5 s por archivo.
+
+**Previstas (fases 4 y 5)**
 - Dependencias, secretos (siempre enmascarados) e higiene.
 - Informe HTML autocontenido.
 
@@ -57,37 +62,49 @@ debtscope analyze [RUTA] [--format terminal|json] [--jobs N] [--max-file-size BY
 
 Códigos de salida: `0` correcto (aunque haya archivos omitidos o no haya historia), `1` error fatal (por ejemplo, una ruta inexistente) y `2` error de uso.
 
-Ejemplo de salida sobre este repositorio:
+Ejemplo de salida sobre este repositorio (recortada):
 
 ```
 debtscope 0.1.0
 
-Language    Files  Code  Comments  Blank
-----------  -----  ----  --------  -----
-Rust           25  3755       211    385
-JSON            3   144         0      1
-TOML            8   130         4     23
+Language    Files   Code  Comments  Blank
+----------  -----  -----  --------  -----
+Rust           86  17486      1030   1595
+JSON            3    455         0      1
+Python         17    360        38     40
+TypeScript     21    349        48     28
+Java           14    306        34     21
+Kotlin         15    237        41     24
 ...
-Markdown       14     0      1136    360
-----------  -----  ----  --------  -----
-Total          64  4120      1387    784
+Markdown       35      0      3383   1145
+----------  -----  -----  --------  -----
+Total         236  19813      4668   2927
 
-Markers: ...
+Markers: 70 TODO, 9 FIXME, 7 HACK
 Skipped files: none
-Unrecognized files: 5
+Unrecognized files: 7
+
+Cognitive complexity: 96.3 % of code files analyzed structurally (2 partial)
+Most complex functions
+Value  Location                                                  Function
+-----  --------------------------------------------------------  -------------
+   63  crates/core/src/analyze.rs:89                             classify_line
+   43  crates/structure/src/engine.rs:211                        analyze_with
+...
 ```
 
 Sobre un repositorio de Git, el informe añade la historia (aquí, recortada):
 
 ```
-History: 2026-12-09 .. 2026-12-10 (whole_history), half-life 90 days
-Commits: 42 used, 2 discarded for touching more than 50 files
-Quadrants: 6 hotspot, 0 active_simple, 0 complex_stable, 50 stable
+History: 2026-12-09 .. 2026-12-11 (whole_history), half-life 90 days
+Commits: 80 used, 2 discarded for touching more than 50 files
+Quadrants: 8 hotspot, 11 active_simple, 13 complex_stable, 155 stable
 
 Top hotspots by score
-File                        Score  Churn  Commits  Complexity  Churn pct  Complexity pct  Quadrant
---------------------------  -----  -----  -------  ----------  ---------  --------------  --------
-crates/core/src/analyze.rs  0.982  810.4        6     676 loc       0.99            0.99  hotspot
+File                            Score  Churn  Commits     Complexity  Churn pct  Complexity pct  Quadrant
+------------------------------  -----  -----  -------  -------------  ---------  --------------  --------
+crates/core/src/analyze.rs      0.957  861.3        8   81 cognitive       0.98            0.98  hotspot
+crates/structure/src/engine.rs  0.952  769.7        5   82 cognitive       0.97            0.99  hotspot
 ...
 ```
 
@@ -95,7 +112,7 @@ Con `--format json` se obtiene el mismo informe con totales por carpeta y por ar
 
 ## Stack
 
-Rust (edición 2024, toolchain fijado en [`rust-toolchain.toml`](rust-toolchain.toml)), `clap`, `ignore`, `rayon`, `serde`, `serde_json` y `anyhow`. `gix` (opcional) para leer la historia sin el programa `git`. Más adelante, `tree-sitter` y `askama`. La justificación está en [ADR-0001](docs/adr/0001-stack-y-entrega.md).
+Rust (edición 2024, toolchain fijado en [`rust-toolchain.toml`](rust-toolchain.toml)), `clap`, `ignore`, `rayon`, `serde`, `serde_json` y `anyhow`. `gix` (opcional) para leer la historia sin el programa `git`. `tree-sitter` con una gramática por lenguaje para la complejidad. Más adelante, `askama`. La justificación está en [ADR-0001](docs/adr/0001-stack-y-entrega.md).
 
 ## Instalación y ejecución (desarrollo)
 
@@ -131,6 +148,8 @@ cargo build --release -p debtscope-cli --no-default-features --features rust,pyt
 
 Los archivos de un lenguaje cuya gramática no se compiló no se pierden: se cuentan igual y su complejidad pasa a ser aproximada, con el motivo `feature_disabled` en el informe. La CI prueba cada gramática sola y ninguna; en local, `just grammars` repite esa matriz.
 
+Peso medido en macOS (*release* desde cero; `just sizes` lo repite): sin gramáticas el binario ocupa 2,8 MiB y con las siete, 15,3 MiB. Cada gramática añade Swift 4,1 MiB, Kotlin 3,4, TypeScript con TSX 2,9, Rust 1,2, y Python, JavaScript y Java 0,5. El tiempo de compilación apenas cambia (de 17 s a 19 s con 8 núcleos).
+
 ## Estructura
 
 ```
@@ -148,7 +167,8 @@ docs/
   implemented-requirements.txt  Requisitos con implementación y prueba obligatoria
   bitacora.md                   Registro del trabajo con agentes de IA
 openspec/changes/               Propuesta, especificación, diseño, tareas y verificación de cada fase
-.github/workflows/              CI (Ubuntu, macOS y Windows) y mutación
+.github/workflows/              CI (Ubuntu, macOS y Windows), mutación y medición manual del tamaño por gramática
+scripts/                        grammar-sizes.py: tamaño y compilación por gramática
 ```
 
 Los demás crates (`deps`, `secrets`, `registry`) se crean cuando empieza su fase.
@@ -158,11 +178,12 @@ Los demás crates (`deps`, `secrets`, `registry`) se crean cuando empieza su fas
 - Formato, `clippy` con avisos como errores y pruebas en Ubuntu, macOS y Windows.
 - `cargo-deny`: licencias, avisos de seguridad y fuentes de dependencias.
 - Cobertura del 98 % de las líneas, medida con `cargo-llvm-cov` y publicada como artefacto de la CI.
-- Mutación (`cargo-mutants`): sin mutantes supervivientes en los cinco crates; en `core`, además, de forma informativa en los pull requests.
+- Mutación (`cargo-mutants`): sin mutantes supervivientes en las pasadas de cada fase (ver sus informes de verificación); en `core`, además, de forma informativa en los pull requests.
 - **Oráculo `tokei`:** un corpus de 26 archivos se compara archivo a archivo con la salida de `tokei` 15.0.0, y cada diferencia está documentada y verificada a mano ([`KNOWN_DIFFERENCES.md`](crates/scan/tests/oracle/KNOWN_DIFFERENCES.md)).
 - Reglas del repositorio comprobadas como pruebas: dependencias permitidas de `core`, toolchain y lockfile fijados, y trazabilidad requisito → prueba.
 - **Oráculos de la historia:** los 10 archivos con más commits se comparan con `git log --name-only`, y los dos adaptadores (`git` y `gix`) con una prueba diferencial que cubre renombrados, merges, binarios, enlaces y submódulos, además de repositorios reales (`ripgrep`, `cargo`).
-- Informe de verificación de cada fase, por ejemplo el de la [fase 1](openspec/changes/fase-1/verify-report.md) y el de la [fase 2](openspec/changes/fase-2/verify-report.md).
+- **Oráculos de la complejidad:** los totales publicados por SonarSource, un recorrido recursivo independiente contra el que se comparan programas aleatorios de los 8 lenguajes, y una comparación informativa con `rust-code-analysis` (coinciden el 84–92 % de los archivos Rust de `ripgrep`, `tokio` y `cargo`). Las tablas de lenguaje se prueban quitando una fila cada vez: si ninguna prueba falla, la fila sobra.
+- Informe de verificación de cada fase, por ejemplo el de la [fase 1](openspec/changes/fase-1/verify-report.md), el de la [fase 2](openspec/changes/fase-2/verify-report.md) y el de la [fase 3](openspec/changes/fase-3/verify-report.md).
 
 ## Limitaciones
 
@@ -170,7 +191,8 @@ Los demás crates (`deps`, `secrets`, `registry`) se crean cuando empieza su fas
 - Frente a `tokei`, en un árbol real el conteo de JavaScript queda un 3 % por debajo en líneas de código, por errores de `tokei` en *bundles* grandes; el análisis y el método están documentados.
 - El rendimiento se midió en una sola máquina y con la caché del sistema caliente.
 - El umbral de hotspot por defecto es el percentil 0,90 (entre el 3 % y el 6 % de los archivos en `cargo`, `ripgrep` y `tokio`, medido con la complejidad cognitiva); se cambia con `--hotspot-threshold` ([ADR-0006](docs/adr/0006-definicion-de-hotspot.md)).
-- En la fase 2 la complejidad es aproximada (líneas de código). La lectura de `git` domina el tiempo (en `cargo`, 1,4 s de 24 000 commits) y solo se leen los commits de la ventana ([ADR-0008](docs/adr/0008-lectura-acotada-y-plazo-de-la-historia.md)).
+- **Complejidad cognitiva:** no cuenta la recursión ni las excepciones del apéndice A de SonarSource; el código de pruebas cuenta (en `tokio`, 9 de sus 27 hotspots son pruebas o *benchmarks*); en Rust no se inspecciona el contenido de las macros; en Kotlin, una expresión con etiqueta (`run@ { }`) cuenta como un salto. Un archivo con errores de sintaxis sale como parcial y su valor es un mínimo. Una limitación de `tree-sitter-rust` (no admite una macro llamada `str!`) deja parciales muchos archivos de `cargo`. El plazo de 5 s por archivo no interrumpe la recuperación de errores al final del archivo; lo acota `--max-file-size` (1 MiB por defecto). Detalle en el [informe de verificación](openspec/changes/fase-3/verify-report.md).
+- **Rendimiento:** con los 2303 archivos de `cargo` (314 000 líneas de código) y sin historia, el análisis tarda 0,44 s con 8 hilos y 1,5 s con uno (la fase 2, 0,20 s y 0,35 s). La lectura de `git` domina el tiempo (en `cargo`, 1,4 s de 24 000 commits) y solo se leen los commits de la ventana ([ADR-0008](docs/adr/0008-lectura-acotada-y-plazo-de-la-historia.md)).
 - Los commits que comparten el tiempo del último del tope pueden elegirse de forma distinta según el adaptador.
 
 ## Documentación
@@ -184,9 +206,11 @@ Los demás crates (`deps`, `secrets`, `registry`) se crean cuando empieza su fas
 - [ADR-0006: definición de hotspot](docs/adr/0006-definicion-de-hotspot.md)
 - [ADR-0007: acceso a Git](docs/adr/0007-acceso-a-git.md)
 - [ADR-0008: lectura acotada de la historia y plazo](docs/adr/0008-lectura-acotada-y-plazo-de-la-historia.md)
+- [ADR-0009: complejidad cognitiva con `tree-sitter` y tablas por lenguaje](docs/adr/0009-complejidad-cognitiva-con-tree-sitter-y-tablas.md)
 - [Esquema del informe JSON](docs/report-schema.json)
 - [Verificación de la fase 1](openspec/changes/fase-1/verify-report.md)
 - [Verificación de la fase 2](openspec/changes/fase-2/verify-report.md) y de sus [mejoras](openspec/changes/fase-2-mejoras/verify-report.md)
+- [Verificación de la fase 3](openspec/changes/fase-3/verify-report.md)
 - [Bitácora del trabajo con agentes de IA](docs/bitacora.md)
 - [Reglas para agentes](AGENTS.md)
 
