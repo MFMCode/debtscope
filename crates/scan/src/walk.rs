@@ -48,6 +48,21 @@ pub fn list_files(root: &Path, include_hidden: bool) -> Result<FileList, ScanErr
             Ok(entry) => {
                 if entry.file_type().is_some_and(|kind| kind.is_file()) {
                     let relative = relative_path(root, entry.path());
+                    // Un nombre que no es UTF-8 no se puede abrir desde su ruta mostrada: se
+                    // informa como ilegible en vez de pasar sin dejar rastro (y sin mirar sus
+                    // secretos).
+                    if entry
+                        .path()
+                        .strip_prefix(root)
+                        .ok()
+                        .is_some_and(|path| path.to_str().is_none())
+                    {
+                        list.unreadable.push(SkippedFile {
+                            path: relative,
+                            reason: SkipReason::Unreadable,
+                        });
+                        continue;
+                    }
                     if include_hidden || !is_hidden(&relative) {
                         list.files.push(relative);
                     } else {
@@ -290,5 +305,25 @@ mod tests {
                 reason: SkipReason::Unreadable
             }]
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn req_15_a_file_name_that_is_not_utf8_is_reported_as_unreadable_not_dropped() {
+        use std::ffi::OsStr;
+        use std::os::unix::ffi::OsStrExt;
+
+        let dir = TempDir::new().unwrap();
+        write(dir.path(), "ok.txt", "x");
+        let odd = dir.path().join(OsStr::from_bytes(b"caf\xe9.txt"));
+        // macOS (APFS) no admite nombres que no sean UTF-8: la prueba solo corre donde sí.
+        if fs::write(odd, "secret").is_err() {
+            return;
+        }
+        let list = list_files(dir.path(), false).unwrap();
+        assert_eq!(list.files, ["ok.txt"]);
+        assert_eq!(list.unreadable.len(), 1);
+        assert_eq!(list.unreadable[0].reason, SkipReason::Unreadable);
+        assert!(list.unreadable[0].path.starts_with("caf"));
     }
 }

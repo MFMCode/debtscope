@@ -35,7 +35,8 @@ pub struct HygieneCheck {
 pub struct HygieneInput<'a> {
     /// Rutas de los archivos del repositorio que recorre el análisis, relativas y con `/`:
     /// los ocultos incluidos, pero no los que ignora `.gitignore` (ni el del usuario), ni
-    /// `.git/`, ni las carpetas vendorizadas ni las cachés de herramientas.
+    /// `.git/`, ni las carpetas vendorizadas ni, salvo con `--hidden`, las cachés de
+    /// herramientas.
     pub paths: &'a [String],
     /// Ecosistemas con algún manifiesto.
     pub ecosystems: &'a [Ecosystem],
