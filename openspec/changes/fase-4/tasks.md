@@ -4,6 +4,8 @@ Cada tarea sigue el ciclo **rojo → verde → refactor**: primero las pruebas q
 
 Orden: T-01 y T-02 (base), T-03 a T-14 (**hito 4.1**, dependencias), T-15 (revisión y punto de control), T-16 a T-23 (**hito 4.2**, secretos), T-24 a T-28 (**hito 4.3**, higiene y privacidad), T-29 y T-30 (**hito 4.4**, `--online`), T-31 a T-33 (cierre).
 
+**Método acordado desde T-10** (para gastar menos contexto sin bajar la calidad): (1) las tareas parecidas se hacen en un solo ciclo y un solo commit (T-12 con T-13, T-16 con T-17, T-24 con T-25, T-31 con T-32); (2) cada tarea deja aquí **una línea** («Hecha, commit X») y el detalle (hallazgos, decisiones, cifras) va al informe de verificación del hito; (3) la mutación se pasa **una vez por hito y crate**, no tras cada tarea; (4) `just check`, la matriz de gramáticas, la mutación y las mediciones las ejecuta un subagente que devuelve solo el resultado; (5) los lectores de Gradle y Swift (T-12 y T-13) los implementa un subagente en segundo plano con una especificación cerrada, y se revisan al integrarlos; (6) los resúmenes al usuario son de 6 a 8 líneas.
+
 Orden de recorte, de primero a último: T-29 y T-30 (`--online`), T-12 y T-13 (Gradle y Swift), T-22 (entropía).
 
 ---
