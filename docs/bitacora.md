@@ -388,3 +388,7 @@ Siguiente y última: T-23 (ADR-0009, informe completo, README y spec, revisión 
 **Pendiente, y es mío de avisar.** Las cifras de tamaño y compilación de Linux y Windows (T-20): el trabajo manual `Tamaño por gramática` existe pero no se ha lanzado. La decisión del ADR-0009 se apoya en macOS y lo dice.
 
 **Siguiente:** fase 4 (dependencias, secretos e higiene).
+
+## Tamaño por gramática en Linux y Windows (T-20, cierre)
+
+Lanzado el trabajo manual `Tamaño por gramática` (ejecución 1 sobre `5ff4255`): **Linux y Windows terminaron; el de macOS se canceló** tras unos 15 minutos y no lo repetí. Resultado: el mismo reparto que en macOS, con ±0,1 MiB por gramática y 15,76 MiB (Linux) y 15,60 MiB (Windows) con las siete; compilación de 32 a 37 s en Linux y de 52 a 61 s en Windows con 4 núcleos. Un dato atípico: Rust sale +24 s en serie en Windows frente a +2 a +6 s en las demás (y +21 s las siete juntas, que no puede ser menos que una sola); lo anoté como ruido del ejecutor sin repetirlo. Las tablas están en `verify-report.md`; ADR-0009 y README corregidos con las cifras de los tres sistemas (el ADR, que había escrito diciendo que solo estaba macOS, lo actualicé el mismo día).

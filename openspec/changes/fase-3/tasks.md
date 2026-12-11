@@ -206,7 +206,7 @@ Orden de recorte, de primero a último: T-19 (métricas extra), T-16 (Kotlin), T
 - Tabla con tamaño del binario y tiempo de compilación por gramática, sola y con todas, en los tres sistemas.
 - Resultado listo para el ADR-0009 (T-23).
 
-**Hecho en macOS.** `scripts/grammar-sizes.py` (`just sizes`) y el trabajo manual `grammar-sizes.yml` para los tres sistemas. Resultado en `verify-report.md`: el coste de cada gramática es tamaño (Swift +4,1 MiB, Kotlin +3,4, TypeScript +2,9, Rust +1,2, Python, JavaScript y Java +0,5), no tiempo (0 a 2 s en serie cada una, 11 s todas). **Falta** lanzar el trabajo para Linux y Windows.
+**Hecho en macOS.** `scripts/grammar-sizes.py` (`just sizes`) y el trabajo manual `grammar-sizes.yml` para los tres sistemas. Resultado en `verify-report.md`: el coste de cada gramática es tamaño (Swift +4,1 MiB, Kotlin +3,4, TypeScript +2,9, Rust +1,2, Python, JavaScript y Java +0,5), no tiempo (0 a 2 s en serie cada una, 11 s todas). Linux y Windows medidos en la CI (ejecución manual): mismos tamaños por gramática (±0,1 MiB) y compilación de 37 s y 61 s con todas. El trabajo de macOS del ejecutor se canceló; macOS está medido en local.
 
 ## T-21: Recalibración del umbral
 
@@ -243,4 +243,4 @@ Orden de recorte, de primero a último: T-19 (métricas extra), T-16 (Kotlin), T
 - `just check` y `just deny` en verde y la CI en verde en los tres sistemas.
 - Revisión final de calidad como la de las fases anteriores.
 
-**Hecho.** ADR-0009, informe de verificación completo (matriz comprobada: los 50 nombres de prueba citados existen), spec (ADR y decisiones 6 y 14), README y bitácora. La revisión final encontró un defecto real (un comentario entre `else` e `if` en Java, Kotlin y Swift), corregido con corpus y mutación. `just check`, `just deny` y la matriz de gramáticas en verde; falta anotar las cifras de Linux y Windows de T-20.
+**Hecho.** ADR-0009, informe de verificación completo (matriz comprobada: los 50 nombres de prueba citados existen), spec (ADR y decisiones 6 y 14), README y bitácora. La revisión final encontró un defecto real (un comentario entre `else` e `if` en Java, Kotlin y Swift), corregido con corpus y mutación. `just check`, `just deny` y la matriz de gramáticas en verde; las cifras de Linux y Windows de T-20 están anotadas.

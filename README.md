@@ -148,7 +148,7 @@ cargo build --release -p debtscope-cli --no-default-features --features rust,pyt
 
 Los archivos de un lenguaje cuya gramática no se compiló no se pierden: se cuentan igual y su complejidad pasa a ser aproximada, con el motivo `feature_disabled` en el informe. La CI prueba cada gramática sola y ninguna; en local, `just grammars` repite esa matriz.
 
-Peso medido en macOS (*release* desde cero; `just sizes` lo repite): sin gramáticas el binario ocupa 2,8 MiB y con las siete, 15,3 MiB. Cada gramática añade Swift 4,1 MiB, Kotlin 3,4, TypeScript con TSX 2,9, Rust 1,2, y Python, JavaScript y Java 0,5. El tiempo de compilación apenas cambia (de 17 s a 19 s con 8 núcleos).
+Peso medido (*release* desde cero; `just sizes` lo repite): sin gramáticas el binario ocupa de 2,8 a 3,3 MiB y con las siete, de 15,3 a 15,8 MiB según el sistema (macOS, Linux, Windows). Cada gramática añade Swift 4,1 MiB, Kotlin 3,4, TypeScript con TSX 2,9, Rust 1,2, y Python, JavaScript y Java de 0,5 a 0,6, en los tres sistemas. El tiempo de compilación apenas cambia (en macOS, de 17 s a 19 s con 8 núcleos).
 
 ## Estructura
 

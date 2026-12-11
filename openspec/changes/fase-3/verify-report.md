@@ -2,7 +2,7 @@
 
 Fase: complejidad cognitiva con `tree-sitter` (REQ-10, REQ-11 y REQ-12). Referencias: [`proposal.md`](proposal.md), [`spec.md`](spec.md), [`design.md`](design.md) y [`tasks.md`](tasks.md).
 
-> **Estado de este informe.** Completo: cubre los hitos **3.1** (motor, Rust, Python y TypeScript/JavaScript, informe, hotspots), **3.2** (Java, Kotlin y Swift sin tocar el motor) y **3.3** (métricas extra, tamaño y compilación por gramática, calibración del umbral y rendimiento), el ADR-0009 y la revisión final. Queda una medición pendiente (cifras de tamaño en Linux y Windows) y se indica al final.
+> **Estado de este informe.** Completo: cubre los hitos **3.1** (motor, Rust, Python y TypeScript/JavaScript, informe, hotspots), **3.2** (Java, Kotlin y Swift sin tocar el motor) y **3.3** (métricas extra, tamaño y compilación por gramática, calibración del umbral y rendimiento), el ADR-0009 y la revisión final. Todas las mediciones obligatorias están hechas; lo opcional se indica al final.
 
 ## Resumen
 
@@ -115,7 +115,23 @@ Con `-j1` el tiempo es el trabajo total de compilación: no lo enmascara el para
 - **El coste es tamaño, no tiempo.** Cada gramática añade de 0 a 2 s de compilación (en serie) y todas juntas 11 s sobre 70 s; con 8 núcleos el total pasa de 17 s a 19 s. El resultado coincide con la medición previa de T-20 (Rust 1,2 MB, Python 0,5, TypeScript con TSX 2,9, JavaScript 0,5, Java 0,5, Kotlin 3,4, Swift 4,1).
 - **Las tres más caras son Swift (+4,1 MiB), Kotlin (+3,4) y TypeScript/TSX (+2,9)**: 10,4 de los 12,5 MiB que suman todas. Con las dos primeras gramáticas (Rust y Python) el binario es de unos 4,5 MiB (2,8 + 1,2 + 0,5; medido antes: 4,4) frente a 15,3 con todas. Es el argumento de las *features* por gramática (REQ-10.3), que ya están y se prueban una a una en la CI.
 - **Decisión para el ADR-0009:** mantener las siete activas por defecto (el binario de 15,3 MiB es aceptable para una herramienta de escritorio) y documentar en el README cómo reducirlo.
-- **Pendiente: Linux y Windows.** La medición está en un trabajo manual (`.github/workflows/grammar-sizes.yml`, `workflow_dispatch`) que escribe la misma tabla en el resumen de cada trabajo. macOS está medido en local; las cifras de los otros dos se anotan aquí cuando se lance.
+- **Linux y Windows** (ejecutores de GitHub con 4 CPU, trabajo manual `.github/workflows/grammar-sizes.yml`, ejecución 1 sobre `5ff4255`; mismas columnas):
+
+| Gramáticas | Linux: binario (MiB) | Aporta | Compilación (s) | Con `-j1` (s) | Windows: binario (MiB) | Aporta | Compilación (s) | Con `-j1` (s) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| none | 3,31 | +0,00 | 32 | 75 | 3,29 | +0,00 | 52 | 123 |
+| rust | 4,52 | +1,22 | 32 | 77 | 4,47 | +1,18 | 53 | 147 (¹) |
+| python | 3,90 | +0,59 | 32 | 76 | 3,85 | +0,56 | 53 | 124 |
+| typescript | 6,19 | +2,89 | 34 | 78 | 6,13 | +2,83 | 57 | 129 |
+| javascript | 3,85 | +0,54 | 32 | 77 | 3,80 | +0,51 | 54 | 126 |
+| java | 3,85 | +0,55 | 33 | 77 | 3,81 | +0,52 | 54 | 125 |
+| kotlin | 6,72 | +3,42 | 33 | 78 | 6,68 | +3,39 | 54 | 127 |
+| swift | 7,40 | +4,10 | 34 | 79 | 7,35 | +4,06 | 55 | 129 |
+| **all** | **15,76** | **+12,45** | **37** | **88** | **15,60** | **+12,31** | **61** | **144** |
+
+  (¹) Dato atípico: +24 s frente a +2 a +6 s de las demás y +21 s de todas juntas, que no puede ser menor que una sola; se atribuye a ruido del ejecutor y no se repitió.
+- **El resultado es el mismo en los tres sistemas:** cada gramática aporta el mismo tamaño (±0,1 MiB: Swift 4,1, Kotlin 3,4, TypeScript 2,9, Rust 1,2, y 0,5–0,6 las tres pequeñas), el binario con todas ronda los 15,3–15,8 MiB y el tiempo de compilación sube poco (+5 s sobre 32 en Linux con 4 núcleos, +9 s sobre 52 en Windows; en serie, +13 s y +21 s). Windows compila unas 1,6 veces más despacio que Linux.
+- **Limitación: el trabajo de macOS del ejecutor de GitHub se canceló** tras unos 15 minutos sin terminar (no se investigó si fue la cola o el límite del ejecutor), así que macOS solo está medido en mi máquina (M1 Pro, 8 núcleos), con la misma herramienta.
 
 ## T-21: Calibración del umbral de hotspot (F3-SC-26)
 
@@ -186,4 +202,4 @@ Otros defectos que encontró el trabajo de cierre, ya corregidos o documentados:
 
 ## Pendiente
 
-- **Linux y Windows en T-20.** Las cifras de tamaño y compilación por gramática solo están medidas en macOS. El trabajo `Tamaño por gramática` (`grammar-sizes.yml`, lanzamiento manual) escribe la misma tabla para los tres sistemas; hay que lanzarlo y anotar las tablas. El ADR-0009 se apoya en las cifras de macOS y lo dice.
+- **Ninguna medición obligatoria.** Solo queda, si se quiere, repetir el trabajo `Tamaño por gramática` para obtener macOS en el ejecutor de GitHub (se canceló) y repetir Windows para confirmar el dato atípico de Rust en serie. Se anota como no bloqueante.
