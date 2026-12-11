@@ -2,7 +2,7 @@
 
 Fase: complejidad cognitiva con `tree-sitter` (REQ-10, REQ-11 y REQ-12). Referencias: [`proposal.md`](proposal.md), [`spec.md`](spec.md), [`design.md`](design.md) y [`tasks.md`](tasks.md).
 
-> **Estado de este informe.** Cubre los hitos **3.1** (motor, Rust, Python y TypeScript/JavaScript, informe, hotspots), **3.2** (Java, Kotlin y Swift sin tocar el motor) y del **3.3** las métricas extra (T-19), el tamaño y la compilación por gramática (T-20, solo macOS) y la calibración del umbral (T-21). Las secciones marcadas como *pendiente* se completan en T-22 y T-23 (rendimiento y ADR-0009).
+> **Estado de este informe.** Cubre los hitos **3.1** (motor, Rust, Python y TypeScript/JavaScript, informe, hotspots), **3.2** (Java, Kotlin y Swift sin tocar el motor) y del **3.3** las métricas extra (T-19), el tamaño y la compilación por gramática (T-20, solo macOS) la calibración del umbral (T-21) y el rendimiento (T-22). Las secciones marcadas como *pendiente* se completan en T-23 (ADR-0009 y cierre).
 
 ## Resumen
 
@@ -139,10 +139,45 @@ Clones de `ripgrep` (`3e85c6c148`), `tokio` (`d2b2f24682`) y `cargo` (`52e4c460a
 
 Los módulos `#[cfg(test)]` pesan poco (de 0,2 % a 4,3 %); lo que pesa es el directorio `tests/`. Sobre los hotspots, la consecuencia es W-09: en `tokio` 9 de 27 son pruebas o *benchmarks* (en `cargo`, 2 de 48; en `ripgrep`, ninguno). Se mantiene D-03 (la herramienta no sabe qué es «código de producción» en todos los lenguajes) y queda como mejora posible una opción para excluir rutas de pruebas.
 
+## T-22: Rendimiento (F3-SC-27) y comparación con `rust-code-analysis`
+
+**Rendimiento.** `analyze --no-history --format json`, mediana de 7 ejecuciones tras una de calentamiento (Apple M1 Pro, 8 núcleos, caché caliente). «Fase 2» es el binario compilado desde `306fd1d` (último commit de la fase 2 y sus mejoras); «sin gramáticas», el actual con `--no-default-features` (mismo recorrido y conteo, sin análisis estructural); «todas», el actual con las siete. Memoria: máximo de memoria residente del proceso.
+
+| Repositorio (archivos · líneas de código) | `--jobs` | Fase 2 | Sin gramáticas | Todas |
+|---|---:|---:|---:|---:|
+| `ripgrep` (150 · 44 101) | 1 | 0,05 s · 5 MB | 0,04 s · 5 MB | 0,22 s · 14 MB |
+| | 8 | 0,02 s · 5 MB | 0,02 s · 6 MB | 0,06 s · 22 MB |
+| `tokio` (859 · 109 329) | 1 | 0,12 s · 5 MB | 0,12 s · 5 MB | 0,67 s · 14 MB |
+| | 8 | 0,04 s · 5 MB | 0,04 s · 6 MB | 0,16 s · 16 MB |
+| `cargo` (2303 · 314 118) | 1 | 0,35 s · 7 MB | 0,35 s · 8 MB | **1,47 s · 15 MB** |
+| | 8 | 0,20 s · 8 MB | 0,19 s · 8 MB | **0,44 s · 23 MB** |
+
+- **El objetivo se cumple con mucho margen:** `cargo` con 8 hilos tarda 0,44 s (límite: 10 s). Por eso **no se mide `Parser` por archivo frente a `thread_local!`**: la tarea solo lo exige si se supera el límite. La estrategia de `Parser` no ha cambiado, así que tampoco hay nada que comparar en el resultado.
+- **Coste del análisis estructural:** de 2,3 a 4,2 veces el tiempo de la fase 2 (en serie, `cargo`: 0,35 s → 1,47 s, unos 0,8 ms por archivo de código) y de 5-8 MB a 14-23 MB de memoria. En términos absolutos sigue siendo menos de medio segundo con 8 hilos en un repositorio de 314 000 líneas. El análisis escala con los hilos (en `cargo`, 3,3 veces de 1 a 8).
+- **Sin historia.** Con historia el tiempo lo domina `git log` (2,8 s en `cargo`, ADR-0007), no el análisis estructural.
+- **W-08.** Con el tamaño máximo por defecto (1 MiB) la entrada hostil queda acotada (Swift: 1,6 s por MiB en *release*), así que **no se añade ningún descarte por tamaño**: `--max-file-size` ya lo es. Sigue documentado que, si se sube, el plazo de 5 s no cubre la recuperación de errores del final del archivo.
+
+**Comparación informativa con `rust-code-analysis-cli` 0.0.25** (se instaló sin problemas con la versión de Rust del proyecto). Suma de complejidad cognitiva por archivo Rust, 8 hilos:
+
+| Repositorio | Archivos comparados | Iguales | Mayor en `debtscope` | Menor | Suma `debtscope` / RCA | Correlación de rangos (Spearman) |
+|---|---:|---:|---:|---:|---:|---:|
+| `ripgrep` | 105 | 88 (84 %) | 15 | 2 | 3044 / 2957 | 0,999 |
+| `tokio` | 816 | 690 (85 %) | 126 | 0 | 6042 / 5327 | 0,993 |
+| `cargo` | 1138 | 1043 (92 %) | 87 | 8 | 15 035 / 14 707 | 1,000 |
+
+- **Causa principal confirmada: `loop`.** RCA no cuenta `loop { }` (ni sube el nivel dentro); `debtscope` sí, como los demás bucles. Con una muestra mínima: `loop { if a { break; } }` da 3 en `debtscope` y 1 en RCA, y `while a { … }` da 3 en los dos. Sustituyendo `loop {` por `while true {` en una copia de los repositorios, los archivos iguales pasan a 90,5 % (`ripgrep`), 99,1 % (`tokio`) y 93,5 % (`cargo`).
+- **Causa secundaria confirmada: `let … else` anidado.** `debtscope` lo trata como una estructura (`1 + nivel`, y sube el nivel); RCA suma 1 sin nivel. En el primer nivel de una función coinciden; dentro de un `match`, un `if` o un `for`, `debtscope` da 1 más (3 frente a 2).
+- **Sin explicar:** el resto de diferencias (alrededor de un 6-10 % de los archivos en `ripgrep` y `cargo`, de ±1 a ±7 puntos por archivo) no se ha analizado una a una.
+- **RCA no dio salida para 335 archivos de `tests/testsuite` de `cargo`** al recorrer el directorio (sí al darle un archivo suelto); causa no investigada. No cuentan en la tabla.
+- **Velocidad (informativa; RCA escribe un JSON por archivo):** RCA tarda 4,2 s, 13,6 s y 17,4 s en `ripgrep`, `tokio` y `cargo`; `debtscope` 0,06 s, 0,16 s y 0,44 s (también con 8 hilos).
+
+**Hallazgos de este trabajo.**
+- **Cadenas `let` de Rust (corregido).** `if let Some(x) = a && let Some(y) = b && x > y` daba 1 en lugar de 2: la gramática representa la cadena con un nodo `let_chain`, no con un `binary_expression`, y sus `&&` no contaban (RCA tampoco los cuenta). Se añadió `let_chain` a los lógicos de la tabla de Rust, con un archivo de corpus (`let_chains.rs`, 11), y se comprobó que sin esa fila el corpus falla. `cargo` usa 73 cadenas así. La calibración del umbral no cambia.
+- **W-10. `str![…]` rompe el análisis de una función de Rust (límite de la gramática).** `tree-sitter-rust` 0.24.2 no admite una macro llamada `str!` (la macro `snapbox::str![…]` que usa `cargo`) porque `str` es un tipo primitivo: el archivo sale como parcial. En `cargo`, 530 de 1395 archivos Rust salen parciales: 524 en `tests/`, la mayoría con esa macro, y 5 de producción (`key.rs`, `partial_version.rs`, `index.rs`, `rust_version.rs`, `frontmatter.rs`), todos por `str![…]` en sus pruebas. Un archivo parcial es una cota inferior (W-04). En `ripgrep` y `tokio` no hay ninguno.
+
 ## Pendiente de las tareas siguientes
 
 | Tarea | Qué falta |
 |---|---|
 | T-20 | Las cifras de Linux y Windows (lanzar `grammar-sizes.yml`); macOS ya está medido |
-| T-22 | Rendimiento (RNF-01) con `ripgrep` y `cargo`; comparación informativa con `rust-code-analysis` |
 | T-23 | ADR-0009, este informe completo, README, spec y entrada final en la bitácora |

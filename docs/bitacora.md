@@ -360,3 +360,17 @@ Comprobación del hito 3.2: `git diff fase-3.1 fase-3.2 -- crates/structure/src/
 **Código de pruebas (D-03).** Los módulos `#[cfg(test)]` pesan poco en la suma de complejidad (de 0,2 % a 4,3 %); `tests/` y `benches/` pesan más (7 %, 7 % y 37 % en `tokio`). Lo relevante es el efecto en los hotspots: **9 de los 27 de `tokio` son pruebas o *benchmarks*** (2 de 48 en `cargo`, 0 de 6 en `ripgrep`). Anotado como W-09; excluir rutas de pruebas sería una mejora posible, no de esta fase.
 
 **Método.** Los módulos `#[cfg(test)]` se quitaron con un script temporal que respeta comentarios, cadenas y literales (no es parte del repositorio). Los clones y los binarios con y sin gramáticas están fuera del repositorio.
+
+## Rendimiento y comparación con `rust-code-analysis` (T-22)
+
+**Rendimiento.** `cargo` (2303 archivos, 314 118 líneas de código) con 8 hilos y sin historia: **0,44 s y 23 MB**, frente a 0,20 s y 8 MB en la fase 2 (límite de la spec: 10 s). En serie, 1,47 s frente a 0,35 s. El análisis estructural multiplica por 2,3–4,2 el tiempo y la memoria, pero en términos absolutos es una fracción de segundo. Como no se superó el límite, no se midió `Parser` por archivo frente a `thread_local!` y la estrategia no cambió. Tablas completas, con `ripgrep` y `tokio`, en `verify-report.md`.
+
+**Comparación con `rust-code-analysis-cli` 0.0.25.** Se instaló sin problemas. Coincide archivo por archivo en el 84–92 % de los archivos de Rust de `ripgrep`, `tokio` y `cargo`, con correlación de rangos de 0,993 a 1,000. Causa principal de las diferencias, comprobada: **RCA no cuenta `loop`**; sustituyendo `loop {` por `while true {` en una copia, la coincidencia sube al 90–99 %. Causa secundaria, comprobada: un `let … else` anidado suma `1 + nivel` en `debtscope` y 1 en RCA. El resto (6–10 % de archivos en `ripgrep` y `cargo`) no se analizó.
+
+**Dos hallazgos que salieron de ejecutar la herramienta sobre repositorios reales**, que ninguna prueba sintética había encontrado:
+- **Cadenas `let` de Rust.** `if let … && let … && cond` daba 1 en lugar de 2. La gramática usa un nodo `let_chain` y sus `&&` no estaban en la tabla; RCA tampoco los cuenta. Arreglado con una palabra en la tabla (`let_chain` en los lógicos) y un archivo de corpus; sin esa fila el corpus falla. Commit `c55acfc`. La calibración del umbral no cambia (mismos porcentajes).
+- **`str![…]` en `cargo`: 530 de 1395 archivos salen parciales.** La macro `snapbox::str![…]` se llama `str`, que para `tree-sitter-rust` 0.24.2 es un tipo primitivo, y la gramática no la admite. Son 524 archivos de `tests/` (muchos son solo fixtures) y 5 de producción con `str![…]` en sus pruebas. El resultado es una cota inferior, como ya preveía W-04. No se arregla: es un límite de la gramática (W-10).
+
+**W-08.** Con 1 MiB de tamaño máximo por defecto la entrada hostil queda acotada, así que no añadí un descarte por tamaño adicional.
+
+Siguiente y última: T-23 (ADR-0009, informe completo, README y spec, revisión final).

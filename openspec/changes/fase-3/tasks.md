@@ -228,6 +228,8 @@ Orden de recorte, de primero a último: T-19 (métricas extra), T-16 (Kotlin), T
 - Comparación con `rust-code-analysis` en Rust (diferencias por archivo y su causa), solo informativa. Si no se puede ejecutar en la versión de Rust del proyecto, se anota y se sigue.
 - El resultado del análisis no cambia con el cambio de estrategia de `Parser` (prueba sobre el repositorio propio).
 
+**Hecho.** `cargo` con 8 hilos: 0,44 s (límite 10 s), así que no se midió `thread_local!` ni cambió la estrategia de `Parser`. Comparación con `rust-code-analysis` 0.0.25 hecha (iguales el 84-92 % de los archivos, correlación de rangos ≥ 0,99; la causa principal es que RCA no cuenta `loop`). Hallazgo corregido: las cadenas `let` de Rust no sumaban su `&&`. Detalle en `verify-report.md`.
+
 ## T-23: Cierre de la fase
 
 **Qué.** ADR, documentación y verificación.
