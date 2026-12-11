@@ -689,4 +689,22 @@ mod tests {
             started.elapsed()
         );
     }
+
+    #[test]
+    fn req_13_a_project_folder_of_exactly_the_limit_is_resolved_and_one_byte_more_is_not() {
+        let resolved = |length: usize| {
+            let dir = "d".repeat(length);
+            let lock = format!(
+                "{{\"lockfileVersion\":3,\"packages\":{{\"\":{{}},\"node_modules/x\":{{\"version\":\"1.2.3\"}},\"{dir}\":{{\"dependencies\":{{\"x\":\"1\"}}}}}}}}"
+            );
+            let parsed = parse_lock(&lock).unwrap();
+            parsed
+                .projects
+                .iter()
+                .find(|project| project.key == dir)
+                .and_then(|project| project.resolved.get("x").cloned())
+        };
+        assert_eq!(resolved(MAX_DIR).as_deref(), Some("1.2.3"));
+        assert_eq!(resolved(MAX_DIR + 1), None);
+    }
 }
