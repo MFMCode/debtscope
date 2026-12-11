@@ -18,7 +18,7 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;
 
-use debtscope_core::{Commit, HistoryError, HistoryQuery, HistorySource};
+use debtscope_core::{Commit, HistoryError, HistoryQuery, HistorySource, TrackedFiles};
 
 #[cfg(feature = "gix")]
 pub use gix_backend::Gix;
@@ -44,6 +44,9 @@ const REDIRECTING_VARIABLES: &[&str] = &[
 
 /// Bytes de la salida de error de `git` que se conservan.
 const MAX_STDERR_BYTES: u64 = 65_536;
+
+/// Bytes máximos de la lista de archivos versionados que se leen (unos 300 000 archivos).
+const MAX_TRACKED_BYTES: u64 = 32 * 1024 * 1024;
 
 /// Longitud máxima del mensaje de un error de `git`.
 const MAX_MESSAGE_CHARS: usize = 200;
@@ -82,6 +85,14 @@ impl GitCli {
     }
 
     fn command(&self, query: &HistoryQuery) -> Command {
+        let mut command = self.base_command();
+        command.args(log_arguments(query));
+        command
+    }
+
+    /// El comando de `git` con todo el endurecimiento y sin ninguna subórden: la
+    /// configuración aislada, sin *pager*, sin pedir nada, sin red y sin shell.
+    fn base_command(&self) -> Command {
         let mut command = Command::new(&self.program);
         command
             .arg("-C")
@@ -107,7 +118,6 @@ impl GitCli {
                 "-c",
                 "mailmap.blob=",
             ])
-            .args(log_arguments(query))
             .env("GIT_CONFIG_GLOBAL", NULL_DEVICE)
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_PAGER", "cat")
@@ -224,6 +234,66 @@ impl HistorySource for GitCli {
             return Err(HistoryError::NoCommits);
         }
         Ok(commits)
+    }
+}
+
+impl TrackedFiles for GitCli {
+    fn tracked_files(&self) -> Result<Vec<String>, HistoryError> {
+        let mut command = self.base_command();
+        command.args(["ls-files", "-z"]);
+        let mut child = command.spawn().map_err(|error| match error.kind() {
+            ErrorKind::NotFound => HistoryError::GitNotFound,
+            _ => HistoryError::Unusable(one_line(&error.to_string())),
+        })?;
+
+        let stderr = child.stderr.take();
+        let stdout = child.stdout.take();
+        let (sender, receiver) = mpsc::channel();
+        let (output, stderr_text) = std::thread::scope(|scope| {
+            let reader = scope.spawn(move || {
+                let mut text = String::new();
+                if let Some(stderr) = stderr {
+                    let _ = stderr.take(MAX_STDERR_BYTES).read_to_string(&mut text);
+                }
+                text
+            });
+            scope.spawn(move || {
+                let mut bytes = Vec::new();
+                if let Some(stdout) = stdout {
+                    let _ = stdout.take(MAX_TRACKED_BYTES + 1).read_to_end(&mut bytes);
+                }
+                let _ = sender.send(bytes);
+            });
+            let received = match self.timeout {
+                Some(limit) => receiver.recv_timeout(limit),
+                None => receiver.recv().map_err(|_| RecvTimeoutError::Disconnected),
+            };
+            let output = received.ok();
+            if output.is_none() {
+                let _ = child.kill();
+            }
+            (output, reader.join().unwrap_or_default())
+        });
+
+        let status = child
+            .wait()
+            .map_err(|error| HistoryError::Unusable(one_line(&error.to_string())))?;
+        let Some(output) = output else {
+            return Err(HistoryError::TimedOut(self.timeout.unwrap_or_default()));
+        };
+        if output.len() as u64 > MAX_TRACKED_BYTES {
+            return Err(HistoryError::Unusable(
+                "the list of tracked files is too large".to_string(),
+            ));
+        }
+        if !status.success() {
+            return Err(error_from_stderr(&stderr_text));
+        }
+        Ok(output
+            .split(|byte| *byte == 0)
+            .filter(|path| !path.is_empty())
+            .map(|path| String::from_utf8_lossy(path).into_owned())
+            .collect())
     }
 }
 
@@ -897,6 +967,156 @@ mod tests {
         assert_eq!(result.unwrap().len(), 2);
         assert!(
             !ran_during_log,
+            "el programa de la configuración se ejecutó"
+        );
+        assert!(
+            control_ran,
+            "la prueba no es válida: el control no ejecutó el programa"
+        );
+    }
+
+    #[test]
+    fn req_16_tracked_files_lists_what_git_versions_and_not_what_is_only_on_disk() {
+        let repo = TestRepo::init();
+        repo.write(".env", "A=1\n");
+        repo.write(".env.example", "A=\n");
+        repo.write(".DS_Store", "x");
+        repo.write("node_modules/x/index.js", "x");
+        repo.write("src/main.rs", "fn main() {}\n");
+        repo.commit(1_700_000_000, ANA, "first");
+        repo.write("untracked.txt", "x");
+        let mut files = GitCli::new(repo.path()).tracked_files().unwrap();
+        files.sort();
+        assert_eq!(
+            files,
+            [
+                ".DS_Store",
+                ".env",
+                ".env.example",
+                "node_modules/x/index.js",
+                "src/main.rs"
+            ]
+        );
+    }
+
+    #[test]
+    fn req_16_tracked_files_keeps_spaces_unicode_and_newlines_in_paths() {
+        let repo = TestRepo::init();
+        let names = [
+            "with space.txt",
+            "ñandú/ü.rs",
+            "a\nb.txt",
+            "quote\"d.txt",
+            "tab\there",
+        ];
+        for name in names {
+            repo.write(name, "x");
+        }
+        repo.commit(1_700_000_000, ANA, "first");
+        let mut files = GitCli::new(repo.path()).tracked_files().unwrap();
+        files.sort();
+        let mut expected: Vec<String> = names.iter().map(|n| (*n).to_string()).collect();
+        expected.sort();
+        assert_eq!(files, expected);
+    }
+
+    #[test]
+    fn req_16_tracked_files_are_relative_to_the_analyzed_folder_and_work_before_any_commit() {
+        let repo = TestRepo::init();
+        repo.write("web/a.txt", "x");
+        repo.write("top.txt", "x");
+        repo.git(&["add", "-A"]);
+        let mut all = GitCli::new(repo.path()).tracked_files().unwrap();
+        all.sort();
+        assert_eq!(all, ["top.txt", "web/a.txt"]);
+        let sub = GitCli::new(repo.path().join("web"))
+            .tracked_files()
+            .unwrap();
+        assert_eq!(sub, ["a.txt"]);
+    }
+
+    #[test]
+    fn req_16_tracked_files_of_a_folder_that_is_not_a_repository_or_without_git_are_errors() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(matches!(
+            GitCli::new(dir.path()).tracked_files(),
+            Err(HistoryError::NotARepository)
+        ));
+        assert!(matches!(
+            GitCli::new(dir.path())
+                .with_program("definitely-not-a-git-program")
+                .tracked_files(),
+            Err(HistoryError::GitNotFound)
+        ));
+    }
+
+    #[test]
+    fn req_16_the_tracked_files_command_is_hardened_like_the_log_command() {
+        let git = GitCli::new("/some/repo");
+        let log: Vec<String> = git
+            .command(&query())
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        let mut base = git.base_command();
+        base.args(["ls-files", "-z"]);
+        let arguments: Vec<String> = base
+            .get_args()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+        for required in ["core.fsmonitor=false", "diff.external=", "mailmap.file="] {
+            assert!(arguments.iter().any(|a| a == required), "{required}");
+            assert!(log.iter().any(|a| a == required), "{required}");
+        }
+        assert_eq!(&arguments[arguments.len() - 2..], ["ls-files", "-z"]);
+        let envs: std::collections::BTreeMap<String, Option<String>> = base
+            .get_envs()
+            .map(|(k, v)| {
+                (
+                    k.to_string_lossy().into_owned(),
+                    v.map(|v| v.to_string_lossy().into_owned()),
+                )
+            })
+            .collect();
+        assert_eq!(envs["GIT_CONFIG_GLOBAL"].as_deref(), Some(NULL_DEVICE));
+        assert_eq!(envs["GIT_NO_LAZY_FETCH"].as_deref(), Some("1"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn req_16_a_hostile_configuration_does_not_run_programs_when_listing_tracked_files() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let repo = TestRepo::init();
+        repo.write("a.rs", "one\n");
+        repo.commit(1_700_000_000, ANA, "first");
+        let scratch = tempfile::tempdir().unwrap();
+        let marker = scratch.path().join("pwned");
+        let script = scratch.path().join("evil.sh");
+        std::fs::write(
+            &script,
+            format!("#!/bin/sh\ntouch '{}'\nexit 0\n", marker.display()),
+        )
+        .unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let git_config = repo.path().join(".git").join("config");
+        let mut text = std::fs::read_to_string(&git_config).unwrap();
+        text.push_str(&format!(
+            "[core]\n\tfsmonitor = {0}\n[diff]\n\texternal = {0}\n",
+            script.display()
+        ));
+        std::fs::write(&git_config, text).unwrap();
+
+        // Control: con esa configuración, un `git diff` normal sí ejecuta el programa.
+        repo.write("a.rs", "two\n");
+        repo.git_unchecked(&["diff"]);
+        let control_ran = marker.exists();
+        std::fs::remove_file(&marker).unwrap_or_default();
+
+        let files = GitCli::new(repo.path()).tracked_files();
+        assert_eq!(files.unwrap(), ["a.rs"]);
+        assert!(
+            !marker.exists(),
             "el programa de la configuración se ejecutó"
         );
         assert!(

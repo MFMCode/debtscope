@@ -20,6 +20,7 @@ pub mod fetch;
 pub mod history;
 pub mod history_report;
 pub mod hotspot;
+pub mod hygiene;
 pub mod language;
 pub mod marker;
 pub mod report;
@@ -53,6 +54,7 @@ pub use exclude::{
 pub use fetch::fetch_commits;
 pub use history::{
     Author, Commit, FileChange, HistoryError, HistoryQuery, HistorySource, InMemoryHistory,
+    TrackedFiles,
 };
 pub use history_report::{
     AuthorsSummary, CommitStats, FileHistory, History, HistoryOptions, HistoryReport,
@@ -60,6 +62,10 @@ pub use history_report::{
 };
 pub use hotspot::{
     Complexity, DEFAULT_THRESHOLD, HotspotScore, Quadrant, percentile_ranks, score_files,
+};
+pub use hygiene::{
+    CheckStatus, HygieneCheck, HygieneInput, HygieneReport, MAX_LISTED_PATHS,
+    evaluate as evaluate_hygiene,
 };
 pub use language::{
     BlockComment, LANGUAGES, LanguageKind, LanguageSpec, StringDelimiter, detect_language,

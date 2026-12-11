@@ -292,6 +292,8 @@ Cambio de modelo que salió de aquí: **los datos de un lockfile (`packages` y `
 - F4-SC-28: `earned`, `possible` y `percent` con un decimal; sin comprobaciones aplicables, `possible` 0 y el porcentaje es 0,0.
 - Mayúsculas y minúsculas en los nombres (`readme.md`), carpetas en la raíz y en `.github/`.
 
+**Hecha** junto con T-25 (commit de T-24/T-25). `HygieneInput` gana `lockable` (manifiestos que necesitan lockfile), necesario para decidir `not_applicable` en `lockfiles`.
+
 ## T-25: `tracked_files`
 
 **Qué.** El puerto `TrackedFiles` en `core`, el adaptador `GitCli::tracked_files` y el doble en memoria.
@@ -300,6 +302,8 @@ Cambio de modelo que salió de aquí: **los datos de un lockfile (`packages` y `
 - F4-SC-27 con repositorios de Git reales sintéticos: `.env`, `.DS_Store` y `node_modules/x/index.js` versionados dan `fail`; un `.env.example` no cuenta; sin Git, `not_applicable`.
 - Endurecimiento igual que el resto de llamadas a `git`: configuración aislada, sin shell, plazo, y la prueba de configuración hostil con su control.
 - Rutas con espacios, Unicode y saltos de línea (`-z`).
+
+**Hecha** (commit de T-24/T-25). `GitCli::tracked_files` usa `git ls-files -z` con el mismo comando endurecido que el historial (`base_command`), una lectura acotada a 32 MiB y el mismo plazo.
 
 ## T-26: Integración y salidas de higiene
 

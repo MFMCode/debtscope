@@ -97,17 +97,41 @@ pub trait HistorySource {
     fn commits(&self, query: &HistoryQuery) -> Result<Vec<Commit>, HistoryError>;
 }
 
+/// Puerto de los archivos que Git versiona (para la higiene: nada versionado que no deba).
+pub trait TrackedFiles {
+    /// Rutas relativas a la raíz analizada, con `/`, de los archivos que el índice de Git
+    /// versiona. Falla si no es un repositorio o falta `git`.
+    fn tracked_files(&self) -> Result<Vec<String>, HistoryError>;
+}
+
 /// Implementación en memoria que cumple el contrato: sirve de doble de pruebas y
 /// de referencia para comprobar los adaptadores reales.
 #[derive(Debug, Clone, Default)]
 pub struct InMemoryHistory {
     commits: Vec<Commit>,
+    tracked: Option<Vec<String>>,
 }
 
 impl InMemoryHistory {
     /// Commits sin merges, con todos sus cambios.
     pub fn new(commits: Vec<Commit>) -> Self {
-        Self { commits }
+        Self {
+            commits,
+            tracked: None,
+        }
+    }
+
+    /// Los archivos versionados que devolverá [`TrackedFiles`]; sin ellos, `NotARepository`.
+    #[must_use]
+    pub fn with_tracked_files(mut self, files: Vec<String>) -> Self {
+        self.tracked = Some(files);
+        self
+    }
+}
+
+impl TrackedFiles for InMemoryHistory {
+    fn tracked_files(&self) -> Result<Vec<String>, HistoryError> {
+        self.tracked.clone().ok_or(HistoryError::NotARepository)
     }
 }
 
@@ -246,5 +270,17 @@ mod tests {
             InMemoryHistory::default().commits(&query()),
             Err(HistoryError::NoCommits)
         );
+    }
+
+    #[test]
+    fn req_16_the_in_memory_double_returns_its_tracked_files_or_says_it_is_not_a_repository() {
+        let with = InMemoryHistory::new(Vec::new())
+            .with_tracked_files(vec!["a.rs".to_string(), "b/c.rs".to_string()]);
+        assert_eq!(with.tracked_files().unwrap(), ["a.rs", "b/c.rs"]);
+        let without = InMemoryHistory::new(Vec::new());
+        assert!(matches!(
+            without.tracked_files(),
+            Err(HistoryError::NotARepository)
+        ));
     }
 }
