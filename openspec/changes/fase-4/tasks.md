@@ -30,6 +30,8 @@ Orden de recorte, de primero a último: T-29 y T-30 (`--online`), T-12 y T-13 (G
 - Propiedad: el resultado no depende del orden de entrada.
 - Serialización de cada tipo con nombres estables (`snake_case`).
 
+**Hecho.** `core::deps` con los tipos, `DependencyReport::new` (ordena y resume por ecosistema), `find_duplicates` y `compare_versions`. 11 pruebas (3 propiedades). Mutación: 32 mutantes, 29 detectados y 3 no compilables, sin supervivientes. Decisión: el orden de versiones es **natural, no semver** (un tramo numérico va antes que uno con letras; sin esa regla, la comparación mezclando números y texto no era transitiva); se documenta en la función y la prueba no afirma nada sobre las pre-versiones.
+
 ## T-03: Rust
 
 **Qué.** `deps`: `parse` para `Cargo.toml` y `Cargo.lock`, y la clasificación de `pin` de Rust.

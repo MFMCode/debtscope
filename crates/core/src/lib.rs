@@ -14,6 +14,7 @@ pub mod churn;
 pub mod complexity;
 pub mod counts;
 pub mod coupling;
+pub mod deps;
 pub mod exclude;
 pub mod fetch;
 pub mod history;
@@ -38,6 +39,10 @@ pub use counts::LineCounts;
 pub use coupling::{
     CoupledPair, Coupling, CouplingParams, DEFAULT_MIN_DEGREE, DEFAULT_MIN_SHARED,
     MAX_PAIRS_LISTED, compute_coupling, coupling_degree,
+};
+pub use deps::{
+    DepError, DepErrorReason, DepKind, DepSource, DepSummary, Dependency, DependencyReport,
+    Duplicate, Ecosystem, EcosystemSummary, Manifest, Pin, compare_versions, find_duplicates,
 };
 pub use exclude::{GENERATED_HEADER_LINES, is_excluded_path, is_generated_text};
 pub use fetch::fetch_commits;
