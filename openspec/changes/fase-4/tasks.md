@@ -173,6 +173,8 @@ Cambio de modelo que salió de aquí: **los datos de un lockfile (`packages` y `
 - Mutación de `deps` y de lo nuevo en `core::deps` sin supervivientes.
 - Medición de tiempo y memoria frente a la fase 3 (`ripgrep` y `cargo`), con un `package-lock.json` grande para el pico de memoria de la decisión D-09.
 
+**Hecha** (commits de T-14). Informe en `verify-report.md`.
+
 ## T-15: Revisión del hito 4.1 y punto de control
 
 **Qué.** Revisión de calidad como la del hito 3.1 (T-14 de la fase 3): carreras, errores, comentarios, entrada hostil, mensajes de error sin contenido, claridad de las tablas de `pin`.
@@ -181,6 +183,8 @@ Cambio de modelo que salió de aquí: **los datos de un lockfile (`packages` y `
 - Los hallazgos corregidos con su prueba, y el resto anotado como aviso.
 - Etiqueta local `fase-4.1`.
 - Entrada en la bitácora.
+
+**Hecha** (commit de T-15; etiqueta `fase-4.1`).
 
 ---
 

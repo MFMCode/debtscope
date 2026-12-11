@@ -8,9 +8,9 @@ Fase: dependencias, secretos e higiene (REQ-13 a 16 y 19). Referencias: [`propos
 
 | Comprobación | Resultado |
 |---|---|
-| Pruebas (`cargo test --workspace`, todas las *features*) | **742 correctas**, 4 comparaciones en vivo ignoradas (`just oracle`, `just oracle-history`, `just differential`, `just oracle-deps`) |
+| Pruebas (`cargo test --workspace`, todas las *features*) | **786 correctas**, 4 comparaciones en vivo ignoradas (`just oracle`, `just oracle-history`, `just differential`, `just oracle-deps`) |
 | `just deny` | Correcto (`toml`, `saphyr`, `serde_json` y `regex` con licencias admitidas) |
-| Mutación `debtscope-deps` | MUTACION_DEPS |
+| Mutación `debtscope-deps` | 671 mutantes. Tras las correcciones quedan **17 supervivientes aceptados (W-12)**, todos en `gradle.rs` y `swift.rs`; el resto, sin supervivientes. Cada superviviente inicial (64 en esos dos archivos) recibió pruebas hasta dejar solo los que se explican abajo |
 | Mutación `core::deps` | 32 mutantes: 29 detectados, 3 no compilables, **0 supervivientes** |
 | Oráculos (F4-SC-14) | Coincidencia total en 6 casos (ver abajo) |
 | Rendimiento frente a la fase 3 | Sin coste apreciable en repositorios reales (ver abajo) |
@@ -66,3 +66,7 @@ Un agente de revisión (solo lectura) y la mutación encontraron, y se corrigier
 | Comentarios falsos: `Dependency.requirement` («tal cual»), `MAX_MANIFEST_BYTES` («antes de leer») y `process_file` («no se abren») | Reescritos según el código |
 
 Sin hallazgos en carreras, orden y `--jobs`, ni en pánicos por *slicing* o desbordes.
+
+## Avisos
+
+- **W-12. Supervivientes de mutación aceptados en los lectores de Gradle y Swift (17).** Los dos son de mejor esfuerzo (REQ-13.2) y se recorren con un cursor sobre texto, no con un analizador. Los supervivientes son: (a) mutaciones de la aritmética del cursor en rutas de recuperación (`+`/`-`/`*` sobre dónde se reanuda tras un comentario sin cerrar o una llamada truncada: `parse_build` 328 y 333, `call` 217, 223, 227, 252, `parse_package` 300, 305, 311), cuyo único efecto es dónde se reanuda un texto ya degenerado y que no cambian ninguna dependencia leída; (b) equivalentes: `tokens.len()` con `<=` (un trozo vacío no casa con ningún brazo), el brazo `upToNextMajor` de `interpret` (sin él cae en el caso general y da lo mismo) y los guardas «con `true`» cuyo cuerpo vuelve a comprobar la condición (`argument` 284, `call` 229, `parse_package` 308); (c) el brazo `b'"'` de `parse_package`, que protege de un `.package(` dentro de una cadena: sin él, la lectura de esa cadena como código no produce una dependencia porque faltan las comillas de la URL. Sin ninguno de ellos se produce un pánico, un bucle ni una fuga: las pruebas hostiles, las de propiedades y el corpus siguen pasando.

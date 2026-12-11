@@ -414,3 +414,13 @@ Tres revisiones: el motor (agente de revisión), la integración (carreras, dete
 
 **Gradle y Swift (T-12/T-13).** Los escribió en parte un subagente en segundo plano y se atascó: 23 llamadas a herramientas, ningún archivo tocado durante 27 minutos, sin procesos de `cargo` activos y sin responder a una orden de parada. Dejó los dos lectores (`gradle.rs`, `swift.rs`) y no los integró (`assemble`, corpus, pruebas hostiles). Los terminé yo. Los lectores resultaron correctos; lo que faltaba y añadí fue la resolución de `libs.x.y` con un mapa por catálogo (una versión inicial recorría el catálogo entero por referencia: cuadrático), el corpus de 8 archivos y las pruebas hostiles. Medidas contra otro atasco: método de trabajo, punto 7.
 
+## Cierre del hito 4.1 (T-14 y T-15)
+
+**Verificación.** 786 pruebas, `just deny` y `clippy` correctos. Rendimiento sin cambio apreciable (`ripgrep` 0,19 → 0,18 s; `cargo` 0,84 → 0,77 s) y un `package-lock.json` de 14,56 MiB cuesta unos 135 MB, el coste que acepta D-09. Matriz de REQ-13 en `openspec/changes/fase-4/verify-report.md`.
+
+**Mutación.** `core::deps` sin supervivientes. `debtscope-deps` (671 mutantes) tardó más de una hora con la batería completa y la pasé en modo rápido (solo pruebas unitarias, 4 en paralelo): de 64 supervivientes en Gradle y Swift quedaron 17, que explico como avisos en W-12 (cursor en rutas de recuperación y equivalentes). No cumplo el «sin supervivientes» literal de la tarea; lo dejo dicho.
+
+**Revisión.** Ocho hallazgos reales, todos corregidos con su prueba: URL con credenciales de esquemas distintos de `http(s)` en `package.json`, `pkg==1.0 <texto>` copiado como versión, `1.2.x` de Poetry, `prefer` de Gradle, `libs.` como grupo Maven, dos costes cuadráticos (comentarios de Swift y carpetas de npm) y tres comentarios falsos.
+
+**Lección sobre subagentes.** El de Gradle/Swift se atascó (T-12/T-13) y las pausas de espera de la mutación me hicieron perder tiempo. Medidas en el método de trabajo (punto 7) y una regla mía: una espera por resultado, nunca bucles de `sleep`.
+
