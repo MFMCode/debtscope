@@ -6,7 +6,9 @@ use debtscope_core::{DepKind, Dependency};
 use serde_json::{Map, Value};
 
 use crate::pin::node_spec;
-use crate::{LockedPackage, LockedProject, ParseError, ParsedLock, ParsedManifest};
+use crate::{
+    LockedPackage, LockedProject, ParseError, ParsedLock, ParsedManifest, is_registry_version,
+};
 
 /// Formatos de `package-lock.json` que se conocen. Sin `lockfileVersion` es el 1.
 const MAX_LOCK_VERSION: i64 = 3;
@@ -90,6 +92,12 @@ fn text<'a>(entry: &'a Map<String, Value>, field: &str) -> Option<&'a str> {
     entry.get(field).and_then(Value::as_str)
 }
 
+/// La versión de una entrada del lockfile, si es la de un paquete del registro: una URL,
+/// una ruta o una referencia de Git podrían llevar credenciales.
+fn version_of(entry: &Map<String, Value>) -> Option<&str> {
+    text(entry, "version").filter(|version| is_registry_version(version))
+}
+
 /// Nombres de las dependencias que declara una entrada del lockfile.
 fn declared_names(entry: &Map<String, Value>) -> BTreeSet<&str> {
     SECTIONS
@@ -114,7 +122,7 @@ fn from_packages(map: &Map<String, Value>) -> ParsedLock {
                     continue;
                 }
                 let name = components[at + 1..].join("/");
-                if let (false, Some(version)) = (name.is_empty(), text(entry, "version")) {
+                if let (false, Some(version)) = (name.is_empty(), version_of(entry)) {
                     packages.insert((name, version.to_string()));
                 }
             }
@@ -160,7 +168,7 @@ fn resolve(map: &Map<String, Value>, dir: &str, name: &str) -> Option<String> {
             } else {
                 entry
             };
-            return text(entry, "version").map(String::from);
+            return version_of(entry).map(String::from);
         }
         if dir.is_empty() {
             return None;
@@ -179,7 +187,7 @@ fn from_tree(tree: &Map<String, Value>) -> ParsedLock {
             let Some(entry) = entry.as_object() else {
                 continue;
             };
-            let Some(version) = text(entry, "version") else {
+            let Some(version) = version_of(entry) else {
                 continue;
             };
             packages.insert((name.clone(), version.to_string()));
@@ -525,7 +533,6 @@ mod tests {
                 ("b", "1.5.0"),
                 ("b", "2.0.0"),
                 ("c", "3.0.0"),
-                ("local", "file:../local"),
             ]
         );
         assert_eq!(lock.projects.len(), 1);
@@ -533,8 +540,33 @@ mod tests {
         assert_eq!(root.key, "");
         // Solo los del primer nivel: los anidados no son directos.
         let names: Vec<_> = root.resolved.keys().map(String::as_str).collect();
-        assert_eq!(names, ["@s/p", "a", "b", "local"]);
+        assert_eq!(names, ["@s/p", "a", "b"]);
         assert_eq!(root.resolved["b"], "1.5.0");
+    }
+
+    #[test]
+    fn req_13_versions_that_are_urls_or_paths_are_neither_packages_nor_resolutions() {
+        let v1 = lock(
+            r#"{"lockfileVersion": 1, "dependencies": {
+                "g": {"version": "git+https://user:SECRETTOKEN12@example.invalid/g.git#abc"},
+                "f": {"version": "file:../f"},
+                "ok": {"version": "1.0.0"}}}"#,
+        );
+        assert_eq!(listed(&v1), [("ok", "1.0.0")]);
+        assert_eq!(v1.projects[0].resolved.len(), 1);
+        let v3 = lock(
+            r#"{"lockfileVersion": 3, "packages": {
+                "": {"dependencies": {"g": "*", "ok": "*"}},
+                "node_modules/g": {"version": "https://user:SECRETTOKEN12@example.invalid/g.tgz"},
+                "node_modules/ok": {"version": "1.0.0"}}}"#,
+        );
+        assert_eq!(listed(&v3), [("ok", "1.0.0")]);
+        let root = &v3.projects[0];
+        assert_eq!(
+            root.resolved.keys().map(String::as_str).collect::<Vec<_>>(),
+            ["ok"]
+        );
+        assert!(!format!("{v1:?}{v3:?}").contains("SECRETTOKEN12"));
     }
 
     #[test]

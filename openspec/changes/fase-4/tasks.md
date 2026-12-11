@@ -64,6 +64,8 @@ Orden de recorte, de primero a último: T-29 y T-30 (`--online`), T-12 y T-13 (G
 - Un formato desconocido da `UnsupportedVersion`; un YAML vacío o roto, `Malformed`.
 - La bomba de alias de la sección 8 y el anidamiento extremo dan `Malformed` en un plazo acotado (la parte de F4-SC-12 de este formato).
 
+**Hecho.** `pnpm::parse_lock` con `saphyr` y `FileKind::PnpmLock`; 64 pruebas en `deps` (+14 de pnpm y 1 de Node). Mutación de `pnpm.rs`, `node.rs` y `lib.rs`: sin supervivientes (la primera pasada dejó uno, la clasificación de `pnpm-lock.yaml`, porque mi edición del test de `classify` no se había aplicado; lo detectó la mutación). La bomba de alias de 9 niveles da `Malformed` en menos de 5 s (en la práctica, milisegundos) y 100 000 niveles de `[` también; 50 000 paquetes se leen en menos de un segundo. Decisiones: (1) **el formato se acepta como cadena, entero o decimal** (`'9.0'`, `9.0`, `9`), porque YAML sin comillas lo convierte en número; solo 6.x y 9.x, el resto es `UnsupportedVersion` y una clave que falta o de otro tipo, `Malformed`; (2) sin `importers` (formato 6 de un solo proyecto) el proyecto `""` sale de las secciones de la raíz; con `importers`, `.` pasa a `""`; (3) **una «versión» con `:` (URL, ruta o referencia de Git) no es la de un paquete del registro**: no se lista, no se resuelve y no llega a ningún campo, porque podría llevar credenciales (se aplicó también a los lockfiles de npm: antes un `version: "git+https://…"` del formato 1 se habría impreso en los duplicados); (4) las variantes con sufijo *peer* de un paquete cuentan como uno.
+
 ## T-06: Python
 
 **Qué.** `parse` de `requirements.txt` y `pyproject.toml`, y la clasificación de `pin` de Python.

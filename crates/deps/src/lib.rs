@@ -15,6 +15,14 @@ pub mod cargo;
 mod location;
 pub mod node;
 pub mod pin;
+pub mod pnpm;
+
+/// Si `version` es la de un paquete del registro. Una URL, una ruta o una referencia de
+/// Git (`git+https://…`, `file:…`) lleva `:` y podría llevar credenciales: no se
+/// trata como versión ni llega a ningún campo del informe.
+pub(crate) fn is_registry_version(version: &str) -> bool {
+    !version.is_empty() && !version.contains(':')
+}
 
 /// Qué clase de archivo es, según su nombre.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -23,6 +31,7 @@ pub enum FileKind {
     CargoLock,
     PackageJson,
     PackageLock,
+    PnpmLock,
 }
 
 /// Reconoce un manifiesto o un lockfile por el nombre de su archivo (la última
@@ -33,6 +42,7 @@ pub fn classify(path: &str) -> Option<FileKind> {
         "Cargo.lock" => Some(FileKind::CargoLock),
         "package.json" => Some(FileKind::PackageJson),
         "package-lock.json" => Some(FileKind::PackageLock),
+        "pnpm-lock.yaml" => Some(FileKind::PnpmLock),
         _ => None,
     }
 }
@@ -130,6 +140,7 @@ pub fn parse(kind: FileKind, text: &str) -> Result<Parsed, ParseError> {
         FileKind::CargoLock => cargo::parse_lock(text).map(Parsed::Lock),
         FileKind::PackageJson => node::parse_manifest(text).map(Parsed::Manifest),
         FileKind::PackageLock => node::parse_lock(text).map(Parsed::Lock),
+        FileKind::PnpmLock => pnpm::parse_lock(text).map(Parsed::Lock),
     }
 }
 
@@ -147,6 +158,7 @@ mod tests {
             classify("web/package-lock.json"),
             Some(FileKind::PackageLock)
         );
+        assert_eq!(classify("pnpm-lock.yaml"), Some(FileKind::PnpmLock));
         for other in [
             "cargo.toml",
             "Cargo.toml.bak",
