@@ -11,6 +11,7 @@ use thiserror::Error;
 use crate::analyze::TextAnalysis;
 use crate::complexity::{FileComplexity, Structure};
 use crate::counts::LineCounts;
+use crate::exclude::is_excluded_path;
 use crate::history_report::{History, UnavailableReason};
 use crate::marker::MarkerKind;
 
@@ -198,7 +199,9 @@ pub fn build_report(outcomes: impl IntoIterator<Item = FileOutcome>, tool: ToolI
                 structure,
             } => {
                 let complexity = structure.map(|structure| {
-                    if let Structure::Parsed(parsed) = &structure {
+                    // Como en los hotspots, lo generado o vendorizado no es accionable.
+                    let actionable = !generated && !is_excluded_path(&path);
+                    if let (true, Structure::Parsed(parsed)) = (actionable, &structure) {
                         top_functions.extend(parsed.top.iter().map(|function| TopFunction {
                             path: path.clone(),
                             name: function.name.clone(),
@@ -729,6 +732,54 @@ mod tests {
     fn req_11_files_without_complexity_do_not_count_as_code_files() {
         let report = build_report(vec![coded("a.md", 3, None)], tool());
         assert_eq!(report.summary.complexity, ComplexitySummary::default());
+    }
+
+    #[test]
+    fn req_11_generated_and_vendored_files_stay_out_of_top_functions_but_keep_their_complexity() {
+        let generated = FileOutcome::Analyzed {
+            path: "src/gen.rs".to_string(),
+            language: "Rust".to_string(),
+            analysis: analysis(1, 0, 0),
+            generated: true,
+            structure: Some(parsed(vec![function("big", 1, 90)], false)),
+        };
+        let report = build_report(
+            vec![
+                generated,
+                coded(
+                    "vendor/lib.rs",
+                    1,
+                    Some(parsed(vec![function("big", 1, 80)], false)),
+                ),
+                coded(
+                    "web/app.min.js",
+                    1,
+                    Some(parsed(vec![function("big", 1, 70)], false)),
+                ),
+                coded(
+                    "src/own.rs",
+                    1,
+                    Some(parsed(vec![function("small", 1, 3)], false)),
+                ),
+            ],
+            tool(),
+        );
+        let top: Vec<_> = report
+            .top_functions
+            .iter()
+            .map(|f| f.path.as_str())
+            .collect();
+        assert_eq!(top, ["src/own.rs"]);
+        assert_eq!(report.summary.complexity.structural_files, 4);
+        for path in ["src/gen.rs", "vendor/lib.rs", "web/app.min.js"] {
+            assert!(
+                matches!(
+                    complexity_of(&report, path),
+                    Some(FileComplexity::Structural { .. })
+                ),
+                "{path}"
+            );
+        }
     }
 
     #[test]

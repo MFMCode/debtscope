@@ -55,7 +55,7 @@ Cada archivo de código (los lenguajes que no son datos) gana `complexity`:
 - `value` es la suma del archivo; `functions` cuenta las funciones de nivel superior (sin `<module>`); `worst` es `null` si el valor es 0.
 - `reason`: `no_grammar` (el lenguaje no tiene gramática), `feature_disabled` (la gramática no se compiló) o `timeout` (el análisis superó el límite). En `approximate`, `value` son las líneas de código.
 - `summary.complexity`: `{"structural_files": 3, "approximate_files": 1, "structural_percent": 75.0, "partial_files": 0}`.
-- `top_functions`: las 20 funciones más complejas del repositorio, `[{"path", "name", "line", "value"}]`, por valor descendente, después ruta y línea.
+- `top_functions`: las 20 funciones más complejas del repositorio, `[{"path", "name", "line", "value", "max_nesting"}]` (más `lines` salvo en `<module>`), por valor descendente, después ruta y línea. No incluye archivos generados ni vendorizados (spec 4.2, punto 4), igual que los hotspots; esos archivos conservan su complejidad en `files` y cuentan en `summary.complexity`.
 - Los archivos de datos (Markdown, JSON, YAML y TOML) no llevan `complexity`.
 
 ---

@@ -128,7 +128,7 @@
       }
     },
     "top_functions": {
-      "description": "Las 20 funciones más complejas del repositorio, por valor descendente y después ruta y línea.",
+      "description": "Las 20 funciones más complejas del repositorio, por valor descendente y después ruta y línea, sin contar archivos generados ni vendorizados.",
       "type": "array",
       "maxItems": 20,
       "items": {

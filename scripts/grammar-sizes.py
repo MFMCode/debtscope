@@ -35,10 +35,14 @@ def build(features: str, jobs: int | None) -> dict:
     if jobs:
         command += ["--jobs", str(jobs)]
     started = time.monotonic()
-    subprocess.run(command, cwd=ROOT, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    elapsed = time.monotonic() - started
-    size = (target / "release" / EXE).stat().st_size
-    shutil.rmtree(target, ignore_errors=True)
+    try:
+        build = subprocess.run(command, cwd=ROOT, capture_output=True, text=True)
+        if build.returncode != 0:
+            sys.exit(f"cargo falló con las features '{features}':\n{build.stderr[-4000:]}")
+        elapsed = time.monotonic() - started
+        size = (target / "release" / EXE).stat().st_size
+    finally:
+        shutil.rmtree(target, ignore_errors=True)
     return {"seconds": elapsed, "bytes": size}
 
 

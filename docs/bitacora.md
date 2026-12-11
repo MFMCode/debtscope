@@ -392,3 +392,18 @@ Siguiente y última: T-23 (ADR-0009, informe completo, README y spec, revisión 
 ## Tamaño por gramática en Linux y Windows (T-20, cierre)
 
 Lanzado el trabajo manual `Tamaño por gramática` (ejecución 1 sobre `5ff4255`): **Linux y Windows terminaron; el de macOS se canceló** tras unos 15 minutos y no lo repetí. Resultado: el mismo reparto que en macOS, con ±0,1 MiB por gramática y 15,76 MiB (Linux) y 15,60 MiB (Windows) con las siete; compilación de 32 a 37 s en Linux y de 52 a 61 s en Windows con 4 núcleos. Un dato atípico: Rust sale +24 s en serie en Windows frente a +2 a +6 s en las demás (y +21 s las siete juntas, que no puede ser menos que una sola); lo anoté como ruido del ejecutor sin repetirlo. Las tablas están en `verify-report.md`; ADR-0009 y README corregidos con las cifras de los tres sistemas (el ADR, que había escrito diciendo que solo estaba macOS, lo actualicé el mismo día).
+
+## Revisión final de la fase 3 (antes del push)
+
+Tres revisiones: el motor (agente de revisión), la integración (carreras, determinismo, *features*, CI, esquema) y los comentarios, más mis propias medidas.
+
+**Encontrado y corregido.**
+- Un comentario entre `else` e `if` en Java, Kotlin y Swift convertía el `else if` en un `if` anidado (ya corregido en `2e89189`).
+- `top_functions` incluía archivos generados y vendorizados, que los hotspots excluyen. Lo decidió el usuario: se excluyen de `top_functions` y se mantienen en `files` y en el resumen (D-10). Prueba nueva, spec y esquema actualizados.
+- `scripts/grammar-sizes.py` ocultaba el error de `cargo` y dejaba el directorio temporal; arreglado y comprobado con una *feature* inexistente.
+
+**Documentado, no corregido (W-11).** La memoria de un archivo hostil de 1 MiB: Rust 219 MB, Python ~385 MB, Swift ~765 MB con `--jobs 1`, multiplicable por `--jobs`. En repositorios reales, 14–23 MB en total. Decisión del usuario: solo documentarlo.
+
+**Sin hallazgos.** Carreras y determinismo (indexado, orden total, `OnceLock`), el reenvío de *features*, la CI y el esquema, y los comentarios (ninguno falso, obsoleto ni contradictorio; `cargo doc` con avisos como error, limpio). Las pruebas hostiles con tiempo: la más lenta con 1 MiB es Kotlin «menor que» (5,0 s, que es el plazo mismo, no un desbordamiento), y el margen de 5 s sobre el plazo es el de siempre.
+
+**Una limitación de la propia revisión:** el agente que auditó los comentarios acabó en menos de un minuto y sin hallazgos; no me fío de eso como prueba, así que comprobé a mano los comentarios que citan hitos y tareas, los comentarios en inglés y los de listas que podían quedar obsoletas (`PENDING_IN_CORE`, vacía a propósito).
