@@ -77,6 +77,7 @@ Sin hallazgos en carreras, orden y `--jobs`, ni en pánicos por *slicing* o desb
 
 | Comprobación | Resultado |
 |---|---|
+| `just grammars` (8 entradas) | Correcto |
 | Pruebas (`cargo test --workspace --all-features`) | **876 correctas** y 3 pruebas de documentación `compile_fail` (el valor completo no se puede convertir en un `Masked`) |
 | Mutación | `debtscope-secrets` 160 mutantes, `core::secrets` y `core::exclude` 32, `scan` (`read.rs`, `walk.rs`, `lib.rs`) 78. Tras las correcciones y repetir lo cambiado (153 mutantes de `secrets` y `find_secrets`): **0 supervivientes**, salvo un equivalente (`open < close` frente a `<=` en `is_placeholder`: no pueden ser iguales) |
 | Calibración de las reglas de alta confianza (F4-SC-24) | **0 hallazgos** en `ripgrep`, `cargo`, `tokio` y este repositorio (1 428 archivos) |

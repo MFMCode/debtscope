@@ -29,8 +29,16 @@ Herramienta de línea de comandos, escrita en Rust, que analiza un repositorio y
 - Cada lenguaje es una **tabla de datos** que lee un único motor iterativo, de modo que añadir Java, Kotlin y Swift no tocó el motor ([ADR-0009](docs/adr/0009-complejidad-cognitiva-con-tree-sitter-y-tablas.md)). Los totales publicados por SonarSource se reproducen exactamente; las diferencias deliberadas están en el [informe de verificación](openspec/changes/fase-3/verify-report.md).
 - Entrada no confiable: el análisis es iterativo (sin desbordar la pila con miles de niveles de anidamiento) y tiene un plazo de 5 s por archivo.
 
+**Disponibles (fase 4, hitos 4.1 y 4.2): dependencias y secretos**
+- **Dependencias** de Rust (`Cargo.toml`, `Cargo.lock`), Node (`package.json`, `package-lock.json` v1 a v3, `pnpm-lock.yaml` 6 y 9) y Python (`requirements.txt`, `pyproject.toml`: PEP 621, PEP 735 y Poetry), y, **por mejor esfuerzo** (marcadas `partial`), Gradle (`libs.versions.toml` y coordenadas de `build.gradle(.kts)`) y Swift (`Package.swift` y `Package.resolved`). Solo se lee texto: nunca se ejecuta un gestor de paquetes, un `build.rs`, un `setup.py` ni código del repositorio.
+- Por manifiesto: cada dependencia con su tipo, origen, requisito y `pin` (`exact`, `range` o `any`), la versión que fija el lockfile y cuántas están **sin fijar y sin lockfile**; por lockfile, los **paquetes duplicados** con sus versiones. Un manifiesto roto, demasiado grande (más de 16 MiB) o de una versión de lockfile desconocida se informa como error y el análisis sigue. Una URL con credenciales nunca llega al informe.
+- El conjunto `(nombre, versión)` de `Cargo.lock` y de `package-lock.json` coincide con `cargo metadata` y `npm ls` en todos los casos probados (`just oracle-deps <ruta>`).
+- **Secretos**, siempre enmascarados: ocho formatos de alta confianza con prefijo conocido (AWS, GitHub, Slack, Stripe, Google, npm y PyPI), claves privadas (también en un JSON de una línea) y, con confianza media o baja, asignaciones a nombres como `api_key` o `db_password` de un valor que parece aleatorio. Se leen también los archivos ocultos (`.env`, `.npmrc`, `.github/`) y de cualquier extensión. Se ignoran las plantillas (`.env.example`), los archivos de pruebas (con `--include-tests` se incluyen), los lockfiles, los binarios, los generados y los valores de relleno (`changeme`, `xxxx`).
+- **Supresión:** `debtscope:ignore` en la línea o en la anterior, o rutas en un `.debtscope-ignore` (sintaxis de `.gitignore`); los hallazgos suprimidos se cuentan en `suppressed`.
+- **El valor de un secreto no sale nunca:** un hallazgo lleva su regla, ruta, línea y un valor enmascarado (`ghp_…[40]`, `RSA PRIVATE KEY block…[26 lines]`); una última barrera sustituye cualquier clave de formato fijo que aparezca en otra parte de la salida (una ruta, un nombre, un comentario, un mensaje de error). Las 8 reglas de alta confianza no dan ningún hallazgo en `ripgrep`, `cargo`, `tokio` ni en este repositorio.
+
 **Previstas (fases 4 y 5)**
-- Dependencias, secretos (siempre enmascarados) e higiene.
+- Higiene del repositorio (hito 4.3) y consulta opcional a registros con `--online` (hito 4.4).
 - Informe HTML autocontenido.
 
 ## Uso
@@ -158,6 +166,8 @@ crates/
   core/    Dominio puro (debtscope-core): lenguajes, contador, informe, ventana, churn, hotspots, autores y acoplamiento
   scan/    Recorrido, lectura con límites y paralelismo (debtscope-scan); oráculo y benchmark
   structure/ Complejidad cognitiva con `tree-sitter`, dirigida por tablas por lenguaje (debtscope-structure)
+  deps/    Lectores de manifiestos y lockfiles: Rust, Node, Python, Gradle y Swift (debtscope-deps)
+  secrets/ Reglas de secretos, relleno, entropía y ocultación de la salida (debtscope-secrets)
   history/ Adaptadores de historia de Git: `git` CLI y `gix` opcional (debtscope-history)
   report/  Salidas en terminal y JSON (debtscope-report)
   cli/     Binario `debtscope`; contiene también las pruebas de reglas del repositorio
@@ -172,7 +182,7 @@ openspec/changes/               Propuesta, especificación, diseño, tareas y ve
 scripts/                        grammar-sizes.py: tamaño y compilación por gramática
 ```
 
-Los demás crates (`deps`, `secrets`, `registry`) se crean cuando empieza su fase.
+El crate `registry` (consulta opcional a registros) se crea cuando empieza su hito.
 
 ## Calidad
 
@@ -194,6 +204,8 @@ Los demás crates (`deps`, `secrets`, `registry`) se crean cuando empieza su fas
 - El umbral de hotspot por defecto es el percentil 0,90 (entre el 3 % y el 6 % de los archivos en `cargo`, `ripgrep` y `tokio`, medido con la complejidad cognitiva); se cambia con `--hotspot-threshold` ([ADR-0006](docs/adr/0006-definicion-de-hotspot.md)).
 - **Complejidad cognitiva:** no cuenta la recursión ni las excepciones del apéndice A de SonarSource; el código de pruebas cuenta (en `tokio`, 9 de sus 27 hotspots son pruebas o *benchmarks*); en Rust no se inspecciona el contenido de las macros; en Kotlin, una expresión con etiqueta (`run@ { }`) cuenta como un salto. Un archivo con errores de sintaxis sale como parcial y su valor es un mínimo. Una limitación de `tree-sitter-rust` (no admite una macro llamada `str!`) deja parciales muchos archivos de `cargo`. El plazo de 5 s por archivo no interrumpe la recuperación de errores al final del archivo; lo acota `--max-file-size` (1 MiB por defecto). Detalle en el [informe de verificación](openspec/changes/fase-3/verify-report.md).
 - **Rendimiento:** con los 2303 archivos de `cargo` (314 000 líneas de código) y sin historia, el análisis tarda 0,44 s con 8 hilos y 1,5 s con uno (la fase 2, 0,20 s y 0,35 s). La lectura de `git` domina el tiempo (en `cargo`, 1,4 s de 24 000 commits) y solo se leen los commits de la ventana ([ADR-0008](docs/adr/0008-lectura-acotada-y-plazo-de-la-historia.md)).
+- **Dependencias:** Gradle y Swift se leen por patrón (`partial`): no se resuelven variables, bucles ni `ext`. Un lockfile que no se lee (`yarn.lock`, `poetry.lock`, `Pipfile.lock`, `gradle.lockfile`) deja sin versión resuelta a sus dependencias. Un `package-lock.json` cerca del límite de 16 MiB cuesta unos 135 MB de memoria por archivo y por hilo.
+- **Secretos:** la regla de entropía solo mira literales entre comillas (`api_key = "…"`) y no se puede ocultar en el texto copiado de un comentario (un `// TODO: api_key = "…"` saldría en `markers`); las reglas de formato fijo sí se ocultan en cualquier parte de la salida. Los archivos con `DO NOT EDIT` o `@generated` en las diez primeras líneas no se examinan. Las carpetas de caché de herramientas (`.venv`, `.gradle`, `.idea`, `.cache`…) no se recorren sin `--hidden`.
 - Los commits que comparten el tiempo del último del tope pueden elegirse de forma distinta según el adaptador.
 
 ## Documentación
