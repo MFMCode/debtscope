@@ -99,12 +99,11 @@ pub(crate) fn shannon(value: &str) -> f64 {
 }
 
 /// Si el valor es una referencia a un secreto en vez del secreto: `${VAR}`, `$VAR`,
-/// `{{ var }}`, `%(var)s`, una llamada o una URL.
+/// `{{ var }}`, una llamada (que cubre también `%(var)s`) o una URL.
 fn is_reference(value: &str) -> bool {
     value.starts_with('$')
         || value.contains("${")
         || value.contains("{{")
-        || value.contains("%(")
         || value.contains('(')
         || value.contains("://")
 }
@@ -305,5 +304,31 @@ mod tests {
         let too_long = format!("{fits}{}", " ".repeat(100));
         assert!(too_long.len() > MAX_LINE);
         assert!(scan_line(&too_long).is_empty());
+    }
+
+    #[test]
+    fn req_15_each_kind_of_reference_is_rejected_on_its_own() {
+        let value = random(24, 8);
+        for reference in [
+            format!("${value}"),
+            format!("{value}${{x}}"),
+            format!("{value}{{{{x}}}}"),
+            format!("{value}(x"),
+            format!("{value}://x"),
+        ] {
+            assert_eq!(confidence_of(&reference), None, "{reference}");
+        }
+        assert!(confidence_of(&value).is_some());
+    }
+
+    #[test]
+    fn req_15_the_line_limit_is_sixteen_kibibytes_and_a_line_of_exactly_that_size_is_read() {
+        assert_eq!(MAX_LINE, 16_384);
+        let value = random(32, 9);
+        let base = format!("api_key = \"{value}\"");
+        let exact = format!("{base}{}", " ".repeat(MAX_LINE - base.len()));
+        assert_eq!(exact.len(), MAX_LINE);
+        assert_eq!(scan_line(&exact).len(), 1);
+        assert!(scan_line(&format!("{exact} ")).is_empty());
     }
 }

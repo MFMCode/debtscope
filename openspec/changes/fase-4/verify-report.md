@@ -77,8 +77,8 @@ Sin hallazgos en carreras, orden y `--jobs`, ni en pánicos por *slicing* o desb
 
 | Comprobación | Resultado |
 |---|---|
-| Pruebas (`cargo test --workspace --all-features`) | **865 correctas** y 3 pruebas de documentación `compile_fail` (el valor completo no se puede convertir en un `Masked`) |
-| Mutación | MUTACION_42 |
+| Pruebas (`cargo test --workspace --all-features`) | **876 correctas** y 3 pruebas de documentación `compile_fail` (el valor completo no se puede convertir en un `Masked`) |
+| Mutación | `debtscope-secrets` 160 mutantes, `core::secrets` y `core::exclude` 32, `scan` (`read.rs`, `walk.rs`, `lib.rs`) 78. Tras las correcciones y repetir lo cambiado (153 mutantes de `secrets` y `find_secrets`): **0 supervivientes**, salvo un equivalente (`open < close` frente a `<=` en `is_placeholder`: no pueden ser iguales) |
 | Calibración de las reglas de alta confianza (F4-SC-24) | **0 hallazgos** en `ripgrep`, `cargo`, `tokio` y este repositorio (1 428 archivos) |
 | Calibración de la entropía | 4 hallazgos en `cargo`, 3 falsos positivos corregidos (ver abajo); queda 1, un token de ejemplo de la documentación |
 | Coste de leer todos los archivos | `cargo` 1,58 → 1,51 s con 1 hilo y 0,51 → 0,54 s con 8; `ripgrep` 0,22 → 0,23 y 0,12 → 0,10 s; memoria +1 a +3 MB (14,0–25,5 → 15,5–28,8 MB) |
@@ -102,6 +102,22 @@ Informe (F4-SC-29 y F4-SC-30, parte de secretos): `req_15_the_secrets_block_vali
 - **Ocultos.** Se recorren siempre y los que no se piden con `--hidden` van a `FileList.extra`, que solo se lee para los secretos; las carpetas de caché de herramientas (`.venv`, `.gradle`, `.idea`, `.cache`…) no se recorren sin `--hidden`. Los totales de líneas no cambian.
 - **Entropía, calibración.** Tres falsos positivos de `cargo` (`credential-provider = "cargo:token"` dos veces y `cache_key = "CARGO_CACHE_RUSTC_INFO"`) se corrigieron con dos segmentos de nombre que no son un secreto (`provider`, `cache`) y con la regla de que un valor que es un identificador (palabras sin dígitos separadas por `_ : . -`) no es un secreto.
 - **Un binario se descarta con sus primeros 8 KiB**, sin leer el resto, en los archivos que solo se leen por los secretos.
+
+## Revisión del hito (T-23)
+
+Un agente de revisión (solo lectura) y la mutación encontraron, y se corrigieron con su prueba:
+
+| Hallazgo | Corrección |
+|---|---|
+| `redact` reutilizaba el límite de palabra de la detección: una clave pegada a letras o más larga de lo esperado salía entera | `redact` oculta sin límite de palabra y hasta el final de la racha de caracteres de la clave; si no pudiera enmascarar con prefijo usa solo la longitud |
+| Clave privada en un JSON de una línea (cuenta de servicio), con cuerpo entrecomillado o con prefijo de comentario: no se detectaba | El cuerpo cuenta las rachas de base64 de 20 o más caracteres, también las del resto de la línea de la cabecera |
+| Una cabecera citada sin `END` se tragaba la clave real posterior (hallazgo en la línea equivocada y clave real descartada) | Un cuerpo termina en la siguiente cabecera, y cada línea se mira una sola vez |
+| Costes cuadráticos: líneas con hallazgo (entropía), supresión por línea y pertenencia a un bloque | Un conjunto de líneas con hallazgo, uno de líneas con `debtscope:ignore` calculado una vez y búsqueda binaria sobre los bloques (25 000 claves más 500 000 líneas vacías, una línea con 40 000 claves y 30 000 cabeceras terminan en menos de 10 s) |
+| Faltaban `Pipfile.lock`, `pdm.lock`, `Package.resolved` y `gradle.lockfile` entre los lockfiles | Añadidos |
+| Carpetas de caché de herramientas sin recorrer: desviación de la spec | La spec lo dice (2.3) |
+| Comentarios falsos (`walk.rs`, `scan/lib.rs`) y la promesa de un «plazo por archivo» | Reescritos; el coste es lineal en el tamaño del archivo |
+
+Sin hallazgos en pánicos por *slicing*, en carreras ni en dependencia de `--jobs`.
 
 ## Avisos
 

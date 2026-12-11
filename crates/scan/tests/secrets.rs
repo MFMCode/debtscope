@@ -294,3 +294,58 @@ fn req_15_the_secrets_do_not_depend_on_the_number_of_jobs() {
     assert_eq!(one, run(8));
     assert_eq!(one, run(3));
 }
+
+#[test]
+fn req_15_the_size_limit_is_inclusive_and_recognized_languages_and_nul_bytes_are_handled() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    let line = format!("x = {}\n", key(6, 1));
+    let max = line.len() as u64;
+    write(root, "exact.txt", line.as_bytes());
+    let mut over = line.clone().into_bytes();
+    over.push(b'\n');
+    write(root, "over.txt", &over);
+    write(
+        root,
+        "code.rs",
+        format!("// {}\nfn main() {{}}\n", key(6, 2)).as_bytes(),
+    );
+    let mut binary_code = format!("// {}\n", key(6, 3)).into_bytes();
+    binary_code.push(0);
+    write(root, "binary.rs", &binary_code);
+    let options = ScanOptions {
+        max_file_size: 200,
+        ..ScanOptions::default()
+    };
+    assert_eq!(max, line.len() as u64);
+    assert_eq!(
+        paths_with_findings(&options, root),
+        ["code.rs", "exact.txt", "over.txt"]
+    );
+
+    let tight = ScanOptions {
+        max_file_size: max,
+        ..ScanOptions::default()
+    };
+    assert_eq!(paths_with_findings(&tight, root), ["exact.txt"]);
+}
+
+#[test]
+fn req_15_a_file_covered_by_debtscope_ignore_counts_both_kinds_of_suppression() {
+    let dir = TempDir::new().unwrap();
+    let root = dir.path();
+    write(root, ".debtscope-ignore", b"covered.txt\n");
+    write(
+        root,
+        "covered.txt",
+        format!(
+            "a = {} # debtscope:ignore\n\nb = {}\n",
+            key(6, 1),
+            key(6, 2)
+        )
+        .as_bytes(),
+    );
+    let output = scan(root, &ScanOptions::default()).unwrap();
+    assert!(output.secrets.findings.is_empty());
+    assert_eq!(output.secrets.summary.suppressed, 2);
+}

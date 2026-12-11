@@ -424,3 +424,15 @@ Tres revisiones: el motor (agente de revisión), la integración (carreras, dete
 
 **Lección sobre subagentes.** El de Gradle/Swift se atascó (T-12/T-13) y las pausas de espera de la mutación me hicieron perder tiempo. Medidas en el método de trabajo (punto 7) y una regla mía: una espera por resultado, nunca bucles de `sleep`.
 
+## Cierre del hito 4.2: secretos (T-16 a T-23)
+
+**Qué hay.** Ocho reglas de alta confianza más claves privadas, una regla de entropía, relleno, supresiones (`debtscope:ignore` y `.debtscope-ignore`), lectura de archivos ocultos y de cualquier extensión, el bloque `secrets` del informe, la sección de la terminal y `--include-tests`. 876 pruebas.
+
+**Una decisión que no estaba en el diseño.** `Masked` hace imposible que un *hallazgo* lleve un secreto, pero el informe copia texto del repositorio en otros sitios (el texto de un marcador `TODO` es una línea de comentario entera; las rutas y los nombres de dependencia también). F4-SC-17 exige que ninguna salida contenga la clave, así que añadí `secrets::redact` como última barrera en la CLI: pasa por ella la terminal, el JSON y el *stderr*. La entropía no se puede enmascarar así (no tiene un formato que reconocer): W-13.
+
+**Calibración.** Cero hallazgos de alta confianza en 1 428 archivos de cuatro repositorios, y un coste que no se nota (`cargo` con 8 hilos 0,51 → 0,54 s). La entropía dio 4 hallazgos en `cargo`: tres eran falsos positivos (`credential-provider = "cargo:token"`, `cache_key = "CARGO_CACHE_RUSTC_INFO"`) y se corrigieron; queda uno, un token de ejemplo en la documentación.
+
+**Mutación y revisión.** Sin supervivientes tras corregir lo que salió (un equivalente). La revisión encontró siete problemas reales, uno de ellos una fuga de `redact` que el primer diseño de la prueba de F4-SC-17 no habría visto: la prueba usa claves del formato exacto y la fuga era con claves pegadas a otros caracteres.
+
+**Método.** Esta vez los subagentes (calibración, mutación y revisión) terminaron en 2 a 11 minutos, sin atascos: worktree y `CARGO_TARGET_DIR` propios, tope de llamadas, comandos acotados y respuesta corta. Yo no volví a esperar con `sleep`: cuando algo tarda, lo lanzo y sigo con otra cosa.
+

@@ -293,7 +293,7 @@ fn key_blocks(text: &str, lines: &Lines<'_>) -> Vec<KeyBlock> {
                 number += 1;
             }
             // Un texto que acaba en salto de línea no tiene una última línea vacía.
-            if lines.text(last).is_empty() && last > first && last == lines.starts.len() {
+            if lines.text(last).is_empty() && last == lines.starts.len() {
                 last -= 1;
             }
         }

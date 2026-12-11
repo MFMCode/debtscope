@@ -279,6 +279,8 @@ Cambio de modelo que salió de aquí: **los datos de un lockfile (`packages` y `
 - Mutación de `secrets` sin supervivientes; los equivalentes, explicados.
 - La revisión incluye específicamente **fugas**: cada `format!`, `Display` y mensaje de error del camino de un hallazgo.
 
+**Hecha** (commit de T-23; etiqueta `fase-4.2`). Informe en `verify-report.md`.
+
 ---
 
 ## T-24: Higiene en `core`
