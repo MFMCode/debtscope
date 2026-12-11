@@ -876,4 +876,20 @@ source = "registry+x"
         assert_eq!(report.lockfiles.len(), 1);
         assert_eq!(report.lockfiles[0].ecosystem, Ecosystem::Swift);
     }
+
+    #[test]
+    fn req_13_a_catalog_beside_a_build_file_serves_only_its_own_folder() {
+        let catalog = "[libraries]\nlib = \"g:a:1\"\n";
+        let build = "dependencies { implementation(libs.lib) }\n";
+        let report = report(vec![
+            file("app/libs.versions.toml", catalog),
+            file("app/build.gradle", build),
+            file("other/build.gradle", build),
+        ]);
+        assert_eq!(
+            dep(manifest(&report, "app/build.gradle"), "g:a").pin,
+            Some(Pin::Exact)
+        );
+        assert!(manifest(&report, "other/build.gradle").declared.is_empty());
+    }
 }

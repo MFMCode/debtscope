@@ -728,4 +728,16 @@ implementation(kotlin("stdlib"))
             let _ = parse_catalog(&text);
         }
     }
+
+    #[test]
+    fn req_13_a_catalog_coordinate_of_exactly_the_token_limit_is_read_and_one_byte_more_is_not() {
+        let libraries = |length: usize| {
+            let version = "1".repeat(length - "g:a:".len());
+            parse_catalog(&format!("[libraries]\nlib = \"g:a:{version}\"\n"))
+                .unwrap()
+                .catalog
+        };
+        assert_eq!(libraries(MAX_TOKEN).len(), 1);
+        assert!(libraries(MAX_TOKEN + 1).is_empty());
+    }
 }
