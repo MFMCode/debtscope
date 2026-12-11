@@ -8,41 +8,127 @@ use std::io::Read;
 use std::path::Path;
 
 use debtscope_core::{
-    FileOutcome, LanguageKind, SkipReason, SkippedFile, analyze_text, detect_language,
-    is_generated_text,
+    DepError, DepErrorReason, FileOutcome, LanguageKind, LanguageSpec, SkipReason, SkippedFile,
+    analyze_text, detect_language, is_generated_text, is_vendored_path,
 };
+use debtscope_deps::{FileKind, MAX_MANIFEST_BYTES, ParsedFile, classify, parse};
 use debtscope_structure::{Limits, analyze};
 
 /// Bytes iniciales que se examinan para decidir si un archivo es binario.
 pub const BINARY_SNIFF_BYTES: usize = 8192;
 
-/// Procesa el archivo `relative` (con `/` como separador) dentro de `root`.
+/// Lo que sale de un archivo: su resultado para el conteo y, si es un manifiesto o un
+/// lockfile de dependencias, lo que se ha leído de él o por qué no se pudo.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FileScan {
+    pub outcome: FileOutcome,
+    pub manifest: Option<Result<ParsedFile, DepError>>,
+}
+
+/// Procesa el archivo `relative` (con `/` como separador) dentro de `root` y devuelve
+/// solo su resultado para el conteo.
 ///
 /// Los archivos de un lenguaje no reconocido no se abren.
 pub fn process_file(root: &Path, relative: &str, max_file_size: u64) -> FileOutcome {
-    let Some(spec) = detect_language(relative) else {
-        return FileOutcome::Unrecognized;
-    };
+    process_file_full(root, relative, max_file_size).outcome
+}
+
+/// Como [`process_file`], y además lee los manifiestos y lockfiles de dependencias.
+///
+/// Un manifiesto se lee aunque su lenguaje no se reconozca (`requirements.txt`) y hasta
+/// [`MAX_MANIFEST_BYTES`], más allá de `max_file_size`: un archivo demasiado grande para
+/// contar sus líneas sigue siendo un manifiesto. Los de carpetas vendorizadas o de
+/// compilación (`node_modules/`, `vendor/`, `target/`…) no son del proyecto y no se leen.
+/// El archivo se lee una sola vez.
+pub fn process_file_full(root: &Path, relative: &str, max_file_size: u64) -> FileScan {
+    let spec = detect_language(relative);
+    let kind = classify(relative).filter(|_| !is_vendored_path(relative));
+    if spec.is_none() && kind.is_none() {
+        return FileScan {
+            outcome: FileOutcome::Unrecognized,
+            manifest: None,
+        };
+    }
     let skip = |reason| {
         FileOutcome::Skipped(SkippedFile {
             path: relative.to_string(),
             reason,
         })
     };
+    let failure = |reason| FileScan {
+        outcome: if spec.is_some() {
+            skip(reason)
+        } else {
+            FileOutcome::Unrecognized
+        },
+        manifest: kind.map(|_| {
+            Err(DepError {
+                path: relative.to_string(),
+                reason: DepErrorReason::Unreadable,
+                detail: None,
+            })
+        }),
+    };
 
     let Ok(file) = File::open(root.join(relative)) else {
-        return skip(SkipReason::Unreadable);
+        return failure(SkipReason::Unreadable);
+    };
+    let limit = if kind.is_some() {
+        max_file_size.max(MAX_MANIFEST_BYTES as u64)
+    } else {
+        max_file_size
     };
     // Se lee un byte más que el límite para distinguir un archivo justo en el
     // límite de uno demasiado grande, sin cargar nunca más de lo permitido.
     let mut bytes = Vec::new();
     if file
-        .take(max_file_size.saturating_add(1))
+        .take(limit.saturating_add(1))
         .read_to_end(&mut bytes)
         .is_err()
     {
-        return skip(SkipReason::Unreadable);
+        return failure(SkipReason::Unreadable);
     }
+    let manifest = kind.map(|kind| read_manifest(relative, kind, &bytes));
+    let outcome = match spec {
+        Some(spec) => count(relative, spec, bytes, max_file_size),
+        None => FileOutcome::Unrecognized,
+    };
+    FileScan { outcome, manifest }
+}
+
+/// Lee un manifiesto. Un archivo que no es texto (binario o sin UTF-8 válido) está
+/// mal formado.
+fn read_manifest(relative: &str, kind: FileKind, bytes: &[u8]) -> Result<ParsedFile, DepError> {
+    let error = |reason| DepError {
+        path: relative.to_string(),
+        reason,
+        detail: None,
+    };
+    if bytes.len() > MAX_MANIFEST_BYTES {
+        return Err(error(DepErrorReason::TooLarge));
+    }
+    if bytes.iter().take(BINARY_SNIFF_BYTES).any(|byte| *byte == 0) {
+        return Err(error(DepErrorReason::Malformed));
+    }
+    let text = std::str::from_utf8(bytes).map_err(|_| error(DepErrorReason::Malformed))?;
+    match parse(kind, text) {
+        Ok(parsed) => Ok(ParsedFile {
+            path: relative.to_string(),
+            kind,
+            parsed,
+        }),
+        Err(failure) => Err(failure.into_dep_error(relative)),
+    }
+}
+
+/// El resultado para el conteo de líneas de un archivo de lenguaje reconocido.
+fn count(relative: &str, spec: &LanguageSpec, bytes: Vec<u8>, max_file_size: u64) -> FileOutcome {
+    let skip = |reason| {
+        FileOutcome::Skipped(SkippedFile {
+            path: relative.to_string(),
+            reason,
+        })
+    };
     if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > max_file_size {
         return skip(SkipReason::TooLarge);
     }

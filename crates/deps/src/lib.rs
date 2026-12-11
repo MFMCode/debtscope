@@ -173,6 +173,8 @@ pub fn parse(kind: FileKind, text: &str) -> Result<Parsed, ParseError> {
     if text.len() > MAX_MANIFEST_BYTES {
         return Err(ParseError::too_large());
     }
+    // Algunos editores de Windows empiezan los archivos con una marca de orden de bytes.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     match kind {
         FileKind::CargoToml => cargo::parse_manifest(text).map(Parsed::Manifest),
         FileKind::CargoLock => cargo::parse_lock(text).map(Parsed::Lock),

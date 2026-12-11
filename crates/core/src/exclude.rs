@@ -23,19 +23,23 @@ const GENERATED_MARKERS: &[&str] = &["@generated", "DO NOT EDIT", "Code generate
 /// Líneas iniciales que se examinan en busca de una marca de archivo generado.
 pub const GENERATED_HEADER_LINES: usize = 10;
 
+/// Si la ruta (relativa, con `/`) está dentro de una carpeta vendorizada o de
+/// compilación (`node_modules`, `vendor`, `dist`, `build` o `target`, a cualquier
+/// profundidad pero no por prefijo). El nombre del archivo no cuenta.
+pub fn is_vendored_path(path: &str) -> bool {
+    let mut directories = path.split('/');
+    // El último tramo es el archivo.
+    directories.next_back();
+    directories.any(|directory| EXCLUDED_DIRECTORIES.contains(&directory))
+}
+
 /// Si la ruta (relativa, con `/`) es de una carpeta vendorizada, un lockfile o un
 /// archivo minificado.
 pub fn is_excluded_path(path: &str) -> bool {
-    let mut parts = path.split('/').collect::<Vec<_>>();
-    let Some(file_name) = parts.pop() else {
-        return false;
-    };
-    if parts
-        .iter()
-        .any(|directory| EXCLUDED_DIRECTORIES.contains(directory))
-    {
+    if is_vendored_path(path) {
         return true;
     }
+    let file_name = path.rsplit('/').next().unwrap_or(path);
     let lowercase = file_name.to_ascii_lowercase();
     LOCKFILES.contains(&file_name)
         || MINIFIED_SUFFIXES
@@ -53,6 +57,34 @@ pub fn is_generated_text(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn req_13_only_the_folders_of_a_path_make_it_vendored() {
+        for vendored in [
+            "node_modules/x/package.json",
+            "a/vendor/b.js",
+            "target/debug/x",
+            "src/dist/y/z",
+            "a/b/build/c",
+        ] {
+            assert!(is_vendored_path(vendored), "{vendored}");
+        }
+        // El nombre del archivo, un prefijo o un lockfile no bastan.
+        for own in [
+            "vendor",
+            "build",
+            "src/build",
+            "vendors/a.js",
+            "mybuild/a",
+            "Cargo.lock",
+            "target.rs",
+            "src/target.txt",
+            "",
+        ] {
+            assert!(!is_vendored_path(own), "{own}");
+        }
+        assert!(is_excluded_path("Cargo.lock") && !is_vendored_path("Cargo.lock"));
+    }
 
     #[test]
     fn req_07_vendored_directories_are_excluded_at_any_depth_but_not_by_prefix() {

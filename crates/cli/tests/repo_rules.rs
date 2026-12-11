@@ -264,6 +264,64 @@ fn req_19_the_default_binary_has_no_network_client() {
     );
 }
 
+/// Usos que ningún lector de manifiestos ni secretos puede tener: recibe texto y devuelve
+/// valores, no abre archivos, no lanza procesos y no usa la red (REQ-13.4 y REQ-19.1).
+const READER_FORBIDDEN: &[&str] = &[
+    "std::fs",
+    "std::process",
+    "std::net",
+    "Command::new",
+    "File::open",
+];
+/// `scan` lee archivos, pero nunca lanza procesos ni usa la red.
+const SCAN_FORBIDDEN: &[&str] = &["std::process", "std::net", "Command::new"];
+
+fn forbidden_uses(source: &str, needles: &[&str]) -> Vec<String> {
+    needles
+        .iter()
+        .filter(|needle| source.contains(**needle))
+        .map(|needle| (*needle).to_string())
+        .collect()
+}
+
+#[test]
+fn req_13_the_detector_of_forbidden_uses_finds_them() {
+    // Control: sin él, un detector que no detecta nada pasaría siempre.
+    let source =
+        "use std::process::Command;\nfn f() { Command::new(\"sh\"); std::fs::read(\"x\"); }";
+    assert_eq!(
+        forbidden_uses(source, READER_FORBIDDEN),
+        ["std::fs", "std::process", "Command::new"]
+    );
+    assert!(
+        forbidden_uses(
+            "fn pure(text: &str) -> usize { text.len() }",
+            READER_FORBIDDEN
+        )
+        .is_empty()
+    );
+}
+
+#[test]
+fn req_13_the_reader_crates_never_open_files_spawn_processes_or_use_the_network() {
+    for (crate_dir, forbidden) in [
+        ("deps", READER_FORBIDDEN),
+        ("secrets", READER_FORBIDDEN),
+        ("scan", SCAN_FORBIDDEN),
+    ] {
+        let mut sources = Vec::new();
+        rust_sources(
+            &workspace_root().join("crates").join(crate_dir).join("src"),
+            &mut sources,
+        );
+        assert!(!sources.is_empty(), "{crate_dir}: no hay código fuente");
+        for source in sources {
+            let found = forbidden_uses(&source, forbidden);
+            assert!(found.is_empty(), "{crate_dir} usa {found:?}");
+        }
+    }
+}
+
 /// Las *features* de un paquete según `cargo metadata`, con lo que activa cada una.
 fn features_of(metadata: &Value, package: &str) -> Result<BTreeMap<String, Vec<String>>, String> {
     let package = metadata["packages"]

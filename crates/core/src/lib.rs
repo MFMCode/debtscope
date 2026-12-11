@@ -45,7 +45,7 @@ pub use deps::{
     Duplicate, Ecosystem, EcosystemSummary, Lockfile, Manifest, Pin, compare_versions,
     find_duplicates,
 };
-pub use exclude::{GENERATED_HEADER_LINES, is_excluded_path, is_generated_text};
+pub use exclude::{GENERATED_HEADER_LINES, is_excluded_path, is_generated_text, is_vendored_path};
 pub use fetch::fetch_commits;
 pub use history::{
     Author, Commit, FileChange, HistoryError, HistoryQuery, HistorySource, InMemoryHistory,

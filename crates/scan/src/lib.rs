@@ -11,11 +11,12 @@ pub mod walk;
 use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 
-use debtscope_core::FileOutcome;
+use debtscope_core::{DependencyReport, FileOutcome};
+use debtscope_deps::{ParsedFile, assemble::assemble};
 use rayon::prelude::*;
 use thiserror::Error;
 
-pub use read::process_file;
+pub use read::{FileScan, process_file, process_file_full};
 pub use walk::{FileList, list_files};
 
 /// Tamaño máximo de archivo analizado por defecto: 1 MiB.
@@ -55,27 +56,61 @@ impl Default for ScanOptions {
     }
 }
 
+/// Tamaño de pila de los hilos de análisis. `toml`, `serde_json` y `saphyr` recursan hasta
+/// un límite propio de profundidad: no deben depender del valor por defecto de cada sistema.
+const WORKER_STACK_BYTES: usize = 4 * 1024 * 1024;
+
+/// Lo que sale de recorrer un repositorio.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ScanOutput {
+    /// Resultado de cada archivo para el conteo, en el orden de las rutas; los errores de
+    /// lectura del recorrido van al final.
+    pub outcomes: Vec<FileOutcome>,
+    /// Manifiestos y lockfiles de dependencias, ya ensamblados.
+    pub dependencies: DependencyReport,
+}
+
 /// Recorre `root` y procesa cada archivo en paralelo.
 ///
 /// El resultado sigue el orden de las rutas, así que no depende del número de
-/// hilos; los errores de lectura del recorrido van al final.
-pub fn scan_repository(root: &Path, options: &ScanOptions) -> Result<Vec<FileOutcome>, ScanError> {
+/// hilos.
+pub fn scan(root: &Path, options: &ScanOptions) -> Result<ScanOutput, ScanError> {
     let list = list_files(root, options.include_hidden)?;
     let pool = build_pool(options.jobs)?;
-    let mut outcomes: Vec<FileOutcome> = pool.install(|| {
+    let scans: Vec<FileScan> = pool.install(|| {
         list.files
             .par_iter()
-            .map(|relative| process_file(root, relative, options.max_file_size))
+            .map(|relative| process_file_full(root, relative, options.max_file_size))
             .collect()
     });
+    let mut outcomes = Vec::with_capacity(scans.len() + list.unreadable.len());
+    let mut files: Vec<ParsedFile> = Vec::new();
+    let mut errors = Vec::new();
+    for scanned in scans {
+        outcomes.push(scanned.outcome);
+        match scanned.manifest {
+            Some(Ok(file)) => files.push(file),
+            Some(Err(error)) => errors.push(error),
+            None => {}
+        }
+    }
     outcomes.extend(list.unreadable.into_iter().map(FileOutcome::Skipped));
-    Ok(outcomes)
+    Ok(ScanOutput {
+        outcomes,
+        dependencies: assemble(files, errors),
+    })
+}
+
+/// Recorre `root` y devuelve solo el resultado de cada archivo para el conteo.
+pub fn scan_repository(root: &Path, options: &ScanOptions) -> Result<Vec<FileOutcome>, ScanError> {
+    scan(root, options).map(|output| output.outcomes)
 }
 
 /// Pool de hilos propio, para que `--jobs 1` sea realmente secuencial y medible.
 fn build_pool(jobs: Option<NonZeroUsize>) -> Result<rayon::ThreadPool, ScanError> {
     rayon::ThreadPoolBuilder::new()
         .num_threads(jobs.map_or(0, NonZeroUsize::get))
+        .stack_size(WORKER_STACK_BYTES)
         .build()
         .map_err(|error| ScanError::ThreadPool(error.to_string()))
 }
@@ -291,5 +326,20 @@ mod tests {
             ]
         );
         assert_eq!(outcomes.len(), 3);
+    }
+
+    #[test]
+    fn req_13_the_worker_threads_have_room_for_a_large_stack_frame() {
+        // Con el tamaño por defecto de un hilo (2 MiB) esto desbordaría la pila.
+        let pool = build_pool(NonZeroUsize::new(2)).unwrap();
+        let sum = pool.install(|| {
+            let frame = [1u8; 3 * 1024 * 1024];
+            std::hint::black_box(&frame)
+                .iter()
+                .step_by(1024 * 1024)
+                .map(|byte| u32::from(*byte))
+                .sum::<u32>()
+        });
+        assert_eq!(sum, 3);
     }
 }
