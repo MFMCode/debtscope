@@ -345,7 +345,10 @@ fn analyze_with(
                     in_if: role.if_like,
                     after_else: counted_else || previous_else,
                 });
-                previous_else = role.if_like && compiled.role(child.kind_id()).hybrid;
+                // Un comentario entre `else` y `if` no rompe el `else if`.
+                if !child.is_extra() {
+                    previous_else = role.if_like && compiled.role(child.kind_id()).hybrid;
+                }
                 if !cursor.goto_next_sibling() {
                     break;
                 }
