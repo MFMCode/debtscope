@@ -562,6 +562,7 @@ name = "debtscope-secrets"
 version = "0.1.0"
 dependencies = [
  "debtscope-core",
+ "proptest",
  "regex",
  "thiserror",
 ]

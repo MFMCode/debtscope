@@ -23,6 +23,7 @@ pub mod hotspot;
 pub mod language;
 pub mod marker;
 pub mod report;
+pub mod secrets;
 pub mod time;
 pub mod window;
 pub use analyze::{TextAnalysis, analyze_text};
@@ -45,7 +46,9 @@ pub use deps::{
     Duplicate, Ecosystem, EcosystemSummary, Lockfile, Manifest, Pin, compare_versions,
     find_duplicates,
 };
-pub use exclude::{GENERATED_HEADER_LINES, is_excluded_path, is_generated_text, is_vendored_path};
+pub use exclude::{
+    GENERATED_HEADER_LINES, is_excluded_path, is_generated_text, is_test_path, is_vendored_path,
+};
 pub use fetch::fetch_commits;
 pub use history::{
     Author, Commit, FileChange, HistoryError, HistoryQuery, HistorySource, InMemoryHistory,
@@ -66,6 +69,9 @@ pub use report::{
     ComplexitySummary, DirectoryStats, FileMetrics, FileOutcome, LanguageStats, MarkerHit, Report,
     ReportError, Reporter, SCHEMA_VERSION, SkipReason, SkippedFile, Summary, TOP_FUNCTIONS,
     ToolInfo, TopFunction, build_report,
+};
+pub use secrets::{
+    Confidence, MAX_MASK_PREFIX, Masked, SecretFinding, SecretReport, SecretSummary,
 };
 pub use window::{
     DEFAULT_MAX_COMMITS, DEFAULT_MIN_COMMITS, TWELVE_MONTHS_SECONDS, Window, WindowParams,

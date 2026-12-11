@@ -197,6 +197,8 @@ Cambio de modelo que salió de aquí: **los datos de un lockfile (`packages` y `
 - Formatos exactos de la sección 2.2: `ghp_…[40]`, `…[24]`, `RSA PRIVATE KEY block…[26 lines]`.
 - `is_test_path`: todos los patrones de la spec 2.3, positivos y negativos (`latest/` no es de prueba; `contest.rs` tampoco).
 
+**Hecha** junto con T-17 (commit de T-16/T-17). `Masked::with_prefix` y `block` devuelven `Option` en vez de entrar en pánico.
+
 ## T-17: Reglas y motor
 
 **Qué.** `debtscope-secrets`: tabla de reglas de alta confianza, comprobación de límites en código, `private_key` multilínea y `scan_text`.
@@ -207,6 +209,8 @@ Cambio de modelo que salió de aquí: **los datos de un lockfile (`packages` y `
 - La clave se **fabrica por partes** en la prueba, y una prueba de repositorio verifica que ningún archivo del repositorio contiene un literal con la forma de una regla.
 - Propiedad: `scan_text` no entra en pánico con texto arbitrario y los números de línea son siempre válidos.
 - Cada regla compila, tiene prefijo y casos (como la completitud del corpus de la fase 3).
+
+**Hecha** (commit de T-16/T-17). Incluye ya el relleno (`is_placeholder`) y la supresión `debtscope:ignore`, que eran de T-18.
 
 ## T-18: Exclusiones y supresiones
 

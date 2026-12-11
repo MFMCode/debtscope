@@ -33,6 +33,24 @@ pub fn is_vendored_path(path: &str) -> bool {
     directories.any(|directory| EXCLUDED_DIRECTORIES.contains(&directory))
 }
 
+/// Carpetas de pruebas y de datos de prueba.
+const TEST_DIRECTORIES: &[&str] = &["test", "tests", "__tests__", "spec", "fixtures", "testdata"];
+
+/// Si la ruta (relativa, con `/`) es de un archivo de pruebas: está dentro de una carpeta
+/// `test`, `tests`, `__tests__`, `spec`, `fixtures` o `testdata` (el nombre completo de la
+/// carpeta, a cualquier profundidad: `latest/` no cuenta) o se llama `*_test.*`,
+/// `*.test.*`, `*.spec.*`, `*Test.java` o `*Tests.swift`.
+pub fn is_test_path(path: &str) -> bool {
+    let mut parts = path.split('/');
+    let file_name = parts.next_back().unwrap_or("");
+    parts.any(|directory| TEST_DIRECTORIES.contains(&directory))
+        || file_name.contains("_test.")
+        || file_name.contains(".test.")
+        || file_name.contains(".spec.")
+        || file_name.ends_with("Test.java")
+        || file_name.ends_with("Tests.swift")
+}
+
 /// Si la ruta (relativa, con `/`) es de una carpeta vendorizada, un lockfile o un
 /// archivo minificado.
 pub fn is_excluded_path(path: &str) -> bool {
@@ -166,5 +184,53 @@ mod tests {
         assert!(!is_generated_text("// do not edit\n"));
         assert!(!is_generated_text("fn generated() {}\n"));
         assert!(!is_generated_text(""));
+    }
+
+    #[test]
+    fn req_15_test_files_are_recognized_by_folder_and_by_name() {
+        for test in [
+            "test/a.rs",
+            "tests/a.rs",
+            "src/__tests__/a.js",
+            "spec/a.rb",
+            "a/b/fixtures/key.txt",
+            "testdata/x",
+            "src/test/java/A.java",
+            "pkg/foo_test.go",
+            "a.test.ts",
+            "src/a.spec.js",
+            "src/FooTest.java",
+            "Test.java",
+            "Sources/FooTests.swift",
+            "x/y/Tests.swift",
+        ] {
+            assert!(is_test_path(test), "{test}");
+        }
+    }
+
+    #[test]
+    fn req_15_paths_that_only_look_like_tests_are_not() {
+        for other in [
+            "latest/a.rs",
+            "contest.rs",
+            "src/contest/a.rs",
+            "testing/a.rs",
+            "mytests/a.rs",
+            "specs/a.rb",
+            "fixture/a",
+            "src/attest.rs",
+            "test.rs",
+            "foo_test",
+            "foo.tests.js",
+            "FooTest.kt",
+            "FooTests.java",
+            "FooTest.swift",
+            "src/main.rs",
+            "",
+        ] {
+            assert!(!is_test_path(other), "{other}");
+        }
+        // Solo cuentan las carpetas, no el nombre del archivo.
+        assert!(!is_test_path("src/test"));
     }
 }
