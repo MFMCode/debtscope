@@ -369,7 +369,7 @@ Comprobación del hito 3.2: `git diff fase-3.1 fase-3.2 -- crates/structure/src/
 
 **Dos hallazgos que salieron de ejecutar la herramienta sobre repositorios reales**, que ninguna prueba sintética había encontrado:
 - **Cadenas `let` de Rust.** `if let … && let … && cond` daba 1 en lugar de 2. La gramática usa un nodo `let_chain` y sus `&&` no estaban en la tabla; RCA tampoco los cuenta. Arreglado con una palabra en la tabla (`let_chain` en los lógicos) y un archivo de corpus; sin esa fila el corpus falla. Commit `c55acfc`. La calibración del umbral no cambia (mismos porcentajes).
-- **`str![…]` en `cargo`: 530 de 1395 archivos salen parciales.** La macro `snapbox::str![…]` se llama `str`, que para `tree-sitter-rust` 0.24.2 es un tipo primitivo, y la gramática no la admite. Son 524 archivos de `tests/` (muchos son solo fixtures) y 5 de producción con `str![…]` en sus pruebas. El resultado es una cota inferior, como ya preveía W-04. No se arregla: es un límite de la gramática (W-10).
+- **`str![…]` en `cargo`: 530 de 1395 archivos salen parciales.** La macro `snapbox::str![…]` se llama `str`, que para `tree-sitter-rust` 0.24.2 es un tipo primitivo, y la gramática no la admite. Son 524 archivos de `tests/` (sin comprobar la causa de cada uno), 5 de `crates/` y 1 de `src/`; en los cinco de código comprobé que el primer error es `str![…]`, en sus pruebas. El resultado es una cota inferior, como ya preveía W-04. No se arregla: es un límite de la gramática (W-10).
 
 **W-08.** Con 1 MiB de tamaño máximo por defecto la entrada hostil queda acotada, así que no añadí un descarte por tamaño adicional.
 
