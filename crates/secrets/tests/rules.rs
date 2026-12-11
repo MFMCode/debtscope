@@ -176,7 +176,7 @@ fn req_15_placeholders_are_not_findings() {
         format!("ghp_{}", "0".repeat(36)),
         format!("ghp_{}changeme", body(github, 28)),
         format!("ghp_{}dummy", body(github, 31)),
-        format!("AKIA{}EXAMPLE", &body(aws, 9)),
+        format!("AKIA{}EXAMPLE", body(aws, 9)),
     ] {
         assert!(rules_found(&text).is_empty(), "{text}");
     }
@@ -205,7 +205,7 @@ fn req_15_several_keys_are_reported_in_line_order_with_their_lines() {
 fn req_15_the_line_number_counts_crlf_and_a_missing_final_newline() {
     let key = key(&RULES[6], "npm_");
     for (text, line) in [
-        (format!("{key}"), 1),
+        (key.to_string(), 1),
         (format!("a\r\nb\r\n{key}"), 3),
         (format!("\n\n\n{key}\n"), 4),
         (format!("a\rb\n{key}"), 2),
