@@ -1,0 +1,19 @@
+[tool.poetry]
+name = "poet"
+version = "0.1.0"
+
+[tool.poetry.dependencies]
+python = "^3.11"
+requests = "^2.28"
+pinned = "1.2.3"
+wild = "*"
+optional-one = { version = "^1", optional = true }
+from-git = { git = "https://user:SENTINELTOKEN123@example.invalid/o/g.git", rev = "0123456789abcdef0123456789abcdef01234567" }
+local = { path = "../local" }
+
+[tool.poetry.group.test.dependencies]
+pytest = "^7"
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"

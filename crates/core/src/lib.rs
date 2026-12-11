@@ -42,7 +42,8 @@ pub use coupling::{
 };
 pub use deps::{
     DepError, DepErrorReason, DepKind, DepSource, DepSummary, Dependency, DependencyReport,
-    Duplicate, Ecosystem, EcosystemSummary, Manifest, Pin, compare_versions, find_duplicates,
+    Duplicate, Ecosystem, EcosystemSummary, Lockfile, Manifest, Pin, compare_versions,
+    find_duplicates,
 };
 pub use exclude::{GENERATED_HEADER_LINES, is_excluded_path, is_generated_text};
 pub use fetch::fetch_commits;

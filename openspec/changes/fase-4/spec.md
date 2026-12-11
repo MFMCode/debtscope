@@ -22,12 +22,20 @@ Solo se lee **texto**. Nunca se ejecuta un gestor de paquetes, un script de comp
 
 **Emparejar manifiesto y lockfile.** El lockfile de un manifiesto es el del mismo ecosistema que está en su carpeta o, si no hay, en la carpeta más cercana por encima (los *workspaces* de Cargo, npm y pnpm tienen un solo lockfile en la raíz), sin salir del repositorio.
 
-### 1.2 Qué se informa de cada manifiesto
+### 1.2 Qué se informa
+
+**De cada manifiesto:**
 
 - `path`, `ecosystem`, `partial` (verdadero siempre en Gradle y Swift, falso en el resto), `lockfile` (ruta o ausente).
 - `declared`: las dependencias **directas**, cada una con `name`, `requirement` (el texto declarado; en las dependencias `git` solo `rev:…`, `tag:…` o `branch:…`, nunca la URL, que puede llevar credenciales), `kind` (`runtime`, `dev`, `build`, `optional` o `peer`), `source` (`registry`, `path` o `git`), `pin` y `resolved`.
-- `locked_packages`: el total de paquetes del lockfile (las transitivas solo se cuentan).
-- `duplicates`: los paquetes con **dos o más versiones distintas** en el mismo lockfile, con sus versiones ordenadas.
+
+**De cada lockfile que use algún manifiesto** (en `lockfiles`, una sola vez aunque lo compartan cuarenta miembros de un *workspace*: así el informe no crece con el número de manifiestos):
+
+- `path`, `ecosystem`.
+- `packages`: el total de paquetes, directos y transitivos (las transitivas solo se cuentan). En npm y pnpm son pares únicos `(nombre, versión)`.
+- `duplicates`: los paquetes con **dos o más versiones distintas**, con sus versiones de menor a mayor (orden natural, no el de semver).
+
+Una «versión» que no es la de un paquete del registro (una URL, una ruta o una referencia de Git: lleva `:`) no se lista, no se resuelve y no llega al informe, porque podría llevar credenciales.
 
 **`pin`** dice qué admite el requisito, no lo que haya en el lockfile:
 
@@ -122,7 +130,7 @@ El `detail` de una comprobación fallida dice qué falta o qué archivos sobran 
 
 El JSON pasa a `schema_version` 4 con tres bloques nuevos en la raíz (todos obligatorios):
 
-- **`dependencies`:** `manifests` (ordenados por ruta), `errors` (por ruta) y un `summary` con los totales por ecosistema.
+- **`dependencies`:** `manifests` (ordenados por ruta), `lockfiles` (por ruta), `errors` (por ruta) y un `summary` con los totales por ecosistema.
 - **`secrets`:** `summary` (`total`, `high`, `medium`, `low`, `suppressed`, `files_scanned`) y `findings` ordenados por ruta, línea y regla.
 - **`hygiene`:** `earned`, `possible`, `percent` (un decimal) y `checks` en el orden de la tabla de la sección 3.
 
@@ -167,7 +175,7 @@ Solo con `--online`: `debtscope` consulta crates.io, npm y PyPI para saber la ú
 **Cuando** se analiza
 **Entonces** `declared` DEBE listar las cuatro con su `kind` (`runtime`, `runtime`, `runtime`, `dev`), su `source` y su `requirement`
 **Y** `serde` DEBE tener `pin: range` y la versión de `Cargo.lock` en `resolved`, `rand` `pin: exact`, y la de `path` NO DEBE tener `pin` ni `resolved`
-**Y** `locked_packages` DEBE ser el número de `[[package]]` del lockfile.
+**Y** el lockfile DEBE aparecer en `lockfiles` con `packages` igual al número de `[[package]]`.
 
 ## F4-SC-02: *Workspace* de Cargo y dependencias heredadas (REQ-13.1)
 
@@ -181,7 +189,7 @@ Solo con `--online`: `debtscope` consulta crates.io, npm y PyPI para saber la ú
 **Dado** un `package.json` con `dependencies`, `devDependencies`, `optionalDependencies` y `peerDependencies`, y un `package-lock.json` en cada uno de los formatos 1, 2 y 3
 **Cuando** se analiza
 **Entonces** las directas DEBEN salir con su `kind` y su `resolved` correctos en los tres formatos
-**Y** `locked_packages` DEBE coincidir con el de `npm ls` (oráculo F4-SC-14)
+**Y** `packages` del lockfile DEBE coincidir con los de `npm ls` (oráculo F4-SC-14)
 **Y** un formato de lockfile desconocido DEBE dar `unsupported_version` sin detener el análisis.
 
 ## F4-SC-04: Node con `pnpm-lock.yaml` (REQ-13.1)
@@ -231,7 +239,7 @@ Solo con `--online`: `debtscope` consulta crates.io, npm y PyPI para saber la ú
 
 **Dado** un `Cargo.lock` con `syn` en las versiones 1.0.109 y 2.0.50, un `package-lock.json` con `semver` anidado en dos versiones y un `pnpm-lock.yaml` con `react` en una sola versión y dos variantes *peer*
 **Cuando** se analiza
-**Entonces** `duplicates` DEBE contener `syn` y `semver` con sus versiones ordenadas
+**Entonces** `duplicates` de cada lockfile DEBE contener `syn` y `semver` con sus versiones ordenadas
 **Y** NO DEBE contener `react`
 **Y** un mismo requisito repetido en varios manifiestos NO DEBE contar como duplicado.
 

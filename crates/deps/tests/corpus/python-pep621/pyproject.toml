@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "app"
+version = "1.0"
+dependencies = ["requests>=2", "flask==2.3.1", "numpy"]
+
+[project.optional-dependencies]
+docs = ["sphinx>=5"]
+test = ["pytest==7.0.0"]
+
+[dependency-groups]
+dev = ["ruff", { include-group = "test" }]
+test = ["coverage~=7.0"]

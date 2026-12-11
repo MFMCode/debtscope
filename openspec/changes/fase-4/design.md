@@ -39,12 +39,13 @@ pub struct Manifest {
     pub partial: bool,                           // Gradle y Swift
     pub lockfile: Option<String>,
     pub declared: Vec<Dependency>,               // por sección y nombre, sin repetir (nombre, kind)
-    pub locked_packages: u64,
-    pub duplicates: Vec<Duplicate>,              // { name, versions: Vec<String> }
 }
+pub struct Lockfile { pub path: String, pub ecosystem: Ecosystem, pub packages: u64,
+                      pub duplicates: Vec<Duplicate> }   // una vez por lockfile, no por manifiesto
 pub enum DepErrorReason { Malformed, UnsupportedVersion, TooLarge, Unreadable }
 pub struct DepError { pub path: String, pub reason: DepErrorReason, pub detail: Option<String> }
-pub struct DependencyReport { pub manifests: Vec<Manifest>, pub errors: Vec<DepError>, pub summary: DepSummary }
+pub struct DependencyReport { pub manifests: Vec<Manifest>, pub lockfiles: Vec<Lockfile>,
+                              pub errors: Vec<DepError>, pub summary: DepSummary }
 
 // core::secrets
 pub enum Confidence { High, Medium, Low }

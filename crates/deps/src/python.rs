@@ -1,5 +1,7 @@
 //! `requirements.txt` y `pyproject.toml`.
 
+use std::collections::HashSet;
+
 use debtscope_core::{DepKind, DepSource, Dependency, Pin};
 use toml::{Table, Value};
 
@@ -38,16 +40,11 @@ fn kind_rank(kind: DepKind) -> u8 {
 
 /// Una sola entrada por nombre normalizado y tipo (la primera) y orden por tipo y nombre.
 fn finish(found: Vec<Dependency>) -> Vec<Dependency> {
-    let mut declared: Vec<Dependency> = Vec::new();
-    for dependency in found {
-        let key = normalize(&dependency.name);
-        if !declared
-            .iter()
-            .any(|d| d.kind == dependency.kind && normalize(&d.name) == key)
-        {
-            declared.push(dependency);
-        }
-    }
+    let mut seen: HashSet<(DepKind, String)> = HashSet::new();
+    let mut declared: Vec<Dependency> = found
+        .into_iter()
+        .filter(|dependency| seen.insert((dependency.kind, normalize(&dependency.name))))
+        .collect();
     declared.sort_by_cached_key(|d| (kind_rank(d.kind), normalize(&d.name)));
     declared
 }

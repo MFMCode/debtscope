@@ -1,13 +1,14 @@
 //! Une lo que se ha leído de cada archivo: empareja manifiestos y lockfiles, resuelve
 //! las versiones y detecta los duplicados.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use debtscope_core::{
-    DepError, DepSource, Dependency, DependencyReport, Ecosystem, Manifest, find_duplicates,
+    DepError, DepSource, Dependency, DependencyReport, Duplicate, Ecosystem, Lockfile, Manifest,
+    find_duplicates,
 };
 
-use crate::{FileKind, Parsed, ParsedFile, ParsedLock, ParsedManifest};
+use crate::{FileKind, LockedProject, Parsed, ParsedFile, ParsedLock, ParsedManifest, is_lock};
 
 fn ecosystem(kind: FileKind) -> Ecosystem {
     match kind {
@@ -15,13 +16,6 @@ fn ecosystem(kind: FileKind) -> Ecosystem {
         FileKind::PackageJson | FileKind::PackageLock | FileKind::PnpmLock => Ecosystem::Node,
         FileKind::RequirementsTxt | FileKind::PyprojectToml => Ecosystem::Python,
     }
-}
-
-fn is_lock(kind: FileKind) -> bool {
-    matches!(
-        kind,
-        FileKind::CargoLock | FileKind::PackageLock | FileKind::PnpmLock
-    )
 }
 
 /// La carpeta de un archivo, vacía si está en la raíz.
@@ -34,8 +28,36 @@ fn parent_of(dir: &str) -> Option<&str> {
     (!dir.is_empty()).then(|| dir.rsplit_once('/').map_or("", |(parent, _)| parent))
 }
 
+/// Un lockfile con lo que se necesita de él, calculado una sola vez aunque lo usen
+/// miles de manifiestos.
+struct LockInfo<'a> {
+    file: &'a ParsedFile,
+    packages: u64,
+    duplicates: Vec<Duplicate>,
+    projects: BTreeMap<&'a str, &'a LockedProject>,
+}
+
+impl<'a> LockInfo<'a> {
+    fn new(file: &'a ParsedFile, lock: &'a ParsedLock) -> Self {
+        Self {
+            file,
+            packages: lock.packages.len() as u64,
+            duplicates: find_duplicates(
+                lock.packages
+                    .iter()
+                    .map(|package| (package.name.as_str(), package.version.as_str())),
+            ),
+            projects: lock
+                .projects
+                .iter()
+                .map(|project| (project.key.as_str(), project))
+                .collect(),
+        }
+    }
+}
+
 /// Lockfiles por ecosistema y carpeta.
-type Locks<'a> = BTreeMap<Ecosystem, BTreeMap<&'a str, (&'a ParsedFile, &'a ParsedLock)>>;
+type Locks<'a> = BTreeMap<Ecosystem, BTreeMap<&'a str, LockInfo<'a>>>;
 
 /// Empareja los manifiestos con sus lockfiles, resuelve las versiones y detecta los
 /// duplicados. El resultado no depende del orden de `files`.
@@ -53,7 +75,7 @@ pub fn assemble(mut files: Vec<ParsedFile>, errors: Vec<DepError>) -> Dependency
                     .entry(ecosystem(file.kind))
                     .or_default()
                     .entry(dir_of(&file.path))
-                    .or_insert((file, lock));
+                    .or_insert_with(|| LockInfo::new(file, lock));
             }
             Parsed::Manifest(manifest)
                 if file.kind == FileKind::CargoToml && !manifest.workspace.is_empty() =>
@@ -64,22 +86,38 @@ pub fn assemble(mut files: Vec<ParsedFile>, errors: Vec<DepError>) -> Dependency
         }
     }
 
+    let mut used: BTreeSet<(Ecosystem, &str)> = BTreeSet::new();
     let manifests = files
         .iter()
         .filter(|file| !is_lock(file.kind))
         .filter_map(|file| match &file.parsed {
-            Parsed::Manifest(manifest) => Some(build(file, manifest, &locks, &workspaces)),
+            Parsed::Manifest(manifest) => {
+                Some(build(file, manifest, &locks, &workspaces, &mut used))
+            }
             Parsed::Lock(_) => None,
         })
         .collect();
-    DependencyReport::new(manifests, errors)
+    let lockfiles = used
+        .into_iter()
+        .filter_map(|(ecosystem, dir)| {
+            let info = locks.get(&ecosystem)?.get(dir)?;
+            Some(Lockfile {
+                path: info.file.path.clone(),
+                ecosystem,
+                packages: info.packages,
+                duplicates: info.duplicates.clone(),
+            })
+        })
+        .collect();
+    DependencyReport::new(manifests, lockfiles, errors)
 }
 
-fn build(
+fn build<'a>(
     file: &ParsedFile,
     parsed: &ParsedManifest,
-    locks: &Locks<'_>,
+    locks: &Locks<'a>,
     workspaces: &BTreeMap<&str, &ParsedManifest>,
+    used: &mut BTreeSet<(Ecosystem, &'a str)>,
 ) -> Manifest {
     let ecosystem = ecosystem(file.kind);
     let dir = dir_of(&file.path);
@@ -88,56 +126,49 @@ fn build(
         inherit(&mut declared, &parsed.inherited, dir, workspaces);
     }
 
-    let nearest = nearest_lock(locks, ecosystem, dir);
     let mut manifest = Manifest {
         path: file.path.clone(),
         ecosystem,
         partial: false,
         lockfile: None,
         declared,
-        locked_packages: 0,
-        duplicates: Vec::new(),
     };
-    if let Some((lock_dir, lock_file, lock)) = nearest {
+    if let Some((lock_dir, info)) = nearest_lock(locks, ecosystem, dir) {
         let project_key = match ecosystem {
-            Ecosystem::Rust => parsed.package.as_deref().unwrap_or(""),
-            _ => dir
-                .strip_prefix(lock_dir)
-                .map_or("", |rest| rest.trim_start_matches('/')),
+            // Un manifiesto de Rust sin `[package]` (un *workspace* virtual) no es un
+            // proyecto del lockfile.
+            Ecosystem::Rust => parsed.package.as_deref(),
+            _ => Some(
+                dir.strip_prefix(lock_dir)
+                    .map_or("", |rest| rest.trim_start_matches('/')),
+            ),
         };
-        let project = lock.projects.iter().find(|project| {
-            project.key == project_key && (ecosystem != Ecosystem::Rust || parsed.package.is_some())
-        });
+        let project = project_key.and_then(|key| info.projects.get(key));
         for dependency in &mut manifest.declared {
             if dependency.source != DepSource::Path {
                 dependency.resolved = project
-                    .and_then(|p| p.resolved.get(&dependency.name))
+                    .and_then(|project| project.resolved.get(&dependency.name))
                     .cloned();
             }
         }
-        manifest.lockfile = Some(lock_file.path.clone());
-        manifest.locked_packages = lock.packages.len() as u64;
-        manifest.duplicates = find_duplicates(
-            lock.packages
-                .iter()
-                .map(|package| (package.name.as_str(), package.version.as_str())),
-        );
+        manifest.lockfile = Some(info.file.path.clone());
+        used.insert((ecosystem, lock_dir));
     }
     manifest
 }
 
 /// El lockfile del ecosistema en la carpeta `dir` o en la más cercana por encima, con
 /// la carpeta en la que está (un prefijo de `dir`).
-fn nearest_lock<'a, 'd>(
-    locks: &Locks<'a>,
+fn nearest_lock<'l, 'a>(
+    locks: &'l Locks<'a>,
     ecosystem: Ecosystem,
-    dir: &'d str,
-) -> Option<(&'d str, &'a ParsedFile, &'a ParsedLock)> {
+    dir: &str,
+) -> Option<(&'a str, &'l LockInfo<'a>)> {
     let in_ecosystem = locks.get(&ecosystem)?;
     let mut current = Some(dir);
     while let Some(candidate) = current {
-        if let Some((file, lock)) = in_ecosystem.get(candidate) {
-            return Some((candidate, file, lock));
+        if let Some((lock_dir, info)) = in_ecosystem.get_key_value(candidate) {
+            return Some((lock_dir, info));
         }
         current = parent_of(candidate);
     }
@@ -207,6 +238,14 @@ mod tests {
             })
     }
 
+    fn lockfile<'a>(report: &'a DependencyReport, path: &str) -> &'a Lockfile {
+        report
+            .lockfiles
+            .iter()
+            .find(|l| l.path == path)
+            .unwrap_or_else(|| panic!("falta el lockfile {path}"))
+    }
+
     fn dep<'a>(manifest: &'a Manifest, name: &str) -> &'a Dependency {
         manifest
             .declared
@@ -266,12 +305,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
         assert_eq!(dep(m, "local").source, DepSource::Path);
         assert_eq!(dep(m, "syn").resolved.as_deref(), Some("1.0.109"));
         assert_eq!(dep(m, "missing").resolved, None);
-        assert_eq!(m.locked_packages, 6);
-        assert_eq!(m.duplicates.len(), 1);
+        let lock = lockfile(&report, "Cargo.lock");
+        assert_eq!((lock.ecosystem, lock.packages), (Ecosystem::Rust, 6));
+        assert_eq!(lock.duplicates.len(), 1);
         assert_eq!(
             (
-                m.duplicates[0].name.as_str(),
-                m.duplicates[0].versions.clone()
+                lock.duplicates[0].name.as_str(),
+                lock.duplicates[0].versions.clone()
             ),
             ("syn", vec!["1.0.109".to_string(), "2.0.50".to_string()])
         );
@@ -286,10 +326,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
             "[package]\nname = \"app\"\n[dependencies]\nserde = \"1\"\n",
         )]);
         let m = manifest(&report, "Cargo.toml");
-        assert_eq!(
-            (m.lockfile.as_deref(), m.locked_packages, m.duplicates.len()),
-            (None, 0, 0)
-        );
+        assert_eq!(m.lockfile, None);
+        assert!(report.lockfiles.is_empty());
         assert_eq!(dep(m, "serde").resolved, None);
         assert_eq!(report.summary.ecosystems[0].unpinned_without_lock, 1);
     }
@@ -312,7 +350,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
         let m = manifest(&report, "Cargo.toml");
         assert_eq!(m.lockfile.as_deref(), Some("Cargo.lock"));
         assert_eq!(dep(m, "serde").resolved, None);
-        assert_eq!(m.locked_packages, 6);
+        assert_eq!(lockfile(&report, "Cargo.lock").packages, 6);
     }
 
     const WORKSPACE_LOCK: &str = r#"
@@ -451,9 +489,10 @@ source = "registry+x"
         let web = manifest(&report, "packages/web/package.json");
         assert_eq!(dep(web, "react").resolved.as_deref(), Some("17.0.2"));
         assert_eq!(web.lockfile.as_deref(), Some("package-lock.json"));
-        assert_eq!(root.locked_packages, 5);
-        assert_eq!(root.duplicates.len(), 2);
-        let names: Vec<_> = root.duplicates.iter().map(|d| d.name.as_str()).collect();
+        let lock = lockfile(&report, "package-lock.json");
+        assert_eq!(lock.packages, 5);
+        assert_eq!(lock.duplicates.len(), 2);
+        let names: Vec<_> = lock.duplicates.iter().map(|d| d.name.as_str()).collect();
         assert_eq!(names, ["react", "semver"]);
         let node = &report.summary.ecosystems[0];
         assert_eq!(
@@ -526,7 +565,10 @@ source = "registry+x"
         let web = manifest(&report, "packages/web/package.json");
         assert_eq!(dep(web, "react").resolved.as_deref(), Some("17.0.2"));
         assert_eq!(web.lockfile.as_deref(), Some("pnpm-lock.yaml"));
-        assert_eq!(web.duplicates[0].name, "react");
+        assert_eq!(
+            lockfile(&report, "pnpm-lock.yaml").duplicates[0].name,
+            "react"
+        );
     }
 
     #[test]
@@ -579,9 +621,10 @@ source = "registry+x"
         ]);
         let req = manifest(&report, "requirements.txt");
         assert_eq!(
-            (req.ecosystem, req.lockfile.as_deref(), req.locked_packages),
-            (Ecosystem::Python, None, 0)
+            (req.ecosystem, req.lockfile.as_deref()),
+            (Ecosystem::Python, None)
         );
+        assert!(report.lockfiles.is_empty());
         assert_eq!(dep(req, "flask").resolved.as_deref(), Some("2.3.1"));
         assert_eq!(dep(req, "requests").resolved, None);
         assert_eq!(

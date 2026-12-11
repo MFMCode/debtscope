@@ -19,12 +19,25 @@ pub mod pin;
 pub mod pnpm;
 pub mod python;
 
+/// Si la clase de archivo es un lockfile.
+pub(crate) fn is_lock(kind: FileKind) -> bool {
+    matches!(
+        kind,
+        FileKind::CargoLock | FileKind::PackageLock | FileKind::PnpmLock
+    )
+}
+
 /// Si `version` es la de un paquete del registro. Una URL, una ruta o una referencia de
 /// Git (`git+https://…`, `file:…`) lleva `:` y podría llevar credenciales: no se
 /// trata como versión ni llega a ningún campo del informe.
 pub(crate) fn is_registry_version(version: &str) -> bool {
     !version.is_empty() && !version.contains(':')
 }
+
+/// Tamaño máximo, en bytes, de un manifiesto o lockfile. Es mayor que el límite general
+/// de archivos porque un `package-lock.json` supera con facilidad 1 MiB. `scan` lo comprueba
+/// antes de leer el archivo y `parse` lo vuelve a comprobar.
+pub const MAX_MANIFEST_BYTES: usize = 16 * 1024 * 1024;
 
 /// Qué clase de archivo es, según su nombre.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,6 +78,14 @@ impl ParseError {
     pub(crate) fn malformed() -> Self {
         Self {
             reason: DepErrorReason::Malformed,
+            line: None,
+            column: None,
+        }
+    }
+
+    pub(crate) fn too_large() -> Self {
+        Self {
+            reason: DepErrorReason::TooLarge,
             line: None,
             column: None,
         }
@@ -149,6 +170,9 @@ pub struct ParsedFile {
 
 /// Lee `text` como un archivo de la clase `kind`.
 pub fn parse(kind: FileKind, text: &str) -> Result<Parsed, ParseError> {
+    if text.len() > MAX_MANIFEST_BYTES {
+        return Err(ParseError::too_large());
+    }
     match kind {
         FileKind::CargoToml => cargo::parse_manifest(text).map(Parsed::Manifest),
         FileKind::CargoLock => cargo::parse_lock(text).map(Parsed::Lock),

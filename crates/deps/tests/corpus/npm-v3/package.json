@@ -1,0 +1,1 @@
+{ "name": "root", "workspaces": ["packages/*"], "dependencies": { "react": "^18.2.0", "@types/node": "^20" }, "optionalDependencies": { "fsevents": "*" } }

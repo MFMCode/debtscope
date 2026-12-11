@@ -4,7 +4,7 @@
 //! resultado, que es puro y no depende de ningún formato.
 
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use serde::Serialize;
 
@@ -20,7 +20,7 @@ pub enum Ecosystem {
 }
 
 /// Para qué sirve una dependencia.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DepKind {
     Runtime,
@@ -90,11 +90,20 @@ pub struct Manifest {
     pub ecosystem: Ecosystem,
     /// Gradle y Swift se leen por mejor esfuerzo (REQ-13.2).
     pub partial: bool,
+    /// El lockfile con el que se empareja (en [`DependencyReport::lockfiles`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lockfile: Option<String>,
     pub declared: Vec<Dependency>,
+}
+
+/// Un lockfile que usa algún manifiesto. Sus datos se informan una sola vez aunque lo
+/// compartan muchos manifiestos (un *workspace*).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Lockfile {
+    pub path: String,
+    pub ecosystem: Ecosystem,
     /// Paquetes del lockfile, directos y transitivos.
-    pub locked_packages: u64,
+    pub packages: u64,
     pub duplicates: Vec<Duplicate>,
 }
 
@@ -149,6 +158,8 @@ pub struct DepSummary {
 pub struct DependencyReport {
     /// Ordenados por ruta.
     pub manifests: Vec<Manifest>,
+    /// Los que usa algún manifiesto, ordenados por ruta.
+    pub lockfiles: Vec<Lockfile>,
     /// Ordenados por ruta.
     pub errors: Vec<DepError>,
     pub summary: DepSummary,
@@ -156,55 +167,49 @@ pub struct DependencyReport {
 
 impl DependencyReport {
     /// Ordena y resume. El resultado no depende del orden de entrada.
-    pub fn new(mut manifests: Vec<Manifest>, mut errors: Vec<DepError>) -> Self {
+    pub fn new(
+        mut manifests: Vec<Manifest>,
+        mut lockfiles: Vec<Lockfile>,
+        mut errors: Vec<DepError>,
+    ) -> Self {
         manifests.sort_by(|a, b| a.path.cmp(&b.path).then(a.ecosystem.cmp(&b.ecosystem)));
+        lockfiles.sort_by(|a, b| a.path.cmp(&b.path).then(a.ecosystem.cmp(&b.ecosystem)));
         errors.sort_by(|a, b| {
             a.path
                 .cmp(&b.path)
                 .then(a.reason.cmp(&b.reason))
                 .then_with(|| a.detail.cmp(&b.detail))
         });
-        let summary = summarize(&manifests, &errors);
+        let summary = summarize(&manifests, &lockfiles, &errors);
         Self {
             manifests,
+            lockfiles,
             errors,
             summary,
         }
     }
 }
 
-fn summarize(manifests: &[Manifest], errors: &[DepError]) -> DepSummary {
+fn summarize(manifests: &[Manifest], lockfiles: &[Lockfile], errors: &[DepError]) -> DepSummary {
     let mut by_ecosystem: BTreeMap<Ecosystem, EcosystemSummary> = BTreeMap::new();
-    let mut counted_lockfiles: BTreeSet<(Ecosystem, &str)> = BTreeSet::new();
+    let empty = |ecosystem| EcosystemSummary {
+        ecosystem,
+        manifests: 0,
+        declared: 0,
+        exact: 0,
+        range: 0,
+        any: 0,
+        locked: 0,
+        unpinned_without_lock: 0,
+        locked_packages: 0,
+        duplicates: 0,
+    };
     for manifest in manifests {
         let total = by_ecosystem
             .entry(manifest.ecosystem)
-            .or_insert_with(|| EcosystemSummary {
-                ecosystem: manifest.ecosystem,
-                manifests: 0,
-                declared: 0,
-                exact: 0,
-                range: 0,
-                any: 0,
-                locked: 0,
-                unpinned_without_lock: 0,
-                locked_packages: 0,
-                duplicates: 0,
-            });
+            .or_insert_with(|| empty(manifest.ecosystem));
         total.manifests += 1;
         total.declared += manifest.declared.len() as u64;
-        // Varios manifiestos de un mismo *workspace* comparten el lockfile: sus paquetes
-        // y duplicados se cuentan una vez.
-        let first_use = manifest
-            .lockfile
-            .as_deref()
-            .is_none_or(|lockfile| counted_lockfiles.insert((manifest.ecosystem, lockfile)));
-        if first_use {
-            total.locked_packages = total
-                .locked_packages
-                .saturating_add(manifest.locked_packages);
-            total.duplicates += manifest.duplicates.len() as u64;
-        }
         for dependency in &manifest.declared {
             match dependency.pin {
                 Some(Pin::Exact) => total.exact += 1,
@@ -219,6 +224,13 @@ fn summarize(manifests: &[Manifest], errors: &[DepError]) -> DepSummary {
                 total.unpinned_without_lock += 1;
             }
         }
+    }
+    for lockfile in lockfiles {
+        let total = by_ecosystem
+            .entry(lockfile.ecosystem)
+            .or_insert_with(|| empty(lockfile.ecosystem));
+        total.locked_packages = total.locked_packages.saturating_add(lockfile.packages);
+        total.duplicates += lockfile.duplicates.len() as u64;
     }
     DepSummary {
         ecosystems: by_ecosystem.into_values().collect(),
@@ -310,8 +322,20 @@ mod tests {
             partial: false,
             lockfile: None,
             declared,
-            locked_packages: 0,
-            duplicates: Vec::new(),
+        }
+    }
+
+    fn lockfile(path: &str, ecosystem: Ecosystem, packages: u64, duplicates: usize) -> Lockfile {
+        Lockfile {
+            path: path.to_string(),
+            ecosystem,
+            packages,
+            duplicates: (0..duplicates)
+                .map(|i| Duplicate {
+                    name: format!("d{i}"),
+                    versions: vec!["1.0.0".into(), "2.0.0".into()],
+                })
+                .collect(),
         }
     }
 
@@ -336,11 +360,7 @@ mod tests {
                 dep("local", None, None),
             ],
         );
-        rust.locked_packages = 40;
-        rust.duplicates = vec![Duplicate {
-            name: "syn".into(),
-            versions: vec!["1.0.109".into(), "2.0.50".into()],
-        }];
+        rust.lockfile = Some("Cargo.lock".to_string());
         let node = manifest(
             "web/package.json",
             Ecosystem::Node,
@@ -348,6 +368,7 @@ mod tests {
         );
         let report = DependencyReport::new(
             vec![node, rust],
+            vec![lockfile("Cargo.lock", Ecosystem::Rust, 40, 1)],
             vec![error("x", DepErrorReason::Malformed)],
         );
         let [rust, node] = report.summary.ecosystems.as_slice() else {
@@ -371,6 +392,7 @@ mod tests {
             ),
             (Ecosystem::Node, 1, 0, 1)
         );
+        assert_eq!((node.locked_packages, node.duplicates), (0, 0));
         assert_eq!(report.summary.errors, 1);
     }
 
@@ -392,62 +414,52 @@ mod tests {
                 vec![dep("a", Some(Pin::Exact), Some("1.0.0"))],
             );
             manifest.lockfile = Some("Cargo.lock".to_string());
-            manifest.locked_packages = 40;
-            manifest.duplicates = vec![Duplicate {
-                name: "syn".into(),
-                versions: vec!["1.0.0".into(), "2.0.0".into()],
-            }];
             manifest
         };
-        let mut own = manifest("web/package.json", Ecosystem::Node, Vec::new());
-        own.locked_packages = 7;
         let report = DependencyReport::new(
             vec![
                 shared("a/Cargo.toml"),
                 shared("b/Cargo.toml"),
                 shared("c/Cargo.toml"),
-                own,
             ],
+            vec![lockfile("Cargo.lock", Ecosystem::Rust, 40, 2)],
             Vec::new(),
         );
-        // Cada manifiesto conserva lo suyo, pero el resumen cuenta el lockfile una vez.
-        assert!(
-            report
-                .manifests
-                .iter()
-                .filter(|m| m.ecosystem == Ecosystem::Rust)
-                .all(|m| m.locked_packages == 40)
-        );
-        let [rust, node] = report.summary.ecosystems.as_slice() else {
+        let [rust] = report.summary.ecosystems.as_slice() else {
             panic!("{:?}", report.summary);
         };
         assert_eq!((rust.manifests, rust.declared, rust.locked), (3, 3, 3));
-        assert_eq!((rust.locked_packages, rust.duplicates), (40, 1));
-        // Sin lockfile, el manifiesto cuenta los suyos.
-        assert_eq!((node.locked_packages, node.duplicates), (7, 0));
+        assert_eq!((rust.locked_packages, rust.duplicates), (40, 2));
+        assert_eq!(report.lockfiles.len(), 1);
     }
 
     #[test]
-    fn req_13_the_same_lockfile_path_in_two_ecosystems_counts_in_each() {
-        let mut node = manifest("package.json", Ecosystem::Node, Vec::new());
-        node.lockfile = Some("lock".to_string());
-        node.locked_packages = 5;
-        let mut rust = manifest("Cargo.toml", Ecosystem::Rust, Vec::new());
-        rust.lockfile = Some("lock".to_string());
-        rust.locked_packages = 9;
-        let report = DependencyReport::new(vec![node, rust], Vec::new());
+    fn req_13_each_lockfile_counts_in_the_ecosystem_it_belongs_to() {
+        let report = DependencyReport::new(
+            vec![
+                manifest("package.json", Ecosystem::Node, Vec::new()),
+                manifest("Cargo.toml", Ecosystem::Rust, Vec::new()),
+            ],
+            vec![
+                lockfile("lock", Ecosystem::Node, 5, 1),
+                lockfile("lock", Ecosystem::Rust, 9, 0),
+            ],
+            Vec::new(),
+        );
         let totals: Vec<_> = report
             .summary
             .ecosystems
             .iter()
-            .map(|e| e.locked_packages)
+            .map(|e| (e.locked_packages, e.duplicates))
             .collect();
-        assert_eq!(totals, [9, 5]);
+        assert_eq!(totals, [(9, 0), (5, 1)]);
+        let ecosystems: Vec<_> = report.lockfiles.iter().map(|l| l.ecosystem).collect();
+        assert_eq!(ecosystems, [Ecosystem::Rust, Ecosystem::Node]);
     }
 
     #[test]
     fn req_13_an_empty_report_has_no_ecosystems() {
-        let report = DependencyReport::new(Vec::new(), Vec::new());
+        let report = DependencyReport::new(Vec::new(), Vec::new(), Vec::new());
         assert!(report.summary.ecosystems.is_empty());
         assert_eq!(report.summary.errors, 0);
     }
@@ -503,6 +515,10 @@ mod tests {
                 manifest("a/Cargo.toml", Ecosystem::Rust, Vec::new()),
             ],
             vec![
+                lockfile("z/Cargo.lock", Ecosystem::Rust, 1, 0),
+                lockfile("a/Cargo.lock", Ecosystem::Rust, 1, 0),
+            ],
+            vec![
                 error("z", DepErrorReason::TooLarge),
                 error("m", DepErrorReason::Malformed),
                 error("m", DepErrorReason::Unreadable),
@@ -510,6 +526,8 @@ mod tests {
         );
         let paths: Vec<_> = report.manifests.iter().map(|m| m.path.as_str()).collect();
         assert_eq!(paths, ["a/Cargo.toml", "a/package.json", "b/Cargo.toml"]);
+        let locks: Vec<_> = report.lockfiles.iter().map(|l| l.path.as_str()).collect();
+        assert_eq!(locks, ["a/Cargo.lock", "z/Cargo.lock"]);
         let errors: Vec<_> = report
             .errors
             .iter()
@@ -594,6 +612,16 @@ mod tests {
     }
 
     #[test]
+    fn req_13_a_lockfile_serializes_its_packages_and_duplicates() {
+        let value = serde_json::to_value(lockfile("Cargo.lock", Ecosystem::Rust, 12, 1)).unwrap();
+        assert_eq!(
+            value,
+            json!({"path": "Cargo.lock", "ecosystem": "rust", "packages": 12,
+                   "duplicates": [{"name": "d0", "versions": ["1.0.0", "2.0.0"]}]})
+        );
+    }
+
+    #[test]
     fn req_13_a_manifest_without_lockfile_omits_it() {
         let value = serde_json::to_value(manifest("a", Ecosystem::Rust, Vec::new())).unwrap();
         assert!(value.get("lockfile").is_none());
@@ -633,6 +661,7 @@ mod tests {
                         .iter()
                         .map(|p| manifest(p, Ecosystem::Rust, vec![dep("a", Some(Pin::Any), None)]))
                         .collect(),
+                    Vec::new(),
                     Vec::new(),
                 )
             };

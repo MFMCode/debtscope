@@ -1,0 +1,22 @@
+[package]
+name = "app"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+rand = "=0.8.5"
+renamed = { package = "syn", version = "1" }
+local = { path = "../local" }
+private = { git = "https://user:SENTINELTOKEN123@example.invalid/o/private.git", rev = "0123456789abcdef0123456789abcdef01234567" }
+tracked = { git = "https://example.invalid/o/tracked.git", branch = "main" }
+optional-thing = { version = "2", optional = true }
+
+[dev-dependencies]
+tempfile = "3"
+
+[build-dependencies]
+cc = "1"
+
+[target.'cfg(windows)'.dependencies]
+winapi = "0.3"

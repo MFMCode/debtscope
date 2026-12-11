@@ -1,0 +1,13 @@
+# Dependencias de la aplicación
+--index-url https://user:SENTINELTOKEN123@pypi.invalid/simple
+-r base.txt
+flask==2.3.1 \
+    --hash=sha256:aaaa \
+    --hash=sha256:bbbb
+requests>=2  # versión mínima
+numpy
+black~=23.1
+pkg[extra]==1.0 ; python_version < "3.9"
+foo @ git+https://user:SENTINELTOKEN123@example.invalid/o/foo.git@0123456789abcdef0123456789abcdef01234567
+-e git+https://example.invalid/o/edit.git@main#egg=edit
+bar @ https://example.invalid/bar-1.0-py3-none-any.whl

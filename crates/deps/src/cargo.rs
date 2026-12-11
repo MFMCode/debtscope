@@ -1,6 +1,6 @@
 //! `Cargo.toml` y `Cargo.lock`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use debtscope_core::{DepKind, DepSource, Dependency, Pin};
 use toml::{Table, Value};
@@ -77,11 +77,9 @@ pub fn parse_manifest(text: &str) -> Result<ParsedManifest, ParseError> {
     });
     let mut declared: Vec<Dependency> = Vec::new();
     let mut inherited = Vec::new();
+    let mut seen: HashSet<(DepKind, String)> = HashSet::new();
     for (_, entry) in found {
-        let repeated = declared
-            .iter()
-            .any(|d| d.name == entry.dependency.name && d.kind == entry.dependency.kind);
-        if repeated {
+        if !seen.insert((entry.dependency.kind, entry.dependency.name.clone())) {
             continue;
         }
         if entry.inherits {
