@@ -526,14 +526,14 @@ local = { path = "crates/local" }
 
     #[test]
     fn req_13_a_truncated_manifest_is_malformed_with_its_position_and_no_text() {
-        let secret = "ZXCVBNMASDFGHJKL";
-        let text = format!("[package]\nname = \"{secret}\nversion = \"1\"\n");
+        let canary = "ZXCVBNMASDFGHJKL";
+        let text = format!("[package]\nname = \"{canary}\nversion = \"1\"\n");
         let error = parse_manifest(&text).unwrap_err();
         assert_eq!(error.reason, DepErrorReason::Malformed);
         assert!(matches!(error.line, Some(line) if line >= 2), "{error:?}");
         assert!(error.column.is_some());
-        assert!(!format!("{error:?}").contains(secret));
-        assert!(!format!("{:?}", error.into_dep_error("Cargo.toml")).contains(secret));
+        assert!(!format!("{error:?}").contains(canary));
+        assert!(!format!("{:?}", error.into_dep_error("Cargo.toml")).contains(canary));
     }
 
     #[test]
@@ -654,11 +654,11 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 
     #[test]
     fn req_13_a_broken_lockfile_is_malformed_without_text() {
-        let secret = "QWERTYUIOPASDFGH";
+        let canary = "QWERTYUIOPASDFGH";
         let error =
-            parse_lock(&format!("version = 4\n[[package]]\nname = \"{secret}\n")).unwrap_err();
+            parse_lock(&format!("version = 4\n[[package]]\nname = \"{canary}\n")).unwrap_err();
         assert_eq!(error.reason, DepErrorReason::Malformed);
-        assert!(!format!("{error:?}").contains(secret));
+        assert!(!format!("{error:?}").contains(canary));
         // Un paquete sin versión o con tipos equivocados también.
         assert_eq!(
             parse_lock("[[package]]\nname = \"a\"\n")

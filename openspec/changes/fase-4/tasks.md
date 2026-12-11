@@ -266,6 +266,8 @@ Cambio de modelo que salió de aquí: **los datos de un lockfile (`packages` y `
 - Una línea de más de 16 KiB no se evalúa.
 - Calibración sobre los cuatro repositorios: el número de hallazgos se registra y se revisa; si el ruido es excesivo, se sube el umbral antes de activarla.
 
+**Hecha** (commit de T-22). Calibración: 4 hallazgos en 1 428 archivos (ripgrep 0, tokio 0, este repositorio 0, cargo 4). Dos eran `credential-provider = "cargo:token"` y uno `cache_key = "CARGO_CACHE_RUSTC_INFO"`: falsos positivos que se corrigieron (segmentos `provider` y `cache`, y un valor que es un identificador —palabras sin dígitos separadas por `_ : . -`— no es un secreto). Queda un hallazgo, un token de ejemplo en la documentación de `cargo` (`registries.md`). El ruido es bajo y la regla queda activa.
+
 ## T-23: Verificación del hito 4.2 y punto de control
 
 **Qué.** Matriz REQ-15 → prueba en `verify-report.md`, `docs/implemented-requirements.txt` con REQ-15, revisión de calidad del hito y etiqueta `fase-4.2`.

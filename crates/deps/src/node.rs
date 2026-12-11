@@ -320,13 +320,13 @@ mod tests {
 
     #[test]
     fn req_13_a_package_json_that_is_not_json_is_malformed_with_its_position_and_no_text() {
-        let secret = "ZXCVBNMASDFGHJKL";
-        let text = format!("{{\n  \"name\": \"{secret}\",\n  oops\n}}");
+        let canary = "ZXCVBNMASDFGHJKL";
+        let text = format!("{{\n  \"name\": \"{canary}\",\n  oops\n}}");
         let error = parse_manifest(&text).unwrap_err();
         assert_eq!(error.reason, DepErrorReason::Malformed);
         assert_eq!(error.line, Some(3));
         assert!(error.column.is_some());
-        assert!(!format!("{error:?}").contains(secret));
+        assert!(!format!("{error:?}").contains(canary));
         assert_eq!(
             parse_manifest("").unwrap_err().reason,
             DepErrorReason::Malformed
@@ -621,10 +621,10 @@ mod tests {
 
     #[test]
     fn req_13_a_broken_lockfile_is_malformed_with_no_text() {
-        let secret = "QWERTYUIOPASDFGH";
-        let error = parse_lock(&format!("{{\"packages\": {{\"x\": \"{secret}\" ")).unwrap_err();
+        let canary = "QWERTYUIOPASDFGH";
+        let error = parse_lock(&format!("{{\"packages\": {{\"x\": \"{canary}\" ")).unwrap_err();
         assert_eq!(error.reason, DepErrorReason::Malformed);
-        assert!(!format!("{error:?}").contains(secret));
+        assert!(!format!("{error:?}").contains(canary));
         assert_eq!(
             parse_lock("[]").unwrap_err().reason,
             DepErrorReason::Malformed

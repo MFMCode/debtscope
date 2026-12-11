@@ -772,12 +772,12 @@ pytest = "^7"
 
     #[test]
     fn req_13_a_broken_pyproject_is_malformed_with_its_position_and_no_text() {
-        let secret = "ZXCVBNMASDFGHJKL";
-        let error = parse_pyproject(&format!("[project]\nname = \"{secret}\ndependencies = [\n"))
+        let canary = "ZXCVBNMASDFGHJKL";
+        let error = parse_pyproject(&format!("[project]\nname = \"{canary}\ndependencies = [\n"))
             .unwrap_err();
         assert_eq!(error.reason, DepErrorReason::Malformed);
         assert!(error.line.is_some() && error.column.is_some());
-        assert!(!format!("{error:?}").contains(secret));
+        assert!(!format!("{error:?}").contains(canary));
     }
 
     proptest::proptest! {

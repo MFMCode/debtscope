@@ -785,11 +785,11 @@ let multi = """
 
     #[test]
     fn req_13_a_resolved_file_that_is_not_json_is_malformed_with_position_and_no_text() {
-        let secret = "ZXCVBNMASDFGHJKL";
-        let error = parse_resolved(&format!("{{\"pins\": [\n \"{secret}\" oops")).unwrap_err();
+        let canary = "ZXCVBNMASDFGHJKL";
+        let error = parse_resolved(&format!("{{\"pins\": [\n \"{canary}\" oops")).unwrap_err();
         assert_eq!(error.reason, DepErrorReason::Malformed);
         assert!(error.line.is_some() && error.column.is_some());
-        assert!(!format!("{error:?}").contains(secret));
+        assert!(!format!("{error:?}").contains(canary));
         assert_eq!(
             parse_resolved("").unwrap_err().reason,
             DepErrorReason::Malformed

@@ -470,19 +470,19 @@ importers:
 
     #[test]
     fn req_13_a_broken_yaml_is_malformed_with_its_position_and_no_text() {
-        let secret = "ZXCVBNMASDFGHJKL";
+        let canary = "ZXCVBNMASDFGHJKL";
         let text = format!(
             "lockfileVersion: '9.0'
 importers:
   .:
-    dependencies: [{secret}
+    dependencies: [{canary}
   : bad: bad
 "
         );
         let error = parse_lock(&text).unwrap_err();
         assert_eq!(error.reason, DepErrorReason::Malformed);
         assert!(error.line.is_some() && error.column.is_some());
-        assert!(!format!("{error:?}").contains(secret));
+        assert!(!format!("{error:?}").contains(canary));
     }
 
     #[test]

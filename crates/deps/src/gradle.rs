@@ -489,11 +489,11 @@ kotlin = { id = "org.jetbrains.kotlin.jvm", version = "1.9.0" }
 
     #[test]
     fn req_13_a_broken_catalog_is_malformed_with_its_position_and_no_text() {
-        let secret = "ZXCVBNMASDFGHJKL";
-        let error = parse_catalog(&format!("[libraries]\nx = \"{secret}\ny = [\n")).unwrap_err();
+        let canary = "ZXCVBNMASDFGHJKL";
+        let error = parse_catalog(&format!("[libraries]\nx = \"{canary}\ny = [\n")).unwrap_err();
         assert_eq!(error.reason, DepErrorReason::Malformed);
         assert!(error.line.is_some() && error.column.is_some());
-        assert!(!format!("{error:?}").contains(secret));
+        assert!(!format!("{error:?}").contains(canary));
     }
 
     #[test]

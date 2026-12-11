@@ -4,6 +4,7 @@ use std::borrow::Cow;
 
 use debtscope_core::{Confidence, Masked, SecretFinding};
 
+use crate::entropy;
 use crate::placeholder::is_placeholder;
 use crate::rules::{PRIVATE_KEY_RULE, RULES, Rule, compiled, private_key_header};
 
@@ -67,6 +68,33 @@ struct KeyBlock {
     masked: Masked,
     first: usize,
     last: usize,
+}
+
+/// La regla de entropía.
+const ENTROPY_RULE: &str = "entropy_secret";
+
+/// Los hallazgos de entropía, en las líneas donde una regla de formato fijo no ha encontrado
+/// ya la clave.
+fn entropy_hits(
+    text: &str,
+    fixed: &[(usize, &'static str, Confidence, Masked)],
+) -> Vec<(usize, &'static str, Confidence, Masked)> {
+    let mut out = Vec::new();
+    for (index, line) in text.lines().enumerate() {
+        let number = index + 1;
+        if fixed.iter().any(|(line, ..)| *line == number) {
+            continue;
+        }
+        for (confidence, length) in entropy::scan_line(line) {
+            out.push((
+                number,
+                ENTROPY_RULE,
+                confidence,
+                Masked::length_only(length),
+            ));
+        }
+    }
+    out
 }
 
 /// Una clave de formato fijo encontrada: dónde está y de qué regla.
@@ -148,6 +176,8 @@ pub fn scan_text(path: &str, text: &str) -> ScanResult {
             masked,
         ));
     }
+
+    found_hits.extend(entropy_hits(text, &found_hits));
 
     let blocks = key_blocks(text, &lines);
     // Un bloque de clave privada es un solo hallazgo: lo que parezca otra clave dentro de él
