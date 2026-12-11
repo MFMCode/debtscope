@@ -11,6 +11,7 @@ use std::collections::BTreeMap;
 
 use debtscope_core::{DepError, DepErrorReason, Dependency};
 
+pub mod assemble;
 pub mod cargo;
 mod location;
 pub mod node;
@@ -136,6 +137,14 @@ pub struct ParsedLock {
 pub enum Parsed {
     Manifest(ParsedManifest),
     Lock(ParsedLock),
+}
+
+/// Un archivo ya leído, con su ruta relativa a la raíz (con `/` como separador).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParsedFile {
+    pub path: String,
+    pub kind: FileKind,
+    pub parsed: Parsed,
 }
 
 /// Lee `text` como un archivo de la clase `kind`.

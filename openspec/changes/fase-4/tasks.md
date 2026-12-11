@@ -88,6 +88,8 @@ Orden de recorte, de primero a último: T-29 y T-30 (`--online`), T-12 y T-13 (G
 - Un manifiesto sin lockfile queda con `lockfile` ausente y sin `resolved`.
 - Un manifiesto cuyo lockfile falló aparece en el informe con sus directas y el error del lockfile en `errors`.
 
+**Hecho.** `deps::assemble(Vec<ParsedFile>, Vec<DepError>) -> DependencyReport` (módulo `assemble.rs`) y el tipo `ParsedFile { path, kind, parsed }`. 20 pruebas (+1 de rendimiento: 3 000 manifiestos y 3 000 lockfiles en 0,2 s) y 2 más en `core::deps`. Mutación de `assemble.rs`: sin supervivientes (22 detectados, 5 no compilables y 3 *timeouts* de bucles infinitos del mutante); la primera pasada mostró que la prioridad entre `package-lock.json` y `pnpm-lock.yaml` era código muerto (el orden por ruta ya la decide), y la quité. Decisiones: (1) **el resumen cuenta cada lockfile una vez** aunque lo compartan varios manifiestos (`core::deps::summarize`): un *workspace* de 40 miembros con 100 paquetes no debe sumar 4 000; cada manifiesto conserva sus propios `locked_packages` y `duplicates`; (2) el manifiesto raíz **virtual** de un *workspace* de Cargo se lista, con el lockfile y sin dependencias propias (las de `[workspace.dependencies]` aparecen en los miembros que las heredan); (3) con `package-lock.json` y `pnpm-lock.yaml` en la misma carpeta se usa el primero; (4) un manifiesto de Rust se resuelve por el **nombre de su paquete** en el lockfile y uno de Node por **su carpeta relativa al lockfile** (`""` la raíz); (5) un lockfile sin manifiesto no se informa.
+
 ## T-08: Entrada hostil y límites
 
 **Qué.** Los límites de la sección 3 del diseño y las pruebas hostiles de cada lector.

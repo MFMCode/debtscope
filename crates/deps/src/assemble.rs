@@ -1,0 +1,701 @@
+//! Une lo que se ha leído de cada archivo: empareja manifiestos y lockfiles, resuelve
+//! las versiones y detecta los duplicados.
+
+use std::collections::BTreeMap;
+
+use debtscope_core::{
+    DepError, DepSource, Dependency, DependencyReport, Ecosystem, Manifest, find_duplicates,
+};
+
+use crate::{FileKind, Parsed, ParsedFile, ParsedLock, ParsedManifest};
+
+fn ecosystem(kind: FileKind) -> Ecosystem {
+    match kind {
+        FileKind::CargoToml | FileKind::CargoLock => Ecosystem::Rust,
+        FileKind::PackageJson | FileKind::PackageLock | FileKind::PnpmLock => Ecosystem::Node,
+        FileKind::RequirementsTxt | FileKind::PyprojectToml => Ecosystem::Python,
+    }
+}
+
+fn is_lock(kind: FileKind) -> bool {
+    matches!(
+        kind,
+        FileKind::CargoLock | FileKind::PackageLock | FileKind::PnpmLock
+    )
+}
+
+/// La carpeta de un archivo, vacía si está en la raíz.
+fn dir_of(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(dir, _)| dir)
+}
+
+/// La carpeta que contiene a `dir`, o `None` si es la raíz.
+fn parent_of(dir: &str) -> Option<&str> {
+    (!dir.is_empty()).then(|| dir.rsplit_once('/').map_or("", |(parent, _)| parent))
+}
+
+/// Lockfiles por ecosistema y carpeta.
+type Locks<'a> = BTreeMap<Ecosystem, BTreeMap<&'a str, (&'a ParsedFile, &'a ParsedLock)>>;
+
+/// Empareja los manifiestos con sus lockfiles, resuelve las versiones y detecta los
+/// duplicados. El resultado no depende del orden de `files`.
+pub fn assemble(mut files: Vec<ParsedFile>, errors: Vec<DepError>) -> DependencyReport {
+    files.sort_by(|a, b| a.path.cmp(&b.path));
+
+    let mut locks: Locks = BTreeMap::new();
+    let mut workspaces: BTreeMap<&str, &ParsedManifest> = BTreeMap::new();
+    for file in &files {
+        match &file.parsed {
+            Parsed::Lock(lock) if is_lock(file.kind) => {
+                // Con `package-lock.json` y `pnpm-lock.yaml` en la misma carpeta se usa el
+                // primero: los archivos van ordenados por ruta y «package» va antes que «pnpm».
+                locks
+                    .entry(ecosystem(file.kind))
+                    .or_default()
+                    .entry(dir_of(&file.path))
+                    .or_insert((file, lock));
+            }
+            Parsed::Manifest(manifest)
+                if file.kind == FileKind::CargoToml && !manifest.workspace.is_empty() =>
+            {
+                workspaces.insert(dir_of(&file.path), manifest);
+            }
+            _ => {}
+        }
+    }
+
+    let manifests = files
+        .iter()
+        .filter(|file| !is_lock(file.kind))
+        .filter_map(|file| match &file.parsed {
+            Parsed::Manifest(manifest) => Some(build(file, manifest, &locks, &workspaces)),
+            Parsed::Lock(_) => None,
+        })
+        .collect();
+    DependencyReport::new(manifests, errors)
+}
+
+fn build(
+    file: &ParsedFile,
+    parsed: &ParsedManifest,
+    locks: &Locks<'_>,
+    workspaces: &BTreeMap<&str, &ParsedManifest>,
+) -> Manifest {
+    let ecosystem = ecosystem(file.kind);
+    let dir = dir_of(&file.path);
+    let mut declared = parsed.declared.clone();
+    if file.kind == FileKind::CargoToml {
+        inherit(&mut declared, &parsed.inherited, dir, workspaces);
+    }
+
+    let nearest = nearest_lock(locks, ecosystem, dir);
+    let mut manifest = Manifest {
+        path: file.path.clone(),
+        ecosystem,
+        partial: false,
+        lockfile: None,
+        declared,
+        locked_packages: 0,
+        duplicates: Vec::new(),
+    };
+    if let Some((lock_dir, lock_file, lock)) = nearest {
+        let project_key = match ecosystem {
+            Ecosystem::Rust => parsed.package.as_deref().unwrap_or(""),
+            _ => dir
+                .strip_prefix(lock_dir)
+                .map_or("", |rest| rest.trim_start_matches('/')),
+        };
+        let project = lock.projects.iter().find(|project| {
+            project.key == project_key && (ecosystem != Ecosystem::Rust || parsed.package.is_some())
+        });
+        for dependency in &mut manifest.declared {
+            if dependency.source != DepSource::Path {
+                dependency.resolved = project
+                    .and_then(|p| p.resolved.get(&dependency.name))
+                    .cloned();
+            }
+        }
+        manifest.lockfile = Some(lock_file.path.clone());
+        manifest.locked_packages = lock.packages.len() as u64;
+        manifest.duplicates = find_duplicates(
+            lock.packages
+                .iter()
+                .map(|package| (package.name.as_str(), package.version.as_str())),
+        );
+    }
+    manifest
+}
+
+/// El lockfile del ecosistema en la carpeta `dir` o en la más cercana por encima, con
+/// la carpeta en la que está (un prefijo de `dir`).
+fn nearest_lock<'a, 'd>(
+    locks: &Locks<'a>,
+    ecosystem: Ecosystem,
+    dir: &'d str,
+) -> Option<(&'d str, &'a ParsedFile, &'a ParsedLock)> {
+    let in_ecosystem = locks.get(&ecosystem)?;
+    let mut current = Some(dir);
+    while let Some(candidate) = current {
+        if let Some((file, lock)) = in_ecosystem.get(candidate) {
+            return Some((candidate, file, lock));
+        }
+        current = parent_of(candidate);
+    }
+    None
+}
+
+/// Las dependencias con `workspace = true` toman requisito, origen y `pin` del
+/// `workspace.dependencies` del manifiesto más cercano que lo tenga (el propio incluido).
+fn inherit(
+    declared: &mut [Dependency],
+    inherited: &[usize],
+    dir: &str,
+    workspaces: &BTreeMap<&str, &ParsedManifest>,
+) {
+    let mut current = Some(dir);
+    let root = loop {
+        let Some(candidate) = current else { return };
+        if let Some(root) = workspaces.get(candidate) {
+            break root;
+        }
+        current = parent_of(candidate);
+    };
+    for &at in inherited {
+        let Some(dependency) = declared.get_mut(at) else {
+            continue;
+        };
+        if let Some(shared) = root.workspace.get(&dependency.name) {
+            dependency.name.clone_from(&shared.name);
+            dependency.requirement.clone_from(&shared.requirement);
+            dependency.source = shared.source;
+            dependency.pin = shared.pin;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{FileKind, parse};
+    use debtscope_core::{
+        DepErrorReason, DepKind, DepSource, Dependency, Ecosystem, Manifest, Pin,
+    };
+
+    fn file(path: &str, text: &str) -> ParsedFile {
+        let kind = crate::classify(path).unwrap_or_else(|| panic!("{path}"));
+        ParsedFile {
+            path: path.to_string(),
+            kind,
+            parsed: parse(kind, text).unwrap_or_else(|e| panic!("{path}: {e:?}")),
+        }
+    }
+
+    fn report(files: Vec<ParsedFile>) -> DependencyReport {
+        assemble(files, Vec::new())
+    }
+
+    fn manifest<'a>(report: &'a DependencyReport, path: &str) -> &'a Manifest {
+        report
+            .manifests
+            .iter()
+            .find(|m| m.path == path)
+            .unwrap_or_else(|| {
+                panic!(
+                    "falta {path}: {:?}",
+                    report.manifests.iter().map(|m| &m.path).collect::<Vec<_>>()
+                )
+            })
+    }
+
+    fn dep<'a>(manifest: &'a Manifest, name: &str) -> &'a Dependency {
+        manifest
+            .declared
+            .iter()
+            .find(|d| d.name == name)
+            .unwrap_or_else(|| panic!("falta {name} en {:?}", manifest.declared))
+    }
+
+    const CARGO_LOCK: &str = r#"
+version = 4
+[[package]]
+name = "app"
+version = "0.1.0"
+dependencies = ["rand", "serde", "syn 1.0.109", "tempfile"]
+[[package]]
+name = "rand"
+version = "0.8.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+[[package]]
+name = "serde"
+version = "1.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+[[package]]
+name = "syn"
+version = "1.0.109"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+[[package]]
+name = "syn"
+version = "2.0.50"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+[[package]]
+name = "tempfile"
+version = "3.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+"#;
+
+    #[test]
+    fn req_13_a_cargo_manifest_is_resolved_with_the_lockfile_next_to_it() {
+        let report = report(vec![
+            file(
+                "Cargo.toml",
+                "[package]\nname = \"app\"\n[dependencies]\nserde = \"1\"\nrand = { version = \"=0.8.5\" }\nlocal = { path = \"../local\" }\nrenamed = { package = \"syn\", version = \"1\" }\nmissing = \"1\"\n[dev-dependencies]\ntempfile = \"3\"\n",
+            ),
+            file("Cargo.lock", CARGO_LOCK),
+        ]);
+        let m = manifest(&report, "Cargo.toml");
+        assert_eq!(
+            (m.ecosystem, m.partial, m.lockfile.as_deref()),
+            (Ecosystem::Rust, false, Some("Cargo.lock"))
+        );
+        assert_eq!(dep(m, "serde").resolved.as_deref(), Some("1.0.1"));
+        assert_eq!(dep(m, "serde").pin, Some(Pin::Range));
+        assert_eq!(dep(m, "rand").resolved.as_deref(), Some("0.8.5"));
+        assert_eq!(dep(m, "tempfile").resolved.as_deref(), Some("3.1.0"));
+        // Una ruta local no se resuelve, y la renombrada se busca con su nombre real.
+        assert_eq!(dep(m, "local").resolved, None);
+        assert_eq!(dep(m, "local").source, DepSource::Path);
+        assert_eq!(dep(m, "syn").resolved.as_deref(), Some("1.0.109"));
+        assert_eq!(dep(m, "missing").resolved, None);
+        assert_eq!(m.locked_packages, 6);
+        assert_eq!(m.duplicates.len(), 1);
+        assert_eq!(
+            (
+                m.duplicates[0].name.as_str(),
+                m.duplicates[0].versions.clone()
+            ),
+            ("syn", vec!["1.0.109".to_string(), "2.0.50".to_string()])
+        );
+        let rust = &report.summary.ecosystems[0];
+        assert_eq!((rust.declared, rust.unpinned_without_lock), (6, 1));
+    }
+
+    #[test]
+    fn req_13_a_manifest_without_a_lockfile_keeps_its_requirements_unresolved() {
+        let report = report(vec![file(
+            "Cargo.toml",
+            "[package]\nname = \"app\"\n[dependencies]\nserde = \"1\"\n",
+        )]);
+        let m = manifest(&report, "Cargo.toml");
+        assert_eq!(
+            (m.lockfile.as_deref(), m.locked_packages, m.duplicates.len()),
+            (None, 0, 0)
+        );
+        assert_eq!(dep(m, "serde").resolved, None);
+        assert_eq!(report.summary.ecosystems[0].unpinned_without_lock, 1);
+    }
+
+    #[test]
+    fn req_13_a_lockfile_without_a_manifest_is_not_reported() {
+        let report = report(vec![file("Cargo.lock", CARGO_LOCK)]);
+        assert!(report.manifests.is_empty() && report.errors.is_empty());
+    }
+
+    #[test]
+    fn req_13_a_manifest_whose_package_is_not_in_the_lockfile_is_left_unresolved() {
+        let report = report(vec![
+            file(
+                "Cargo.toml",
+                "[package]\nname = \"other\"\n[dependencies]\nserde = \"1\"\n",
+            ),
+            file("Cargo.lock", CARGO_LOCK),
+        ]);
+        let m = manifest(&report, "Cargo.toml");
+        assert_eq!(m.lockfile.as_deref(), Some("Cargo.lock"));
+        assert_eq!(dep(m, "serde").resolved, None);
+        assert_eq!(m.locked_packages, 6);
+    }
+
+    const WORKSPACE_LOCK: &str = r#"
+version = 4
+[[package]]
+name = "a"
+version = "0.1.0"
+dependencies = ["rand", "serde"]
+[[package]]
+name = "b"
+version = "0.1.0"
+dependencies = ["serde"]
+[[package]]
+name = "rand"
+version = "0.8.5"
+source = "registry+x"
+[[package]]
+name = "serde"
+version = "1.0.1"
+source = "registry+x"
+"#;
+
+    fn workspace() -> Vec<ParsedFile> {
+        vec![
+            file(
+                "Cargo.toml",
+                "[workspace]\nmembers = [\"a\", \"b\"]\n[workspace.dependencies]\nserde = \"1\"\nrand = { version = \"=0.8.5\" }\nunused = \"2\"\n",
+            ),
+            file(
+                "a/Cargo.toml",
+                "[package]\nname = \"a\"\n[dependencies]\nserde = { workspace = true }\nown = \"3\"\n[dev-dependencies]\nrand = { workspace = true }\n",
+            ),
+            file(
+                "b/Cargo.toml",
+                "[package]\nname = \"b\"\n[dependencies]\nserde = { workspace = true, optional = true }\n",
+            ),
+            file("Cargo.lock", WORKSPACE_LOCK),
+        ]
+    }
+
+    #[test]
+    fn req_13_workspace_members_inherit_requirements_and_resolve_with_the_root_lockfile() {
+        let report = report(workspace());
+        let a = manifest(&report, "a/Cargo.toml");
+        let serde = dep(a, "serde");
+        assert_eq!(
+            (
+                serde.requirement.as_deref(),
+                serde.pin,
+                serde.source,
+                serde.resolved.as_deref()
+            ),
+            (
+                Some("1"),
+                Some(Pin::Range),
+                DepSource::Registry,
+                Some("1.0.1")
+            )
+        );
+        let rand = dep(a, "rand");
+        assert_eq!(
+            (rand.kind, rand.pin, rand.resolved.as_deref()),
+            (DepKind::Dev, Some(Pin::Exact), Some("0.8.5"))
+        );
+        assert_eq!(dep(a, "own").resolved, None);
+        let b = manifest(&report, "b/Cargo.toml");
+        assert_eq!(dep(b, "serde").kind, DepKind::Optional);
+        assert_eq!(dep(b, "serde").resolved.as_deref(), Some("1.0.1"));
+        assert_eq!(a.lockfile.as_deref(), Some("Cargo.lock"));
+        assert_eq!(b.lockfile.as_deref(), Some("Cargo.lock"));
+    }
+
+    #[test]
+    fn req_13_a_virtual_workspace_root_has_no_direct_dependencies_of_its_own() {
+        let report = report(workspace());
+        let root = manifest(&report, "Cargo.toml");
+        assert!(root.declared.is_empty());
+        assert_eq!(root.lockfile.as_deref(), Some("Cargo.lock"));
+        // Los tres manifiestos comparten el lockfile: sus paquetes cuentan una vez.
+        let rust = &report.summary.ecosystems[0];
+        assert_eq!((rust.manifests, rust.locked_packages), (3, 4));
+    }
+
+    #[test]
+    fn req_13_an_inherited_dependency_without_a_workspace_root_stays_without_requirement() {
+        let report = report(vec![file(
+            "a/Cargo.toml",
+            "[package]\nname = \"a\"\n[dependencies]\nserde = { workspace = true }\n",
+        )]);
+        let serde = dep(manifest(&report, "a/Cargo.toml"), "serde");
+        assert_eq!(
+            (&serde.requirement, serde.pin, serde.resolved.as_deref()),
+            (&None, None, None)
+        );
+    }
+
+    #[test]
+    fn req_13_a_root_package_inherits_from_its_own_workspace_table() {
+        let report = report(vec![file(
+            "Cargo.toml",
+            "[package]\nname = \"root\"\n[workspace.dependencies]\nserde = \"1\"\n[dependencies]\nserde = { workspace = true }\n",
+        )]);
+        let serde = dep(manifest(&report, "Cargo.toml"), "serde");
+        assert_eq!(
+            (serde.requirement.as_deref(), serde.pin),
+            (Some("1"), Some(Pin::Range))
+        );
+    }
+
+    const NPM_LOCK: &str = r#"{"lockfileVersion": 3, "packages": {
+      "": {"dependencies": {"react": "^18"}, "devDependencies": {"jest": "^29"}},
+      "node_modules/react": {"version": "18.2.0"},
+      "node_modules/jest": {"version": "29.0.0"},
+      "node_modules/semver": {"version": "7.5.0"},
+      "node_modules/jest/node_modules/semver": {"version": "5.7.2"},
+      "packages/web": {"name": "web", "dependencies": {"react": "^17"}},
+      "packages/web/node_modules/react": {"version": "17.0.2"}
+    }}"#;
+
+    #[test]
+    fn req_13_node_manifests_are_resolved_by_their_folder_in_the_lockfile() {
+        let report = report(vec![
+            file(
+                "package.json",
+                r#"{"name": "root", "dependencies": {"react": "^18"}, "devDependencies": {"jest": "^29"}}"#,
+            ),
+            file(
+                "packages/web/package.json",
+                r#"{"name": "web", "dependencies": {"react": "^17"}}"#,
+            ),
+            file("package-lock.json", NPM_LOCK),
+        ]);
+        let root = manifest(&report, "package.json");
+        assert_eq!(dep(root, "react").resolved.as_deref(), Some("18.2.0"));
+        assert_eq!(dep(root, "jest").resolved.as_deref(), Some("29.0.0"));
+        let web = manifest(&report, "packages/web/package.json");
+        assert_eq!(dep(web, "react").resolved.as_deref(), Some("17.0.2"));
+        assert_eq!(web.lockfile.as_deref(), Some("package-lock.json"));
+        assert_eq!(root.locked_packages, 5);
+        assert_eq!(root.duplicates.len(), 2);
+        let names: Vec<_> = root.duplicates.iter().map(|d| d.name.as_str()).collect();
+        assert_eq!(names, ["react", "semver"]);
+        let node = &report.summary.ecosystems[0];
+        assert_eq!(
+            (node.manifests, node.locked_packages, node.duplicates),
+            (2, 5, 2)
+        );
+    }
+
+    #[test]
+    fn req_13_a_node_manifest_with_a_lockfile_in_a_parent_folder_finds_it() {
+        let report = report(vec![
+            file(
+                "apps/web/package.json",
+                r#"{"dependencies": {"react": "^18"}}"#,
+            ),
+            file(
+                "package-lock.json",
+                r#"{"lockfileVersion": 3, "packages": {"": {}, "node_modules/react": {"version": "18.2.0"}}}"#,
+            ),
+        ]);
+        let m = manifest(&report, "apps/web/package.json");
+        assert_eq!(m.lockfile.as_deref(), Some("package-lock.json"));
+        // El lockfile no conoce esa carpeta como proyecto: sin versión resuelta.
+        assert_eq!(dep(m, "react").resolved, None);
+    }
+
+    #[test]
+    fn req_13_the_closest_lockfile_wins_over_one_further_up() {
+        let near = r#"{"lockfileVersion": 3, "packages": {"": {"dependencies": {"a": "*"}}, "node_modules/a": {"version": "2.0.0"}}}"#;
+        let far = r#"{"lockfileVersion": 3, "packages": {"": {"dependencies": {"a": "*"}}, "node_modules/a": {"version": "1.0.0"}}}"#;
+        let report = report(vec![
+            file("package-lock.json", far),
+            file("app/package-lock.json", near),
+            file("app/package.json", r#"{"dependencies": {"a": "*"}}"#),
+            file("other/package.json", r#"{"dependencies": {"a": "*"}}"#),
+        ]);
+        assert_eq!(
+            manifest(&report, "app/package.json").lockfile.as_deref(),
+            Some("app/package-lock.json")
+        );
+        assert_eq!(
+            dep(manifest(&report, "app/package.json"), "a")
+                .resolved
+                .as_deref(),
+            Some("2.0.0")
+        );
+        assert_eq!(
+            manifest(&report, "other/package.json").lockfile.as_deref(),
+            Some("package-lock.json")
+        );
+    }
+
+    #[test]
+    fn req_13_a_pnpm_lockfile_resolves_by_importer() {
+        let pnpm = "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      react:\n        specifier: ^18\n        version: 18.2.0\n  packages/web:\n    dependencies:\n      react:\n        specifier: ^17\n        version: 17.0.2\npackages:\n  react@17.0.2:\n    resolution: {}\n  react@18.2.0:\n    resolution: {}\n";
+        let report = report(vec![
+            file("package.json", r#"{"dependencies": {"react": "^18"}}"#),
+            file(
+                "packages/web/package.json",
+                r#"{"dependencies": {"react": "^17"}}"#,
+            ),
+            file("pnpm-lock.yaml", pnpm),
+        ]);
+        assert_eq!(
+            dep(manifest(&report, "package.json"), "react")
+                .resolved
+                .as_deref(),
+            Some("18.2.0")
+        );
+        let web = manifest(&report, "packages/web/package.json");
+        assert_eq!(dep(web, "react").resolved.as_deref(), Some("17.0.2"));
+        assert_eq!(web.lockfile.as_deref(), Some("pnpm-lock.yaml"));
+        assert_eq!(web.duplicates[0].name, "react");
+    }
+
+    #[test]
+    fn req_13_when_npm_and_pnpm_lockfiles_share_a_folder_the_npm_one_is_used() {
+        let report = report(vec![
+            file("package.json", r#"{"dependencies": {"a": "*"}}"#),
+            file(
+                "package-lock.json",
+                r#"{"lockfileVersion": 3, "packages": {"": {"dependencies": {"a": "*"}}, "node_modules/a": {"version": "1.0.0"}}}"#,
+            ),
+            file(
+                "pnpm-lock.yaml",
+                "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      a:\n        specifier: '*'\n        version: 2.0.0\n",
+            ),
+        ]);
+        let m = manifest(&report, "package.json");
+        assert_eq!(m.lockfile.as_deref(), Some("package-lock.json"));
+        assert_eq!(dep(m, "a").resolved.as_deref(), Some("1.0.0"));
+    }
+
+    #[test]
+    fn req_13_a_cargo_lockfile_is_never_used_for_node_and_the_other_way_round() {
+        let report = report(vec![
+            file("package.json", r#"{"dependencies": {"a": "*"}}"#),
+            file("Cargo.lock", CARGO_LOCK),
+            file("Cargo.toml", "[package]\nname = \"app\"\n"),
+            file(
+                "package-lock.json",
+                r#"{"lockfileVersion": 3, "packages": {}}"#,
+            ),
+        ]);
+        assert_eq!(
+            manifest(&report, "package.json").lockfile.as_deref(),
+            Some("package-lock.json")
+        );
+        assert_eq!(
+            manifest(&report, "Cargo.toml").lockfile.as_deref(),
+            Some("Cargo.lock")
+        );
+    }
+
+    #[test]
+    fn req_13_python_manifests_keep_the_version_they_pin_and_have_no_lockfile() {
+        let report = report(vec![
+            file("requirements.txt", "flask==2.3.1\nrequests>=2\n"),
+            file(
+                "pyproject.toml",
+                "[project]\nname = \"p\"\ndependencies = [\"numpy==1.0\"]\n",
+            ),
+        ]);
+        let req = manifest(&report, "requirements.txt");
+        assert_eq!(
+            (req.ecosystem, req.lockfile.as_deref(), req.locked_packages),
+            (Ecosystem::Python, None, 0)
+        );
+        assert_eq!(dep(req, "flask").resolved.as_deref(), Some("2.3.1"));
+        assert_eq!(dep(req, "requests").resolved, None);
+        assert_eq!(
+            dep(manifest(&report, "pyproject.toml"), "numpy")
+                .resolved
+                .as_deref(),
+            Some("1.0")
+        );
+        assert_eq!(report.summary.ecosystems[0].unpinned_without_lock, 1);
+    }
+
+    #[test]
+    fn req_13_the_errors_are_kept_and_sorted_with_the_manifests() {
+        let errors = vec![
+            DepError {
+                path: "z/package.json".into(),
+                reason: DepErrorReason::Malformed,
+                detail: None,
+            },
+            DepError {
+                path: "a/Cargo.toml".into(),
+                reason: DepErrorReason::TooLarge,
+                detail: None,
+            },
+        ];
+        let report = assemble(
+            vec![file("Cargo.toml", "[package]\nname = \"x\"\n")],
+            errors,
+        );
+        let paths: Vec<_> = report.errors.iter().map(|e| e.path.as_str()).collect();
+        assert_eq!(paths, ["a/Cargo.toml", "z/package.json"]);
+        assert_eq!(report.summary.errors, 2);
+        assert_eq!(report.manifests.len(), 1);
+    }
+
+    #[test]
+    fn req_13_a_manifest_whose_lockfile_failed_is_reported_without_a_lockfile() {
+        let errors = vec![DepError {
+            path: "package-lock.json".into(),
+            reason: DepErrorReason::Malformed,
+            detail: Some("line 1, column 1".into()),
+        }];
+        let report = assemble(
+            vec![file("package.json", r#"{"dependencies": {"a": "^1"}}"#)],
+            errors,
+        );
+        let m = manifest(&report, "package.json");
+        assert_eq!((m.lockfile.as_deref(), m.declared.len()), (None, 1));
+        assert_eq!(report.errors.len(), 1);
+    }
+
+    #[test]
+    fn req_13_the_report_does_not_depend_on_the_order_of_the_files() {
+        let mut files = workspace();
+        files.push(file("requirements.txt", "flask==2.3.1\n"));
+        files.push(file("package.json", r#"{"dependencies": {"a": "*"}}"#));
+        files.push(file("package-lock.json", r#"{"lockfileVersion": 3, "packages": {"": {"dependencies": {"a": "*"}}, "node_modules/a": {"version": "1.0.0"}}}"#));
+        let forward = assemble(files.clone(), Vec::new());
+        files.reverse();
+        assert_eq!(forward, assemble(files.clone(), Vec::new()));
+        files.rotate_left(3);
+        assert_eq!(forward, assemble(files, Vec::new()));
+    }
+
+    #[test]
+    fn req_13_thousands_of_manifests_and_lockfiles_are_assembled_quickly() {
+        let mut files = Vec::new();
+        for i in 0..3_000 {
+            files.push(file(
+                &format!("crates/c{i}/Cargo.toml"),
+                &format!("[package]\nname = \"c{i}\"\n[dependencies]\nserde = \"1\"\n"),
+            ));
+            files.push(file(&format!("crates/c{i}/Cargo.lock"), &format!("[[package]]\nname = \"c{i}\"\nversion = \"1.0.0\"\ndependencies = [\"serde\"]\n[[package]]\nname = \"serde\"\nversion = \"1.0.1\"\nsource = \"x\"\n")));
+            files.push(file(
+                &format!("web/w{i}/package.json"),
+                r#"{"dependencies": {"a": "*"}}"#,
+            ));
+        }
+        files.push(file("package-lock.json", r#"{"lockfileVersion": 3, "packages": {"": {}, "node_modules/a": {"version": "1.0.0"}}}"#));
+        let started = std::time::Instant::now();
+        let report = assemble(files, Vec::new());
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(5),
+            "{:?}",
+            started.elapsed()
+        );
+        assert_eq!(report.manifests.len(), 6_000);
+    }
+
+    #[test]
+    fn req_13_a_file_whose_content_does_not_match_its_kind_is_ignored() {
+        let lock_as_manifest = ParsedFile {
+            path: "Cargo.toml".to_string(),
+            kind: FileKind::CargoToml,
+            parsed: parse(
+                FileKind::CargoLock,
+                "[[package]]\nname = \"x\"\nversion = \"1.0.0\"\n",
+            )
+            .unwrap(),
+        };
+        let manifest_as_lock = ParsedFile {
+            path: "b/Cargo.lock".to_string(),
+            kind: FileKind::CargoLock,
+            parsed: parse(FileKind::CargoToml, "[package]\nname = \"x\"\n").unwrap(),
+        };
+        let report = report(vec![
+            lock_as_manifest,
+            manifest_as_lock,
+            file("a/Cargo.toml", "[package]\nname = \"a\"\n"),
+            file("b/Cargo.toml", "[package]\nname = \"b\"\n"),
+        ]);
+        // Ni la «Cargo.toml» que es un lockfile hace de manifiesto o de lockfile de `a`.
+        assert_eq!(report.manifests.len(), 2);
+        assert_eq!(manifest(&report, "a/Cargo.toml").lockfile, None);
+        assert_eq!(manifest(&report, "b/Cargo.toml").lockfile, None);
+    }
+}

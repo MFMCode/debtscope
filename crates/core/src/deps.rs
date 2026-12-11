@@ -4,7 +4,7 @@
 //! resultado, que es puro y no depende de ningún formato.
 
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 
@@ -175,6 +175,7 @@ impl DependencyReport {
 
 fn summarize(manifests: &[Manifest], errors: &[DepError]) -> DepSummary {
     let mut by_ecosystem: BTreeMap<Ecosystem, EcosystemSummary> = BTreeMap::new();
+    let mut counted_lockfiles: BTreeSet<(Ecosystem, &str)> = BTreeSet::new();
     for manifest in manifests {
         let total = by_ecosystem
             .entry(manifest.ecosystem)
@@ -192,10 +193,18 @@ fn summarize(manifests: &[Manifest], errors: &[DepError]) -> DepSummary {
             });
         total.manifests += 1;
         total.declared += manifest.declared.len() as u64;
-        total.locked_packages = total
-            .locked_packages
-            .saturating_add(manifest.locked_packages);
-        total.duplicates += manifest.duplicates.len() as u64;
+        // Varios manifiestos de un mismo *workspace* comparten el lockfile: sus paquetes
+        // y duplicados se cuentan una vez.
+        let first_use = manifest
+            .lockfile
+            .as_deref()
+            .is_none_or(|lockfile| counted_lockfiles.insert((manifest.ecosystem, lockfile)));
+        if first_use {
+            total.locked_packages = total
+                .locked_packages
+                .saturating_add(manifest.locked_packages);
+            total.duplicates += manifest.duplicates.len() as u64;
+        }
         for dependency in &manifest.declared {
             match dependency.pin {
                 Some(Pin::Exact) => total.exact += 1,
@@ -372,6 +381,68 @@ mod tests {
         assert!(!dep("a", Some(Pin::Range), Some("1.0.0")).is_unpinned_without_lock());
         assert!(!dep("a", Some(Pin::Exact), None).is_unpinned_without_lock());
         assert!(!dep("a", None, None).is_unpinned_without_lock());
+    }
+
+    #[test]
+    fn req_13_a_lockfile_shared_by_several_manifests_counts_once_in_the_summary() {
+        let shared = |path: &str| {
+            let mut manifest = manifest(
+                path,
+                Ecosystem::Rust,
+                vec![dep("a", Some(Pin::Exact), Some("1.0.0"))],
+            );
+            manifest.lockfile = Some("Cargo.lock".to_string());
+            manifest.locked_packages = 40;
+            manifest.duplicates = vec![Duplicate {
+                name: "syn".into(),
+                versions: vec!["1.0.0".into(), "2.0.0".into()],
+            }];
+            manifest
+        };
+        let mut own = manifest("web/package.json", Ecosystem::Node, Vec::new());
+        own.locked_packages = 7;
+        let report = DependencyReport::new(
+            vec![
+                shared("a/Cargo.toml"),
+                shared("b/Cargo.toml"),
+                shared("c/Cargo.toml"),
+                own,
+            ],
+            Vec::new(),
+        );
+        // Cada manifiesto conserva lo suyo, pero el resumen cuenta el lockfile una vez.
+        assert!(
+            report
+                .manifests
+                .iter()
+                .filter(|m| m.ecosystem == Ecosystem::Rust)
+                .all(|m| m.locked_packages == 40)
+        );
+        let [rust, node] = report.summary.ecosystems.as_slice() else {
+            panic!("{:?}", report.summary);
+        };
+        assert_eq!((rust.manifests, rust.declared, rust.locked), (3, 3, 3));
+        assert_eq!((rust.locked_packages, rust.duplicates), (40, 1));
+        // Sin lockfile, el manifiesto cuenta los suyos.
+        assert_eq!((node.locked_packages, node.duplicates), (7, 0));
+    }
+
+    #[test]
+    fn req_13_the_same_lockfile_path_in_two_ecosystems_counts_in_each() {
+        let mut node = manifest("package.json", Ecosystem::Node, Vec::new());
+        node.lockfile = Some("lock".to_string());
+        node.locked_packages = 5;
+        let mut rust = manifest("Cargo.toml", Ecosystem::Rust, Vec::new());
+        rust.lockfile = Some("lock".to_string());
+        rust.locked_packages = 9;
+        let report = DependencyReport::new(vec![node, rust], Vec::new());
+        let totals: Vec<_> = report
+            .summary
+            .ecosystems
+            .iter()
+            .map(|e| e.locked_packages)
+            .collect();
+        assert_eq!(totals, [9, 5]);
     }
 
     #[test]
