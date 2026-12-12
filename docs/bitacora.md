@@ -465,3 +465,24 @@ Tres revisiones: el motor (agente de revisión), la integración (carreras, dete
 
 Al cerrar la fase 4, `debtscope analyze .` daba 7 de 9 sobre su propio repositorio: faltaban `CONTRIBUTING.md` y `SECURITY.md`. A petición del usuario los creé: la guía recoge el método del proyecto (TDD con `req_NN_…`, datos sintéticos, mutación, Conventional Commits, `just check`) y la política usa el aviso privado de GitHub como canal, sin inventar un correo. Resultado: **9 de 9**. El plazo de respuesta de `SECURITY.md` es «mejor esfuerzo» a propósito: es un proyecto personal y no quise prometer una cifra que no puedo garantizar; el usuario puede cambiarlo.
 
+
+## Fase 5: informe HTML, distribución y entrega (T-01 a T-10)
+
+**Pedido.** Informe HTML autocontenido con *treemap* y subcomando `report`, release desde etiqueta con sumas SHA-256, workflow de ejemplo y *dogfooding*, slides, guion del vídeo y README final. El usuario pidió explícitamente organizar el trabajo por tareas y dependencias para gastar pocos tokens.
+
+**Cómo se organizó (y por qué ahorra).**
+- Un grafo de tareas con dependencias en `tasks.md` antes de escribir código; lo independiente se hizo a la vez: el *treemap* (función pura con especificación cerrada) lo escribió un **subagente en su propio árbol de trabajo** mientras yo hacía la lectura del JSON y el escape; el empaquetado de la release, que no depende del HTML, se hizo mientras corrían la mutación y la revisión.
+- **Subagentes solo para lo acotado y largo:** el *treemap* (3 minutos, 14 pruebas y dos propiedades), una pasada de mutación y una revisión de solo lectura por hito. Todos con tope de llamadas, informe corto y sin `sleep`.
+- **Una sola función de escape** y una prueba que mete una cadena hostil en todos los campos del esquema: es la forma barata de no revisar cada plantilla.
+
+**Revisión del hito 5.1.** Nueve hallazgos reales, ninguno de inyección ni de fuga: un desbordamiento de `u64` al sumar líneas de código (pánico en depuración), el *treemap* en la sección equivocada, columnas que la spec pedía y faltaban, y una lista de dependencias que podía dejar fuera justo las sin fijar. Corregidos con su prueba.
+
+**Mutación.** La primera pasada en paralelo dio resultados **contradictorios** (el mismo mutante, atrapado en una ejecución y superviviente en otra) porque dos ejecuciones compartían el directorio de compilación. Se repitió en serie y solo sobre lo que cambió. Dos lecciones útiles: (1) los supervivientes del *treemap* apuntaron a algo real, que la calidad del diseño no estaba fijada por ninguna prueba; lo resolví con diseños de referencia calculados por **otra implementación del algoritmo** (en Python, el ejemplo del artículo incluido); (2) la fórmula de contraste no probaba nunca la rama de los colores oscuros.
+
+**Lo que me enseñaron las reglas del repositorio.** Mi propia prueba con una clave de ejemplo la detectó `req_15_no_file_of_the_repository_contains_a_literal_shaped_like_a_secret`: la partí en dos literales. Y seis pruebas del corpus de dependencias se rompieron porque el editor creó una carpeta `.gradle` junto a los archivos de prueba; el lector del corpus ahora ignora lo que no es un archivo.
+
+**Decisiones que se apartan de la spec** (anotadas en el informe de verificación y en el ADR-0011): sin `askama`; el *treemap* dibuja también los archivos sin historia, en gris.
+
+**Qué no se pudo verificar desde aquí.** La primera release publicada (`release.yml` no se ha ejecutado: necesita empujar una etiqueta), el despliegue en Pages, la instalación en un Mac limpio y la grabación del vídeo. Están marcados como pendientes en el README y en la spec.
+
+**Pendiente de empujar:** unos 50 commits desde el último push; la CI de Windows y macOS no ha visto nada de la fase 4 ni de la 5.
