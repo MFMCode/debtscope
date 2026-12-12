@@ -95,16 +95,16 @@ Files are grouped by top-level folder. The letter and pattern of each rectangle 
     out
 }
 
-/// La leyenda de los cuadrantes, en HTML: nombre y letra, nunca solo color.
+/// La leyenda de los cuadrantes, en HTML: nombre y letra, nunca solo color. Usa los patrones
+/// definidos en el SVG del *treemap*, que debe ir antes en el documento.
 pub fn legend() -> String {
     let mut out = String::from("<ul class=\"legend\">");
     for q in QUADRANTS {
         let _ = write!(
             out,
-            "<li><svg width=\"24\" height=\"16\" role=\"img\" aria-label=\"{name}\"><defs>{pattern}</defs>\
+            "<li><svg width=\"24\" height=\"16\" role=\"img\" aria-label=\"{name}\">\
 <rect width=\"24\" height=\"16\" fill=\"url(#{id})\" stroke=\"{ink}\"/></svg> <b>{letter}</b> {name}</li>",
             name = q.name,
-            pattern = pattern(q.id, q.fill, q.ink),
             id = format_args!("p-{}", q.id),
             ink = q.ink,
             letter = q.letter,
