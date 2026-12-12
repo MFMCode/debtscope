@@ -106,7 +106,7 @@ a{{color:{BAR_FILL}}}\
 table{{border-collapse:collapse;width:100%;margin:.5rem 0 1rem;font-size:.95rem}}\
 caption{{text-align:left;font-weight:600;padding:.25rem 0;color:{TEXT}}}\
 th,td{{border:1px solid {RULE};padding:.3rem .55rem;text-align:left;vertical-align:top;overflow-wrap:anywhere}}\
-th{{background:{HEADER_BACKGROUND}}}\
+th{{background:{HEADER_BACKGROUND};white-space:nowrap}}\
 td.num,th.num{{text-align:right;font-variant-numeric:tabular-nums}}\
 .bar{{display:inline-block;width:8rem;height:.75rem;background:{BAR_TRACK};border:1px solid {RULE};vertical-align:middle;margin-right:.5rem}}\
 .bar>span{{display:block;height:100%;background:{BAR_FILL}}}\
@@ -117,13 +117,16 @@ td.num,th.num{{text-align:right;font-variant-numeric:tabular-nums}}\
 .cards{{display:flex;flex-wrap:wrap;gap:.75rem;margin:.75rem 0}}\
 .card{{border:1px solid {RULE};padding:.5rem .9rem;min-width:9rem}}\
 .card b{{display:block;font-size:1.4rem}}\
+.scroll{{overflow-x:auto;max-width:100%}}\
+.scroll:focus-visible{{outline:2px solid {BAR_FILL};outline-offset:2px}}\
 details{{margin:.5rem 0}}\
 summary{{cursor:pointer;font-weight:600}}\
 svg{{max-width:100%;height:auto;border:1px solid {RULE}}}\
 svg text{{font:12px system-ui,sans-serif;fill:{TEXT}}}\
 code,.path{{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.9em}}\
 .legend{{display:flex;flex-wrap:wrap;gap:.5rem 1.25rem;padding:0;list-style:none}}\
-@media print{{body{{max-width:none;padding:0}}details>*{{display:block}}}}\
+@media (max-width:48rem){{body{{padding:1rem}}table{{min-width:max-content}}.scroll>svg{{min-width:720px}}}}\
+@media print{{body{{max-width:none;padding:0}}details>*{{display:block}}.scroll{{overflow:visible}}}}\
 "
     )
 }
@@ -201,5 +204,12 @@ mod tests {
         assert!(!css.contains("url(") && !css.contains("@import") && !css.contains("http"));
         assert!(css.contains(TEXT) && css.contains(BAR_FILL));
         assert!(css.contains("@media print"));
+        // Las tablas y el treemap se desplazan en lugar de aplastarse en pantallas estrechas.
+        assert!(css.contains(".scroll{overflow-x:auto"));
+        assert!(
+            css.contains("@media (max-width:48rem)")
+                && css.contains(".scroll>svg{min-width:720px}")
+        );
+        assert!(css.contains("th{background:#eef1f4;white-space:nowrap}"));
     }
 }

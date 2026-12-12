@@ -45,6 +45,15 @@ pub fn render(view: &View, section: &str) -> String {
     format!("<section id=\"{section}\"><h2>{title}</h2>{body}</section>")
 }
 
+/// Un recuadro que se desplaza en horizontal cuando su contenido no cabe; se llega a él con
+/// el teclado (`tabindex`) y tiene nombre para los lectores de pantalla.
+fn scroll_region(label: &str, content: &str) -> String {
+    format!(
+        "<div class=\"scroll\" role=\"region\" aria-label=\"{}\" tabindex=\"0\">{content}</div>",
+        escape(label)
+    )
+}
+
 fn text(value: &str) -> String {
     escape(value).into_owned()
 }
@@ -104,7 +113,10 @@ const fn num(header: &'static str) -> Column {
 
 /// Una tabla con título; las celdas ya vienen en HTML seguro.
 fn table(caption: &str, columns: &[Column], rows: &[Vec<String>]) -> String {
-    let mut out = format!("<table><caption>{caption}</caption><thead><tr>");
+    let mut out = format!(
+        "<div class=\"scroll\" role=\"region\" aria-label=\"{}\" tabindex=\"0\"><table><caption>{caption}</caption><thead><tr>",
+        escape(caption)
+    );
     for c in columns {
         let class = if c.numeric { " class=\"num\"" } else { "" };
         let _ = write!(out, "<th scope=\"col\"{class}>{}</th>", c.header);
@@ -118,7 +130,7 @@ fn table(caption: &str, columns: &[Column], rows: &[Vec<String>]) -> String {
         }
         out.push_str("</tr>");
     }
-    out.push_str("</tbody></table>");
+    out.push_str("</tbody></table></div>");
     out
 }
 
@@ -267,7 +279,7 @@ fn history_unavailable(reason: &str) -> String {
 
 fn hotspots(view: &View) -> String {
     let mut out = String::new();
-    out.push_str(&svg::treemap(view));
+    out.push_str(&scroll_region("Treemap of the code", &svg::treemap(view)));
     out.push_str(&svg::legend());
     out.push_str(&paragraph(
         "muted",

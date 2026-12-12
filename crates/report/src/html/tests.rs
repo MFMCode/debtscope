@@ -48,6 +48,7 @@ const ATTRIBUTES: &[&str] = &[
     "width",
     "height",
     "role",
+    "tabindex",
     "aria-labelledby",
     "aria-label",
     "x",
@@ -419,4 +420,19 @@ fn req_17_a_file_named_like_an_internal_marker_is_just_a_file() {
     let html = render(&value.to_string()).unwrap();
     assert!(!html.contains("smaller files"));
     assert!(html.contains("\\x00other"));
+}
+
+#[test]
+fn req_17_every_table_and_the_treemap_scroll_inside_a_focusable_named_region() {
+    let html = html_of(&full());
+    let tables = html.matches("<table>").count();
+    let regions = html
+        .matches("<div class=\"scroll\" role=\"region\" aria-label=\"")
+        .count();
+    assert_eq!(regions, tables + 1, "una por tabla y otra para el treemap");
+    assert_eq!(html.matches("tabindex=\"0\"").count(), regions);
+    // El treemap va dentro de su recuadro, no suelto.
+    assert!(html.contains("aria-label=\"Treemap of the code\" tabindex=\"0\"><svg viewBox"));
+    // Un recuadro se cierra siempre tras su tabla: las etiquetas están equilibradas.
+    assert_eq!(html.matches("<div").count(), html.matches("</div>").count());
 }

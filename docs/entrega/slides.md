@@ -88,7 +88,7 @@ cli ──► scan ──► structure (tree-sitter)      core: puro, sin E/S
 
 ## 6. Calidad: pruebas contra oráculos
 
-- **1020 pruebas** (`cargo test --workspace --all-features`); cada requisito tiene pruebas `req_NN_…` y una regla comprueba que ninguno se quede sin ellas.
+- **más de 1000 pruebas** (`cargo test --workspace --all-features`); cada requisito tiene pruebas `req_NN_…` y una regla comprueba que ninguno se quede sin ellas.
 - **Oráculos externos**, no solo ejemplos propios:
   - líneas: `tokei` 15.0.0, archivo a archivo, con cada diferencia explicada;
   - historia: `git log --name-only` y dos adaptadores que deben coincidir;

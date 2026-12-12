@@ -20,7 +20,7 @@ Objetivo: enseñar que debtscope responde a «¿por dónde empiezo?» y que el p
 | 2:15–3:30 | `debtscope analyze ./demo --format json > r.json`, `debtscope report r.json -o r.html`, abrir `r.html` | «El JSON es el contrato; el HTML sale de él.» Recorrer el *treemap*: área = líneas, patrón y letra por cuadrante («no depende del color»), pasar el ratón por una celda para ver su `<title>`; abrir un `<details>`. |
 | 3:30–4:15 | Informe HTML del propio debtscope | «Lo aplico a sí mismo: unos 320 archivos y 39 000 líneas.» Enseñar los hotspots propios. Si hay Pages activo, enseñar la URL de la demo. |
 | 4:15–5:15 | Slides 4 y 5; `docs/adr/` en el editor | Arquitectura: `core` puro, puertos con dos implementaciones, JSON como contrato. Dos decisiones: percentil 0,90 y el tipo `Masked`. |
-| 5:15–6:15 | Slides 6 y 7; terminal: `cargo test --workspace` (ya compilado) y un trozo de un informe de mutación | «1020 pruebas, oráculos externos (`tokei`, `git log`, SonarSource, `cargo metadata`), mutación y un revisor independiente por hito.» |
+| 5:15–6:15 | Slides 6 y 7; terminal: `cargo test --workspace` (ya compilado) y un trozo de un informe de mutación | «más de mil pruebas, oráculos externos (`tokei`, `git log`, SonarSource, `cargo metadata`), mutación y un revisor independiente por hito.» |
 | 6:15–7:00 | Slides 9 y 10; abrir `docs/bitacora.md` | «Trabajo con agentes bajo SDD y TDD. Un subagente se atascó y de ahí salieron topes de tiempo. Todo está en la bitácora.» |
 | 7:00–7:30 | Slide 11 y 12 | Limitaciones honestas (secretos solo en el árbol de trabajo; sin firma) y trabajo futuro. Cierre con la URL del repositorio. |
 

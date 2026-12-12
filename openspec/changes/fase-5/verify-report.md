@@ -14,7 +14,7 @@ Fase: informe HTML, distribución y entrega (REQ-17, 20 y 21). Referencias: [`pr
 
 | Comprobación final | Resultado |
 |---|---|
-| Pruebas | **1020 correctas** de Rust (`cargo test --workspace --all-features`), 5 ignoradas (comparativos en vivo) y 8 de Python del script de empaquetado (`just package-test`) |
+| Pruebas | **1021 correctas** de Rust (`cargo test --workspace --all-features`), 5 ignoradas (comparativos en vivo) y 8 de Python del script de empaquetado (`just package-test`) |
 | `clippy -D warnings`, `cargo deny`, `just grammars` (8 entradas), `actionlint` de los cuatro workflows y del ejemplo | Correcto |
 | Nombres de prueba citados en este informe | Todos existen (`just verify-names`) |
 | Revisiones | Una por hito: **14 hallazgos** (9 + 5), corregidos o aceptados con su motivo |
@@ -25,7 +25,7 @@ Fase: informe HTML, distribución y entrega (REQ-17, 20 y 21). Referencias: [`pr
 
 | Comprobación | Resultado |
 |---|---|
-| Pruebas | **1020 correctas** (`cargo test --workspace --all-features`), 5 ignoradas (comparativos en vivo) |
+| Pruebas | **1021 correctas** (`cargo test --workspace --all-features`), 5 ignoradas (comparativos en vivo) |
 | `clippy -D warnings` (todo el espacio de trabajo y todas las características) y `cargo fmt --check` | Correcto |
 | Rendimiento (F5-SC-12) | 20 000 archivos y 5 000 de historia: el HTML se genera en 0,5 s (*debug*) y pesa menos de 8 MiB (`req_17_a_large_report_renders_in_under_5_seconds_and_under_8_mib`) |
 | HTML real (F5-SC-16) | El de este repositorio (316 archivos, 39 154 líneas) se abre en un navegador sin errores; el *treemap* se ve con sus patrones y letras (captura revisada a mano). Pesa 277 KiB |
@@ -72,7 +72,7 @@ Revisión de solo lectura del rango de commits, centrada en inyección, fugas, p
 
 - **W-19.** Cuatro mutantes equivalentes en `treemap::layout`: `count > 0` frente a `count >= 0` (con `count == 0` la comparación con infinito no cambia nada) y tres en los redondeos de la última celda y de la última fila, que dan el mismo resultado salvo por errores de 1e-12.
 - **W-20.** El contraste está comprobado con la fórmula WCAG sobre la paleta, no con una herramienta de accesibilidad externa ni con un lector de pantalla.
-- **W-21.** El HTML se revisó en un solo navegador (el integrado del editor) y a un solo ancho de ventana.
+- **W-21.** *(Revisado el 2026-12-12.)* El HTML solo se había mirado a un ancho de ventana. Al probarlo a 360, 768, 1280 y 1920 px en el navegador integrado del editor (Chromium) apareció un defecto real a 360 px: las tablas de varias columnas se aplastaban hasta una letra por línea (`overflow-wrap:anywhere` sin ancho mínimo) y las etiquetas del *treemap* quedaban de unos 4 px. Corregido: cada tabla y el *treemap* van en un recuadro desplazable en horizontal (`<div class="scroll" role="region" tabindex="0">`, accesible con el teclado), las cabeceras no se parten y, por debajo de 48 rem, las tablas ocupan al menos su contenido y el *treemap* mide como mínimo 720 px (`req_17_every_table_and_the_treemap_scroll_inside_a_focusable_named_region`). Con el cambio no hay desbordamiento horizontal de la página a ningún ancho y a 1280 y 1920 px nada se desplaza. **Sigue sin probarse** en Safari ni Firefox, en un móvil real ni con un lector de pantalla; los *tooltips* `<title>` del *treemap* no se ven al tocar en pantallas táctiles.
 
 # Hito 5.2: distribución y entrega (REQ-20 y 21)
 
@@ -95,7 +95,7 @@ Revisión independiente de solo lectura de scripts, workflows y documentación. 
 4. **Baja (corregido):** la salida de ejemplo del README tenía cifras anteriores; se indica que es la del cierre de la fase 2. Las slides y el guion hablan de «unos 320 archivos».
 5. **Aviso (corregido de forma preventiva):** no estaba garantizado `python3` en `windows-latest` con `shell: bash`; `release.yml` instala Python con `actions/setup-python` y llama a `python`. **Confirmado:** los trabajos de Windows de las dos ejecuciones de `Release` terminaron bien.
 
-El revisor atribuía a este hito un recuento de pruebas distinto; el de 1020 ya incluye las tres de `repo_rules.rs` y se volvió a medir tras las correcciones.
+El revisor atribuía a este hito un recuento de pruebas distinto; el recuento (ahora 1021) ya incluye las tres de `repo_rules.rs` y se volvió a medir tras las correcciones.
 
 ## Verificación tras publicar (2026-12-12)
 
