@@ -275,8 +275,8 @@ REQ-14 (`--online`) no está implementado: se recortó. Los requisitos no funcio
 | Slides | [`docs/entrega/slides.md`](docs/entrega/slides.md) |
 | Guion del vídeo (5–8 min) | [`docs/entrega/guion-video.md`](docs/entrega/guion-video.md) |
 | Vídeo | *Pendiente de grabar* |
-| Demo (informe HTML de este repositorio) | *Pendiente de activar GitHub Pages*: <https://mfmcode.github.io/debtscope/> cuando esté activo |
-| Release con binarios | *Pendiente de publicar la primera etiqueta* (`v0.1.0`) |
+| Demo (informe HTML de este repositorio) | <https://mfmcode.github.io/debtscope/> (publicada por el workflow de *dogfooding* tras cada release) |
+| Release con binarios | [`v0.1.0`](https://github.com/MFMCode/debtscope/releases/tag/v0.1.0): macOS arm64, Linux x86_64 y Windows x86_64, con `SHA256SUMS` |
 
 ## Limitaciones
 

@@ -142,7 +142,7 @@ cli ──► scan ──► structure (tree-sitter)      core: puro, sin E/S
 - Gradle y Swift se leen por patrón: marcados como parciales.
 - El HTML no tiene filtros ni ordenación, y no se ha probado con un lector de pantalla.
 - Binarios sin firmar ni notarizar; rendimiento medido en una sola máquina.
-- La primera release, la demo en Pages y la instalación en un Mac limpio **se verifican al publicar**.
+- La release `v0.1.0` y la demo en Pages están publicadas; falta probar la instalación desde el navegador en un Mac limpio.
 
 ---
 

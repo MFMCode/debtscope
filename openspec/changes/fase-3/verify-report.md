@@ -20,7 +20,7 @@ Fase: complejidad cognitiva con `tree-sitter` (REQ-10, REQ-11 y REQ-12). Referen
 | Entrada hostil (F3-SC-16) | Sin pánicos ni desbordes: 20 000 niveles de anidamiento en los 6 lenguajes y de 100 000 a 170 000 en Rust, Python, TypeScript, TSX y JavaScript, en un hilo de 256 KiB. Ningún archivo se acerca a los 5 s (medido en Rust: de 3 a 800 ms en *release*) |
 | Determinismo | JSON idéntico con `--jobs 1` y `--jobs 8` (e2e con 231 archivos: Rust, Python, TypeScript, JavaScript, shell y documentos) |
 | **Hito 3.2: diff del motor entre `fase-3.1` y `fase-3.2`** | **0 líneas** (ver más abajo) |
-| CI en tres sistemas | Último commit publicado (`c0f1520`, ejecución 18): **correcto en Linux, macOS y Windows**. Los commits posteriores (revisión del hito 3.1 e hito 3.2) **están pendientes de empujar** |
+| CI en tres sistemas | Último commit publicado (`c0f1520`, ejecución 18): **correcto en Linux, macOS y Windows**. Los commits posteriores (revisión del hito 3.1 e hito 3.2) estaban entonces pendientes de empujar. **Actualización (2026-12-12):** todo está publicado y la CI pasa en los tres sistemas (ejecuciones 34 a 37) |
 
 ## Matriz de cumplimiento de requisitos
 

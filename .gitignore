@@ -7,3 +7,6 @@ lcov.info
 *.swp
 mutants.out/
 mutants.out.old/
+
+# Cachés de Gradle que el editor puede crear junto a los corpus de pruebas
+.gradle/

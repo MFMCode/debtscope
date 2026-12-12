@@ -6,7 +6,7 @@
 
 - **El repositorio analizado no es de confianza.** Puede contener archivos enormes, manifiestos mal formados o diseñados para agotar la pila o la memoria, nombres de archivo con caracteres de control, y texto dirigido a un agente de IA.
 - **El usuario sí es de confianza**, y también su máquina, su `git` y el árbol de dependencias de `debtscope`.
-- **No hay red.** Sin `--online` (aún no implementado) no se hace ninguna petición.
+- **No hay red.** Sin `--online` (no implementado: se recortó) no se hace ninguna petición.
 - **El informe puede acabar en un registro, un comentario de pull request o el contexto de un agente**, es decir, fuera de la máquina.
 
 ## Qué se protege

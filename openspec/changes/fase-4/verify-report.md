@@ -33,7 +33,7 @@ Fase: dependencias, secretos e higiene (REQ-13, 15, 16 y 19). Referencias: [`pro
 | Mutación `core::deps` | 32 mutantes: 29 detectados, 3 no compilables, **0 supervivientes** |
 | Oráculos (F4-SC-14) | Coincidencia total en 6 casos (ver abajo) |
 | Rendimiento frente a la fase 3 | Sin coste apreciable en repositorios reales (ver abajo) |
-| CI en tres sistemas | Pendiente de la última ejecución; Windows falló una vez por un test (ruta con `\` dentro de un `package.json`), corregido en `2d2b927` |
+| CI en tres sistemas | Al cerrar la fase estaba pendiente de la última ejecución. Windows falló una vez por un test (ruta con `\` dentro de un `package.json`), corregido en `2d2b927`, y otra por nombres de archivo que Windows no admite (`a0a7d40`). **Actualización (2026-12-12):** la ejecución 33 (`a0a7d40`) falló en los tres sistemas porque ese commit incluyó por error la caché `.gradle/` que el editor había creado junto al corpus de dependencias (16 archivos sin datos personales; se retiró en `909ffa5`); desde la ejecución 34 la CI pasa en Ubuntu, macOS y Windows |
 
 ## Matriz de cumplimiento de REQ-13
 

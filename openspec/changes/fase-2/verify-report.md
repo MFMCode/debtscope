@@ -17,7 +17,7 @@ Fase: historia de Git, hotspots, autores y acoplamiento (REQ-06 a REQ-09, y las 
 | Determinismo | JSON idéntico con `--jobs 1` y `--jobs 8`, también en `cargo` |
 | Revisión de calidad posterior (`docs/bitacora.md`) | 5 defectos corregidos; sin pánicos con fechas extremas, sin carreras, determinista entre `git` y `gix` con `--jobs` aleatorio |
 | Código de producción para Windows | Compila y pasa `clippy -D warnings` con `--target x86_64-pc-windows-msvc` (sin dependencias de desarrollo) |
-| CI en tres sistemas | **Pendiente de empujar**: las pruebas en Windows (`GIT_CONFIG_GLOBAL=NUL`, rutas) solo se pueden ejecutar allí |
+| CI en tres sistemas | Al cerrar la fase estaba pendiente de empujar (las pruebas de Windows solo se pueden ejecutar allí). **Actualización (2026-12-12):** publicada; la CI de GitHub pasa en Ubuntu, macOS y Windows (ejecuciones 34 a 37) |
 
 ## Matriz de cumplimiento de requisitos
 
@@ -77,7 +77,7 @@ Los criterios son los de [`docs/spec.md`](../../../docs/spec.md), sección 4.3.
 
 ## Avisos
 
-- **W-01. CI en Windows sin comprobar.** `GIT_CONFIG_GLOBAL=NUL`, las rutas de `--relative` y `core.hooksPath=NUL` solo se validan al empujar. Las pruebas de configuración hostil y de nombres con tabulador o salto de línea son solo para Unix.
+- **W-01. CI en Windows sin comprobar.** *(Resuelto: desde que se publicó, la CI de GitHub ejecuta estas pruebas en Windows y pasan.)* `GIT_CONFIG_GLOBAL=NUL`, las rutas de `--relative` y `core.hooksPath=NUL` solo se validan al empujar. Las pruebas de configuración hostil y de nombres con tabulador o salto de línea son solo para Unix.
 - **W-02. Complejidad aproximada.** Todos los archivos usan las líneas de código, incluidas las de sus pruebas en el mismo archivo (`#[cfg(test)]`). La fase 3 la sustituye por la estructural.
 - **W-03. Umbral de hotspot.** El valor inicial de la spec (0,75) daba el 15–19 % de hotspots en `cargo`, `ripgrep` y `tokio`; se decidió **0,90** (4–7 %), con `--hotspot-threshold`. Es provisional: se recalibra al cerrar la fase 3 (ADR-0006).
 - **W-04. Rendimiento y memoria.** Medido en una máquina con la caché caliente. **Resuelto en parte** en [`fase-2-mejoras`](../fase-2-mejoras/verify-report.md): la lectura acotada reduce el tiempo de 2,8 s a 1,4 s en `cargo` y de 1,4 s a 0,3 s en `tokio`. Internar las rutas se descarta: la memoria de `cargo` la domina el proceso `git`.

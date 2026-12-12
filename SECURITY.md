@@ -2,7 +2,7 @@
 
 ## Versiones con soporte
 
-`debtscope` está en desarrollo y aún no tiene versión estable: solo se corrige la última versión de la rama `main`.
+`debtscope` está en desarrollo (versión 0.x): solo se corrige la última versión publicada y la rama `main`.
 
 ## Cómo comunicar una vulnerabilidad
 

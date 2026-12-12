@@ -486,3 +486,19 @@ Al cerrar la fase 4, `debtscope analyze .` daba 7 de 9 sobre su propio repositor
 **Qué no se pudo verificar desde aquí.** La primera release publicada (`release.yml` no se ha ejecutado: necesita empujar una etiqueta), el despliegue en Pages, la instalación en un Mac limpio y la grabación del vídeo. Están marcados como pendientes en el README y en la spec.
 
 **Pendiente de empujar:** los 15 commits de la fase 5 desde el último push; su CI en Windows y macOS (y los workflows nuevos) no se ha visto todavía.
+
+## Publicación de la v0.1.0 y estado final (2026-12-12)
+
+Seguimiento de lo que quedó «pendiente de empujar» en los ciclos anteriores (esas entradas se dejan como se escribieron; esta las actualiza).
+
+**Resuelto.** Todo está publicado y la CI pasa en Ubuntu, macOS y Windows (ejecuciones 34 a 37). Los pendientes de la fase 2 (Windows), de la fase 3 (commits sin empujar) y de la fase 4 (últimos commits en macOS y Windows) quedaron cerrados con esas ejecuciones. La release `v0.1.0` está publicada con tres binarios y `SHA256SUMS`, y la demo está en Pages.
+
+**Lo que salió mal al publicar.**
+- **`macos-14`.** El primer intento de `Release` falló solo en macOS: el trabajo con la etiqueta `macos-14` se canceló sin ejecutar ningún paso. La CI ya usaba `macos-latest` sin problema; se cambió y la segunda ejecución publicó. Lección: no se había podido probar el workflow de release sin publicar, y el fallo fue de entorno, no de lógica. El script de empaquetado, que sí se probó en local, no dio ningún problema.
+- **Una etiqueta no se «arregla»:** apunta a un commit, así que hubo que borrar `v0.1.0` y volver a crearla sobre el commit corregido.
+- **Una ejecución de CI se canceló sin empezar** (ejecución 36): estaba en cola detrás de otra de la misma rama. Se relanzó a mano.
+- **Pages.** La opción «Deploy from a branch» no sirve para `actions/deploy-pages`; hay que elegir «GitHub Actions» como origen. Además, el *dogfooding* se lanzaba en cada push a `main`; se cambió a `workflow_run` tras `Release` (una release creada con el `GITHUB_TOKEN` de otro workflow no dispara `release: published`, y el entorno `github-pages` no admite desplegar desde una etiqueta).
+- **Un commit mío arrastró una caché de Gradle.** `a0a7d40` incluyó por error 16 archivos de `crates/deps/tests/corpus/gradle/.gradle/` que el editor había creado (con `git add -A`); la ejecución 33 de la CI falló en los tres sistemas por seis pruebas del corpus de dependencias que leían ese directorio como un archivo. Se retiraron en `909ffa5`, el lector del corpus ya ignora lo que no es un archivo y `.gradle/` está en `.gitignore`. Los archivos no contienen datos personales, pero siguen en el historial. Lección: `git add -A` sin mirar `git status` antes.
+- **Revisión de privacidad.** Se buscaron rutas locales, correos, secretos y archivos sensibles en el árbol, el historial y el informe publicado: nada, salvo datos de prueba inventados (una clave AWS de ejemplo en un commit antiguo y cabeceras de clave privada de las pruebas de robustez).
+
+**Pendiente de verdad** (lo único): grabar el vídeo, probar la instalación desde el navegador en un Mac limpio (cuarentena y `xattr`) y `cargo install --git`, y activar los avisos privados de vulnerabilidades que cita `SECURITY.md`.

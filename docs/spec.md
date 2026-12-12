@@ -496,7 +496,7 @@ Los ADR son inmutables: se reemplazan, no se borran, y se numeran por **orden de
 
 **Hitos de la fase 5**
 - **5.1 Informe HTML (REQ-17):** sin JavaScript ni recursos externos; cadenas hostiles en cada campo de texto del esquema salen inertes (SC-04); el color no es el único canal; 20 000 archivos en menos de 5 s.
-- **5.2 Distribución y entrega (REQ-20 y 21):** `package-release.py` con sumas SHA-256 y tag comprobado contra `Cargo.toml`; `release.yml` y *dogfooding* con sintaxis válida; README, slides y guion del vídeo. **Pendiente de verificar a mano:** la primera release publicada, la instalación en un Mac limpio, la demo en Pages y la grabación del vídeo.
+- **5.2 Distribución y entrega (REQ-20 y 21):** `package-release.py` con sumas SHA-256 y tag comprobado contra `Cargo.toml`; `release.yml` y *dogfooding* con sintaxis válida; README, slides y guion del vídeo. **Verificado tras publicar (2026-12-12):** release `v0.1.0` con tres binarios y `SHA256SUMS`, e instalación por `curl` en macOS arm64; demo publicada en Pages. **Pendiente:** la instalación desde el navegador en un Mac limpio, `cargo install --git` y la grabación del vídeo.
 
 ### Orden de recorte si falta tiempo (de primero a último)
 1. `gix` (queda `git` CLI con doble de pruebas), `--online` y métricas extra.
