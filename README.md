@@ -294,6 +294,7 @@ REQ-14 (`--online`) no está implementado: se recortó. Los requisitos no funcio
 
 ## Documentación
 
+- [Guía del código](docs/guia-del-codigo.md): la estructura del proyecto explicada parte por parte, para quien no conoce Rust
 - [Especificación](docs/spec.md)
 - [ADR-0001: stack y entrega](docs/adr/0001-stack-y-entrega.md)
 - [ADR-0002: arquitectura modular y puertos](docs/adr/0002-arquitectura-modular-y-puertos.md)
