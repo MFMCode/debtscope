@@ -194,6 +194,15 @@ pub(crate) mod fixtures {
     }
 
     /// Informe sin ningún archivo.
+    /// Un informe con todos los bloques llenos: historia, dependencias, secretos e higiene.
+    pub(crate) fn full() -> Report {
+        let mut report = sample_with_history();
+        report.dependencies = sample_with_dependencies().dependencies;
+        report.secrets = sample_with_secrets().secrets;
+        report.hygiene = sample_with_hygiene().hygiene;
+        report
+    }
+
     /// `sample()` con las nueve comprobaciones de higiene: cinco pasan, tres fallan y una no
     /// es aplicable.
     pub(crate) fn sample_with_hygiene() -> Report {
