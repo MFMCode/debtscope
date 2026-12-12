@@ -193,7 +193,6 @@ pub(crate) mod fixtures {
         report
     }
 
-    /// Informe sin ningún archivo.
     /// Un informe con todos los bloques llenos: historia, dependencias, secretos e higiene.
     pub(crate) fn full() -> Report {
         let mut report = sample_with_history();
@@ -352,6 +351,7 @@ pub(crate) mod fixtures {
         report
     }
 
+    /// Informe sin ningún archivo.
     pub(crate) fn empty() -> Report {
         build_report(Vec::new(), tool())
     }

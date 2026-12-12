@@ -2,5 +2,6 @@
 
 pub mod escape;
 pub mod style;
+pub mod svg;
 pub mod treemap;
 pub mod view;
