@@ -46,7 +46,7 @@ Un SVG de 960 × 540 generado en Rust con el algoritmo *squarified*. Una celda p
 ## 4. Workflows de ejemplo (REQ-21)
 
 - `examples/github-workflow.yml`: para terceros; descarga el binario de una versión, ejecuta `analyze --format json`, `report` y sube el HTML como artefacto.
-- `.github/workflows/dogfood.yml`: el repositorio se analiza a sí mismo (compila desde el código, `fetch-depth: 0`), sube el HTML como artefacto y, en `main`, lo publica en GitHub Pages. Sin Pages activo, el trabajo de publicación no hace fallar el workflow.
+- `.github/workflows/dogfood.yml`: el repositorio se analiza a sí mismo (compila desde el código, `fetch-depth: 0`), sube el HTML como artefacto y lo publica en GitHub Pages. Se ejecuta al terminar con éxito `Release` (`workflow_run`, que corre sobre la rama por defecto y por eso puede desplegar en `github-pages`) o a mano, no en cada push. Sin Pages activo, el trabajo de publicación no hace fallar el workflow.
 
 ## 5. Entrega
 

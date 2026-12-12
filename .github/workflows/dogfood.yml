@@ -3,10 +3,17 @@ name: Dogfooding
 # Analiza este mismo repositorio con el binario recién compilado y publica el informe HTML
 # como demo en GitHub Pages. Si Pages no está activado, solo falla (sin bloquear nada) el
 # último trabajo.
+#
+# Se ejecuta al terminar con éxito el workflow Release (es decir, con cada versión) o a mano.
+# No se usa `release: published` porque una release creada con el GITHUB_TOKEN de otro
+# workflow no dispara workflows, ni una etiqueta como disparador porque el entorno
+# `github-pages` solo admite desplegar desde la rama por defecto; `workflow_run` se ejecuta
+# sobre ella.
 
 on:
-  push:
-    branches: [main]
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
@@ -26,12 +33,15 @@ defaults:
 jobs:
   report:
     name: Analizar este repositorio
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
+      # Con `workflow_run`, el código analizado es el de la etiqueta publicada.
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
       - name: Instalar toolchain fijado
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2

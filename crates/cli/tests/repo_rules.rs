@@ -622,6 +622,12 @@ fn req_21_the_example_and_the_dogfooding_workflows_analyze_with_full_history() {
 
     let dogfood = read(&root.join(".github/workflows/dogfood.yml"));
     assert!(dogfood.contains("fetch-depth: 0"));
+    // Solo con cada versión (tras Release) o a mano, no en cada push.
+    let trigger = dogfood.split("\nenv:").next().unwrap();
+    assert!(trigger.contains("workflow_run:") && trigger.contains("workflows: [Release]"));
+    assert!(trigger.contains("workflow_dispatch:"));
+    assert!(!trigger.contains("\n  push:"));
+    assert!(dogfood.contains("github.event.workflow_run.conclusion == 'success'"));
     assert!(dogfood.contains("cargo build --release --locked -p debtscope-cli"));
     assert!(dogfood.contains("debtscope analyze . --format json"));
     assert!(dogfood.contains("debtscope report"));
