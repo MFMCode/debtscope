@@ -315,8 +315,13 @@ fn hotspots(view: &View) -> String {
                     number(hs.complexity_value),
                     text(&hs.complexity_kind)
                 ),
-                format!("{} ({:.0}%)", text(&f.top_author), f.top_share * 100.0),
-                number(f.bus_factor),
+                f.authors.as_ref().map_or_else(
+                    || "-".to_string(),
+                    |a| format!("{} ({:.0}%)", text(&a.top), a.top_share * 100.0),
+                ),
+                f.authors
+                    .as_ref()
+                    .map_or_else(|| "-".to_string(), |a| number(a.bus_factor)),
                 text(&hs.reason),
             ]
         })
@@ -384,15 +389,19 @@ fn authors(view: &View) -> String {
         &[col("Author"), num("Commits"), num("Files")],
         &rows,
     ));
-    let mut files: Vec<_> = h.files.iter().filter(|f| f.bus_factor <= 1).collect();
-    files.sort_by(|a, b| b.commits.cmp(&a.commits).then_with(|| a.path.cmp(&b.path)));
+    let mut files: Vec<_> = h
+        .files
+        .iter()
+        .filter_map(|f| Some((f, f.authors.as_ref().filter(|a| a.bus_factor <= 1)?)))
+        .collect();
+    files.sort_by(|(a, _), (b, _)| b.commits.cmp(&a.commits).then_with(|| a.path.cmp(&b.path)));
     let rows: Vec<Vec<String>> = files
         .iter()
-        .map(|f| {
+        .map(|(f, a)| {
             vec![
                 path(&f.path),
-                text(&f.top_author),
-                format!("{:.0}%", f.top_share * 100.0),
+                text(&a.top),
+                format!("{:.0}%", a.top_share * 100.0),
                 number(f.commits),
             ]
         })
@@ -455,7 +464,7 @@ fn complexity(view: &View) -> String {
                 path(&f.path),
                 number(f.line),
                 number(f.value),
-                number(f.lines),
+                f.lines.map_or_else(|| "-".to_string(), number),
                 number(f.max_nesting),
             ]
         })

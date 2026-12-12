@@ -226,7 +226,8 @@ pub struct TopFunction {
     pub name: String,
     pub line: u64,
     pub value: u64,
-    pub lines: u64,
+    /// Ausente en `<module>`, que no es un bloque contiguo (`core::complexity`).
+    pub lines: Option<u64>,
     pub max_nesting: u64,
 }
 
@@ -376,12 +377,18 @@ pub struct FileHistory {
     pub path: String,
     pub commits: u64,
     pub churn: f64,
-    pub author_count: u64,
-    pub top_author: String,
-    pub top_share: f64,
-    pub bus_factor: u64,
+    /// Ausente si en la ventana solo tocaron el archivo bots, que no cuentan (REQ-08).
+    pub authors: Option<FileAuthors>,
     /// Ausente en los archivos de datos (sin complejidad).
     pub hotspot: Option<Hotspot>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FileAuthors {
+    pub count: u64,
+    pub top: String,
+    pub top_share: f64,
+    pub bus_factor: u64,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -548,7 +555,7 @@ fn read_top_function(n: &Node<'_>) -> Res<TopFunction> {
         name: n.strings("name")?,
         line: n.count("line")?,
         value: n.count("value")?,
-        lines: n.count("lines")?,
+        lines: n.opt("lines")?.map(|v| v.u64()).transpose()?,
         max_nesting: n.count("max_nesting")?,
     })
 }
@@ -710,7 +717,15 @@ fn read_history(n: &Node<'_>) -> Res<History> {
 }
 
 fn read_file_history(f: &Node<'_>) -> Res<FileHistory> {
-    let authors = f.get("authors")?;
+    let authors = match f.opt("authors")? {
+        Some(a) => Some(FileAuthors {
+            count: a.count("count")?,
+            top: a.strings("top")?,
+            top_share: a.get("top_share")?.f64()?,
+            bus_factor: a.count("bus_factor")?,
+        }),
+        None => None,
+    };
     let hotspot = match f.opt("hotspot")? {
         Some(h) => {
             let c = h.get("complexity")?;
@@ -728,10 +743,7 @@ fn read_file_history(f: &Node<'_>) -> Res<FileHistory> {
         path: f.strings("path")?,
         commits: f.count("commits")?,
         churn: f.get("churn")?.f64()?,
-        author_count: authors.count("count")?,
-        top_author: authors.strings("top")?,
-        top_share: authors.get("top_share")?.f64()?,
-        bus_factor: authors.count("bus_factor")?,
+        authors,
         hotspot,
     })
 }
@@ -952,6 +964,69 @@ mod tests {
         let history = &mut value["history"]["files"][0];
         history.as_object_mut().unwrap().remove("hotspot");
         assert!(View::parse(&value.to_string()).is_ok());
+    }
+
+    fn schema() -> jsonschema::Validator {
+        let path =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/report-schema.json");
+        let text = std::fs::read_to_string(&path).unwrap();
+        jsonschema::validator_for(&serde_json::from_str::<Value>(&text).unwrap()).unwrap()
+    }
+
+    /// El contrato del HTML es el esquema publicado (ADR-0004 y ADR-0011): todo JSON que
+    /// lo cumple se puede convertir en informe. Se quita cada campo del informe completo,
+    /// uno a uno; si el resultado sigue cumpliendo el esquema, el campo es opcional y el
+    /// lector no puede exigirlo. Así se encontraron `top_functions[].lines` (no existe
+    /// para `<module>`) y `history.files[].authors` (no existe si solo lo tocaron bots).
+    #[test]
+    fn req_17_every_document_the_schema_accepts_is_read() {
+        let schema = schema();
+        let original: Value = serde_json::from_str(&full_json()).unwrap();
+        assert!(schema.is_valid(&original));
+        let mut all = Vec::new();
+        paths(&original, &mut Vec::new(), &mut all);
+        let mut optional = 0;
+        let mut rejected = Vec::new();
+        for at in all
+            .iter()
+            .filter(|at| at.last().is_some_and(|l| !l.starts_with('[')))
+        {
+            let mut value = original.clone();
+            let (key, parent) = at.split_last().unwrap();
+            target(&mut value, parent)
+                .as_object_mut()
+                .unwrap()
+                .remove(key);
+            if !schema.is_valid(&value) {
+                continue;
+            }
+            optional += 1;
+            if let Err(error) = View::parse(&value.to_string()) {
+                rejected.push(error.to_string());
+            }
+        }
+        assert!(rejected.is_empty(), "{rejected:#?}");
+        // La muestra tiene campos opcionales de verdad: la prueba no pasa en vacío.
+        assert!(optional >= 5, "{optional}");
+    }
+
+    #[test]
+    fn req_17_a_function_without_lines_and_a_file_without_authors_are_shown() {
+        let mut value: Value = serde_json::from_str(&full_json()).unwrap();
+        value["top_functions"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("lines");
+        value["history"]["files"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("authors");
+        let view = View::parse(&value.to_string()).unwrap();
+        assert_eq!(view.top_functions[0].lines, None);
+        let History::Available(history) = &view.history else {
+            panic!("la muestra tiene historia");
+        };
+        assert_eq!(history.files[0].authors, None);
     }
 
     #[test]

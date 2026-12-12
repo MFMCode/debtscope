@@ -5,6 +5,7 @@ Los cambios destacables de `debtscope`. El formato sigue [Keep a Changelog](http
 ## [Sin publicar]
 
 ### Corregido
+- `debtscope report` fallaba (`top_functions[0].lines: missing`) cuando la función más compleja era `<module>`, es decir, con código de nivel de módulo en Python, JavaScript o TypeScript. Fallaba igual (`authors: missing`) si en la ventana un archivo solo lo habían tocado bots. El esquema declara opcionales los dos campos, pero el lector del HTML los exigía. Ahora el HTML muestra «-» en esos casos.
 - `clippy -D warnings` fallaba en Windows: dos `use` solo eran necesarios en pruebas `#[cfg(unix)]`. La CI pasa ahora `clippy` también en macOS y Windows.
 
 ### Documentación

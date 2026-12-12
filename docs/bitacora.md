@@ -544,3 +544,17 @@ Revisión general para saber si el proyecto se puede dar por concluido. Las entr
 
 **Pendiente de verdad:** grabar el vídeo, probar la instalación desde el navegador en un Mac limpio (cuarentena y `xattr`) y `cargo install --git` en macOS.
 
+## El workflow de ejemplo encontró un defecto real en `report` (2026-12-12)
+
+Primera ejecución de `examples/github-workflow.yml` (W-22) sobre un repositorio real del autor: un script de Python de 2022 con 8 commits. La descarga y la suma fueron bien, pero `debtscope report` falló con `top_functions[0].lines: missing`.
+
+**Causa.** El núcleo no da `lines` para `<module>`, porque el código de nivel de módulo no es un bloque contiguo. El esquema lo declara opcional, pero el lector del HTML (`report/src/html/view.rs`) lo exigía. Una comprobación de todos los campos opcionales del esquema contra el lector encontró un segundo caso del mismo tipo: `history.files[].authors`, que no existe si en la ventana un archivo solo lo tocaron bots (REQ-08), algo habitual con Dependabot.
+
+**Por qué no lo vio ninguna prueba.** Las pruebas del lector usaban un informe de ejemplo en el que todos los campos opcionales estaban presentes. Las de extremo a extremo y el *dogfooding* analizan código donde `<module>` nunca llega a las 20 funciones más complejas, y en este repositorio ningún archivo lo han tocado solo bots.
+
+**Corrección (TDD).** Una prueba general (`req_17_every_document_the_schema_accepts_is_read`) quita del informe completo cada campo, uno a uno: si el resultado sigue cumpliendo el esquema, el lector debe aceptarlo. Se comprobó que falla con el defecto devolviéndolo a su sitio. La acompañan una prueba de los dos casos y una de extremo a extremo con un script de nivel de módulo. El HTML muestra «-» donde falta el dato.
+
+**Un error mío al verificarlo.** Para ver fallar la prueba deshice la corrección con PowerShell 5 y la restauré después. PowerShell 5 leyó el archivo como ANSI y, al reescribirlo, corrompió todos los acentos; una prueba lo detectó. Se reparó y se comprobó que el diff volvía a ser solo el cambio. Lección: editar archivos fuente solo con herramientas que respeten UTF-8, nunca con `Get-Content`/`WriteAllText` de PowerShell 5.
+
+**Lección del caso.** El *dogfooding* (analizarse a sí mismo) no sustituye a probar con repositorios ajenos. El ejemplo existía desde la fase 5 sin haberse ejecutado nunca, y lo primero que hizo al ejecutarse fue encontrar un defecto.
+

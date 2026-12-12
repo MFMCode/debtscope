@@ -70,6 +70,37 @@ fn req_17_report_turns_the_analyze_json_into_html_on_stdout() {
     assert!(!result.stdout.contains("<script"));
 }
 
+/// Un script con lógica a nivel de módulo: `<module>` es la función más compleja y no
+/// tiene `lines`. Así falló el workflow de ejemplo sobre un repositorio real.
+#[test]
+fn req_17_report_accepts_a_module_level_script_as_the_most_complex_function() {
+    let dir = TempDir::new().unwrap();
+    write(
+        dir.path(),
+        "script.py",
+        "import sys\nfor a in sys.argv:\n    if a:\n        print(a)\n",
+    );
+    let analyzed = run(
+        &[
+            "analyze",
+            dir.path().to_str().unwrap(),
+            "--format",
+            "json",
+            "--no-history",
+        ],
+        None,
+    );
+    assert_eq!(analyzed.code, 0, "{}", analyzed.stderr);
+    let json: Value = serde_json::from_str(&analyzed.stdout).unwrap();
+    assert_eq!(json["top_functions"][0]["name"], "<module>");
+    assert!(json["top_functions"][0].get("lines").is_none());
+    let out = TempDir::new().unwrap();
+    let path = input(&out, &analyzed.stdout);
+    let result = run(&["report", &path], None);
+    assert_eq!(result.code, 0, "{}", result.stderr);
+    assert!(result.stdout.contains("&lt;module&gt;"));
+}
+
 #[test]
 fn req_17_report_writes_the_file_with_output_and_nothing_to_stdout() {
     let dir = TempDir::new().unwrap();
