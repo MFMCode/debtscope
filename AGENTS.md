@@ -8,10 +8,11 @@ Reglas para agentes de IA y personas que trabajen en este repositorio.
 
 ## Alcance
 
-- Trabaja solo en la **fase activa** de la sección 11 de la spec. No implementes nada de una fase posterior.
+- Las fases 0 a 5 de la sección 11 de la spec están cerradas (v0.1.x) y no hay ninguna fase activa. Todo cambio nuevo parte de un requisito con ID de la spec o de un ADR. Si no lo tiene, pregunta antes de empezar.
+- Lo recortado (REQ-14 `--online`; la opción de REQ-11.4) no se implementa sin un ADR nuevo (ADR-0010 y ADR-0013).
 - No añadas funcionalidad que no esté en la sección 3 de la spec. Si dudas, pregunta.
 - No añadas dependencias sin comprobar licencia, mantenimiento, tamaño, soporte de macOS, Linux y Windows, y la alternativa más simple. `cargo deny check` debe seguir pasando.
-- Los crates nuevos nacen cuando empieza su fase.
+- Los crates nuevos nacen cuando hacen falta, no antes.
 
 ## Código
 

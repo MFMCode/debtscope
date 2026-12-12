@@ -528,3 +528,19 @@ Se cerraron los puntos pendientes de la revisión de la spec contra el código:
 
 **No verificado:** el paso de cobertura y el `clippy` de macOS y Windows no se han ejecutado en GitHub. `dogfood.yml` solo se ejecuta tras una release, así que el cambio de versión de la acción no se verá hasta la próxima.
 
+## Revisión de cierre y estado de los pendientes (2026-12-12)
+
+Revisión general para saber si el proyecto se puede dar por concluido. Las entradas anteriores se dejan como se escribieron; esta las actualiza.
+
+**Verificado.**
+- **Binario de la release v0.1.1 para Windows.** Su SHA-256 coincide con `SHA256SUMS`. Analiza este repositorio en 1,1 s, el JSON sale idéntico con `--jobs 1` y `report` genera el HTML.
+- **`cargo install --git` desde GitHub.** Compila e instala en Windows, lo que da por resuelto ese pendiente salvo en macOS.
+- **Avisos privados de vulnerabilidades.** Están activados.
+- **Repositorio en GitHub.** No hay issues ni PR abiertos, y la CI está en verde.
+
+**Lo que salió mal.** Los 8 commits de esta sesión se hicieron con la configuración global de git de otro equipo, que tenía un correo real en lugar de la dirección `noreply` de GitHub del resto del historial. Se publicaron así. El propio `debtscope`, al analizar este repositorio, lo detectó: mostraba dos autores con el mismo nombre (REQ-08 agrupa por correo). Se reescribieron con la identidad `noreply` y se hizo un *push* forzado. Las etiquetas no se tocaron, porque eran anteriores. El repositorio tiene ahora `user.name` y `user.email` locales. Lección: en un repositorio público, comprobar la identidad de git antes del primer commit en un equipo nuevo.
+
+**`AGENTS.md`** ya no habla de «fase activa»: todas están cerradas, y un cambio nuevo necesita un requisito o un ADR.
+
+**Pendiente de verdad:** grabar el vídeo, probar la instalación desde el navegador en un Mac limpio (cuarentena y `xattr`) y `cargo install --git` en macOS.
+
