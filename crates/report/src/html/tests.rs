@@ -285,3 +285,35 @@ fn req_17_element_ids_are_unique() {
     ids.dedup();
     assert_eq!(ids.len(), total);
 }
+
+#[test]
+fn req_17_a_large_report_renders_in_under_5_seconds_and_under_8_mib() {
+    let mut value: Value = serde_json::from_str(&json_of(&full())).unwrap();
+    let file = value["files"][0].clone();
+    value["files"] = Value::Array(
+        (0..20_000)
+            .map(|i| {
+                let mut f = file.clone();
+                f["path"] = json!(format!("src/dir{}/mod{}/file{i}.rs", i % 40, i % 400));
+                f["code"] = json!(10 + i % 500);
+                f
+            })
+            .collect(),
+    );
+    let history_file = value["history"]["files"][0].clone();
+    value["history"]["files"] = Value::Array(
+        (0..5_000)
+            .map(|i| {
+                let mut f = history_file.clone();
+                f["path"] = json!(format!("src/dir{}/mod{}/file{i}.rs", i % 40, i % 400));
+                f
+            })
+            .collect(),
+    );
+    let json = value.to_string();
+    let started = std::time::Instant::now();
+    let html = render(&json).expect("render");
+    let elapsed = started.elapsed();
+    assert!(elapsed.as_secs_f64() < 5.0, "{elapsed:?}");
+    assert!(html.len() < 8 * 1024 * 1024, "{} bytes", html.len());
+}
