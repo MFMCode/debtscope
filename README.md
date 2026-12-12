@@ -211,6 +211,7 @@ openspec/changes/               Propuesta, especificación, diseño, tareas y ve
 examples/                       Workflow de ejemplo para repositorios de terceros
 scripts/                        grammar-sizes.py, check-verify-report.py y package-release.py (con pruebas)
 docs/entrega/                   Slides y guion del vídeo
+.agents/skills/                 Skills del proyecto para agentes (añadir lenguaje, ecosistema, regla de secreto, ADR)
 ```
 
 El crate `registry` (consulta opcional a registros) se crea cuando empieza su hito.

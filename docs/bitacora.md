@@ -502,3 +502,9 @@ Seguimiento de lo que quedó «pendiente de empujar» en los ciclos anteriores (
 - **Revisión de privacidad.** Se buscaron rutas locales, correos, secretos y archivos sensibles en el árbol, el historial y el informe publicado: nada, salvo datos de prueba inventados (una clave AWS de ejemplo en un commit antiguo y cabeceras de clave privada de las pruebas de robustez).
 
 **Pendiente de verdad** (lo único): grabar el vídeo, probar la instalación desde el navegador en un Mac limpio (cuarentena y `xattr`) y `cargo install --git`, y activar los avisos privados de vulnerabilidades que cita `SECURITY.md`.
+
+## Skills del proyecto (2026-12-12)
+
+Una revisión de la documentación contra el código detectó que faltaban las skills de la spec §9.3 y su tabla en `AGENTS.md` (§9.2), aunque la propuesta de la fase 4 ya citaba `add-secret-rule`. Se crearon `add-language`, `add-ecosystem`, `add-secret-rule` y `adr-writer` en `.agents/skills/`, escritas a partir de las recetas que ya existían (`AGENTS.md`, la guía del código §17 y los ADR 0009 y 0010) y comprobando contra el código cada archivo, tipo y prueba que citan. En `.claude/skills/` solo hay punteros, para que Claude Code las descubra sin duplicar su contenido.
+
+**Lección:** un entregable de proceso que nadie comprueba (no hay prueba ni ninguna lista de cierre lo exige) se queda sin hacer aunque se cite en otros documentos. Siguen pendientes de la misma revisión: el ADR «Estrategia de agentes», `CHANGELOG.md` y el apartado «salvo que el Usuario lo pida» de REQ-11.4.

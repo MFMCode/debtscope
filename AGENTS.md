@@ -48,6 +48,17 @@ Reglas para agentes de IA y personas que trabajen en este repositorio.
 | Regenerar la referencia de `tokei` | `just oracle-refresh` | `tokei crates/scan/tests/oracle/corpus --output json > crates/scan/tests/oracle/tokei.json` |
 | Ejecutar | `just run -- <args>` | `cargo run -p debtscope-cli -- <args>` |
 
+## Skills
+
+Las skills del proyecto están en [`.agents/skills/`](.agents/skills) (spec §9.3). Usa la que corresponda antes de empezar. En `.claude/skills/` hay punteros a ellas para que Claude Code las encuentre: si cambias una skill, edita `.agents/skills/` y, si cambia su descripción, también el puntero.
+
+| Skill | Disparador | Qué guía |
+|---|---|---|
+| [`add-language`](.agents/skills/add-language/SKILL.md) | Añadir un lenguaje de conteo o de complejidad | Fila de `LANGUAGES` o tabla de `structure`, gramática con *feature*, corpus y oráculos; **no tocar el motor** |
+| [`add-ecosystem`](.agents/skills/add-ecosystem/SKILL.md) | Añadir un lector de manifiestos o lockfiles | Analizador con límites, resultado completo o parcial, corpus, casos hostiles y oráculo (`cargo metadata`, `npm ls` o equivalente) |
+| [`add-secret-rule`](.agents/skills/add-secret-rule/SKILL.md) | Añadir un patrón de secretos | Fila de `RULES`: prefijo, clase, longitud y confianza; enmascarado; casos positivos y negativos con datos sintéticos |
+| [`adr-writer`](.agents/skills/adr-writer/SKILL.md) | Decisión difícil de revertir o desviación de la spec | Plantilla de la spec §10, de 300 a 500 palabras, inmutabilidad y enlaces |
+
 ## Añadir un lenguaje de conteo
 
 Es una fila de datos; **no se toca el motor** (`crates/core/src/analyze.rs`). Si hiciera falta código específico de un lenguaje, el diseño está mal y hay que parar y preguntar.
