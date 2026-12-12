@@ -540,6 +540,7 @@ dependencies = [
  "debtscope-core",
  "insta",
  "jsonschema",
+ "proptest",
  "serde_json",
 ]
 

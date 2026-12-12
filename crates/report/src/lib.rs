@@ -1,10 +1,11 @@
-//! Presentación de informes: terminal y JSON.
+//! Presentación de informes: terminal, JSON y HTML (este último se genera desde el JSON).
 //!
 //! Cada presentación implementa el puerto [`debtscope_core::Reporter`]. Todas
 //! producen un texto determinista que termina en un único salto de línea.
 
 #![forbid(unsafe_code)]
 
+pub mod html;
 pub mod json;
 pub mod terminal;
 
