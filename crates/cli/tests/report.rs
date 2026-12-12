@@ -71,7 +71,9 @@ fn req_17_report_turns_the_analyze_json_into_html_on_stdout() {
 }
 
 /// Un script con lógica a nivel de módulo: `<module>` es la función más compleja y no
-/// tiene `lines`. Así falló el workflow de ejemplo sobre un repositorio real.
+/// tiene `lines`. Así falló el workflow de ejemplo sobre un repositorio real. Necesita
+/// la gramática de Python: sin ella el archivo es aproximado y no hay `<module>`.
+#[cfg(feature = "python")]
 #[test]
 fn req_17_report_accepts_a_module_level_script_as_the_most_complex_function() {
     let dir = TempDir::new().unwrap();
