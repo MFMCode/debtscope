@@ -485,4 +485,4 @@ Al cerrar la fase 4, `debtscope analyze .` daba 7 de 9 sobre su propio repositor
 
 **Qué no se pudo verificar desde aquí.** La primera release publicada (`release.yml` no se ha ejecutado: necesita empujar una etiqueta), el despliegue en Pages, la instalación en un Mac limpio y la grabación del vídeo. Están marcados como pendientes en el README y en la spec.
 
-**Pendiente de empujar:** unos 50 commits desde el último push; la CI de Windows y macOS no ha visto nada de la fase 4 ni de la 5.
+**Pendiente de empujar:** los 15 commits de la fase 5 desde el último push; su CI en Windows y macOS (y los workflows nuevos) no se ha visto todavía.
