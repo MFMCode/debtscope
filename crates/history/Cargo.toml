@@ -18,7 +18,7 @@ gix = ["dep:gix"]
 testing = ["dep:tempfile"]
 
 [dependencies]
-debtscope-core = { version = "0.1.0", path = "../core" }
+debtscope-core = { version = "0.1.1", path = "../core" }
 gix = { version = "0.91.0", optional = true, default-features = false, features = ["blob-diff", "mailmap", "revision", "sha1", "max-performance"] }
 tempfile = { version = "3.27.0", optional = true }
 

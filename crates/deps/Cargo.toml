@@ -12,7 +12,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-debtscope-core = { version = "0.1.0", path = "../core" }
+debtscope-core = { version = "0.1.1", path = "../core" }
 saphyr = "0.4.1"
 serde_json = "1.0.157"
 thiserror = "2.0.21"

@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 env:
-  VERSION: v0.1.0
+  VERSION: v0.1.1
   TARGET: x86_64-unknown-linux-gnu
 
 jobs:
