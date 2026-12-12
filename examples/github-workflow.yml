@@ -1,0 +1,48 @@
+# Ejemplo: analizar tu repositorio con debtscope en GitHub Actions y guardar el informe HTML.
+# Cópialo a `.github/workflows/debtscope.yml` de tu repositorio y fija `VERSION` a una release
+# publicada de https://github.com/MFMCode/debtscope/releases.
+name: debtscope
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * 1"
+
+permissions:
+  contents: read
+
+env:
+  VERSION: v0.1.0
+  TARGET: x86_64-unknown-linux-gnu
+
+jobs:
+  report:
+    name: Informe de deuda técnica
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # La historia completa hace falta para los hotspots y el acoplamiento.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Descargar debtscope y comprobar su suma
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          archive="debtscope-${VERSION}-${TARGET}.tar.gz"
+          gh release download "$VERSION" --repo MFMCode/debtscope --pattern "$archive" --pattern SHA256SUMS --dir "$RUNNER_TEMP/debtscope"
+          cd "$RUNNER_TEMP/debtscope"
+          sha256sum --check --ignore-missing SHA256SUMS
+          tar -xzf "$archive"
+          echo "$PWD/debtscope-${VERSION}-${TARGET}" >> "$GITHUB_PATH"
+      - name: Analizar y generar el informe
+        run: |
+          debtscope analyze . --format json > report.json
+          debtscope report report.json -o report.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: debtscope-report
+          path: |
+            report.json
+            report.html
+          retention-days: 30

@@ -611,3 +611,63 @@ fn architecture_check_flags_normal_dependencies_but_not_dev_dependencies() {
     assert_eq!(forbidden, vec!["rayon".to_string()]);
     assert!(disallowed_dependencies(&metadata, "otro-paquete", &[]).is_err());
 }
+
+#[test]
+fn req_21_the_example_and_the_dogfooding_workflows_analyze_with_full_history() {
+    let root = workspace_root();
+    let example = read(&root.join("examples/github-workflow.yml"));
+    assert!(example.contains("fetch-depth: 0"));
+    assert!(example.contains("sha256sum --check"));
+    assert!(example.contains("debtscope report report.json -o report.html"));
+
+    let dogfood = read(&root.join(".github/workflows/dogfood.yml"));
+    assert!(dogfood.contains("fetch-depth: 0"));
+    assert!(dogfood.contains("cargo build --release --locked -p debtscope-cli"));
+    assert!(dogfood.contains("debtscope analyze . --format json"));
+    assert!(dogfood.contains("debtscope report"));
+    assert!(dogfood.contains("actions/upload-artifact"));
+    // Pages puede no estar activado: ese trabajo no debe dar rojo.
+    let deploy = dogfood.split("  deploy:").nth(1).expect("trabajo deploy");
+    assert!(deploy.contains("continue-on-error: true"));
+    assert!(
+        !dogfood
+            .split("  deploy:")
+            .next()
+            .unwrap()
+            .contains("pages: write")
+    );
+}
+
+#[test]
+fn req_20_the_release_workflow_builds_three_targets_and_only_publish_can_write() {
+    let release = read(&workspace_root().join(".github/workflows/release.yml"));
+    for target in [
+        "aarch64-apple-darwin",
+        "x86_64-unknown-linux-gnu",
+        "x86_64-pc-windows-msvc",
+    ] {
+        assert!(release.contains(target), "{target}");
+    }
+    assert!(release.contains("scripts/package-release.py"));
+    assert!(release.contains("SHA256SUMS"));
+    assert!(release.contains("--locked"));
+    assert_eq!(release.matches("contents: write").count(), 1);
+    let before_publish = release.split("  publish:").next().unwrap();
+    assert!(!before_publish.contains("contents: write"));
+    assert!(release.contains("permissions:\n  contents: read"));
+}
+
+#[test]
+fn req_20_the_readme_explains_the_install_in_three_steps_and_with_cargo() {
+    let readme = read(&workspace_root().join("README.md"));
+    let install = readme
+        .split("## Instalación\n")
+        .nth(1)
+        .and_then(|s| s.split("\n## ").next())
+        .expect("sección Instalación");
+    for step in ["\n1. ", "\n2. ", "\n3. "] {
+        assert!(install.contains(step), "{step:?}");
+    }
+    assert!(install.contains("cargo install --git https://github.com/MFMCode/debtscope --locked"));
+    assert!(install.contains("SHA256SUMS") && install.contains("xattr"));
+}

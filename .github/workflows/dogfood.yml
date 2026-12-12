@@ -1,0 +1,69 @@
+name: Dogfooding
+
+# Analiza este mismo repositorio con el binario recién compilado y publica el informe HTML
+# como demo en GitHub Pages. Si Pages no está activado, solo falla (sin bloquear nada) el
+# último trabajo.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dogfood
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  report:
+    name: Analizar este repositorio
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Instalar toolchain fijado
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Compilar
+        run: cargo build --release --locked -p debtscope-cli
+      - name: Analizar y generar el informe
+        run: |
+          mkdir site
+          ./target/release/debtscope analyze . --format json > site/report.json
+          ./target/release/debtscope report site/report.json -o site/index.html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: debtscope-report
+          path: site/
+          retention-days: 30
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site/
+
+  deploy:
+    name: Publicar en GitHub Pages
+    needs: report
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Pages puede no estar activado: no debe dar rojo al repositorio.
+    continue-on-error: true
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
