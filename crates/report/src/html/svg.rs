@@ -15,10 +15,10 @@ pub const HEIGHT: f64 = 540.0;
 /// Máximo de celdas de fichero; el resto se junta en una celda «otros».
 pub const MAX_CELLS: usize = 300;
 const PADDING: f64 = 2.0;
-const GROUP_OTHER: &str = "\u{0}other";
 
 struct Cell<'a> {
-    path: &'a str,
+    /// `None` en la celda que junta los archivos que no caben.
+    path: Option<&'a str>,
     code: u64,
     quadrant: Option<&'a str>,
 }
@@ -29,7 +29,9 @@ pub fn treemap(view: &View) -> String {
     let mut files: Vec<&_> = view.files.iter().filter(|f| f.code > 0).collect();
     files.sort_by(|a, b| b.code.cmp(&a.code).then_with(|| a.path.cmp(&b.path)));
     let hidden: Vec<_> = files.split_off(files.len().min(MAX_CELLS));
-    let hidden_code: u64 = hidden.iter().map(|f| f.code).sum();
+    let hidden_code = hidden
+        .iter()
+        .fold(0u64, |sum, f| sum.saturating_add(f.code));
 
     let mut groups: BTreeMap<&str, Vec<Cell>> = BTreeMap::new();
     for file in &files {
@@ -37,18 +39,21 @@ pub fn treemap(view: &View) -> String {
             .entry(top_folder(&file.path))
             .or_default()
             .push(Cell {
-                path: &file.path,
+                path: Some(&file.path),
                 code: file.code,
                 quadrant: quadrants.get(file.path.as_str()).copied(),
             });
     }
-    let mut ordered: Vec<(&str, Vec<Cell>)> = groups.into_iter().collect();
-    ordered.sort_by(|a, b| total(&b.1).cmp(&total(&a.1)).then_with(|| a.0.cmp(b.0)));
+    let mut ordered: Vec<(Option<&str>, Vec<Cell>)> = groups
+        .into_iter()
+        .map(|(name, cells)| (Some(name), cells))
+        .collect();
+    ordered.sort_by(|a, b| total(&b.1).cmp(&total(&a.1)).then_with(|| a.0.cmp(&b.0)));
     if hidden_code > 0 {
         ordered.push((
-            GROUP_OTHER,
+            None,
             vec![Cell {
-                path: GROUP_OTHER,
+                path: None,
                 code: hidden_code,
                 quadrant: None,
             }],
@@ -88,7 +93,7 @@ Files are grouped by top-level folder. The letter and pattern of each rectangle 
         };
         let values: Vec<f64> = cells.iter().map(|c| c.code as f64).collect();
         for (cell, rect) in cells.iter().zip(squarify(&values, inner)) {
-            draw_cell(&mut out, cell, name, rect, hidden.len());
+            draw_cell(&mut out, cell, *name, rect, hidden.len());
         }
     }
     out.push_str("</svg>");
@@ -115,7 +120,7 @@ pub fn legend() -> String {
 }
 
 fn total(cells: &[Cell]) -> u64 {
-    cells.iter().map(|c| c.code).sum()
+    cells.iter().fold(0u64, |sum, c| sum.saturating_add(c.code))
 }
 
 fn top_folder(path: &str) -> &str {
@@ -146,11 +151,10 @@ fn pattern(id: &str, fill: &str, ink: &str) -> String {
     )
 }
 
-fn draw_cell(out: &mut String, cell: &Cell, group: &str, rect: Rect, hidden: usize) {
+fn draw_cell(out: &mut String, cell: &Cell, group: Option<&str>, rect: Rect, hidden: usize) {
     if rect.w <= 0.0 || rect.h <= 0.0 {
         return;
     }
-    let other = cell.path == GROUP_OTHER;
     let (fill, letter, quadrant_name) = match cell.quadrant {
         Some(id) => {
             let q = style::quadrant(id);
@@ -159,20 +163,20 @@ fn draw_cell(out: &mut String, cell: &Cell, group: &str, rect: Rect, hidden: usi
         None => (
             style::NEUTRAL_BACKGROUND.to_string(),
             "",
-            if other { "several files" } else { "no history" },
+            if cell.path.is_none() {
+                "several files"
+            } else {
+                "no history"
+            },
         ),
     };
-    let description = if other {
-        format!("{hidden} smaller files: {} lines of code", cell.code)
-    } else {
-        format!(
-            "{}: {} lines of code, in {} ({}, folder {})",
-            cell.path,
+    let description = match cell.path {
+        None => format!("{hidden} smaller files: {} lines of code", cell.code),
+        Some(path) => format!(
+            "{path}: {} lines of code, quadrant: {quadrant_name}, folder: {}",
             cell.code,
-            "quadrant",
-            quadrant_name,
-            if group == "." { "." } else { group }
-        )
+            group.unwrap_or_default()
+        ),
     };
     let _ = write!(
         out,
@@ -186,10 +190,9 @@ fn draw_cell(out: &mut String, cell: &Cell, group: &str, rect: Rect, hidden: usi
         style::RULE,
     );
     if rect.w >= 18.0 && rect.h >= 16.0 {
-        let label = if other {
-            "other".to_string()
-        } else {
-            fit(cell.path.rsplit('/').next().unwrap_or(cell.path), rect.w)
+        let label = match cell.path {
+            None => "other".to_string(),
+            Some(path) => fit(path.rsplit('/').next().unwrap_or(path), rect.w),
         };
         let text = if letter.is_empty() {
             label

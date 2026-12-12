@@ -101,6 +101,10 @@ fn req_17_report_rejects_invalid_json_without_echoing_it() {
     let path = input(&dir, &format!("{{\"a\": \"{SECRET_TEXT}\""));
     let stderr = assert_fails_without_content(&["report", &path]);
     assert!(stderr.contains("line 1"), "{stderr}");
+    assert!(
+        stderr.starts_with("error: cannot render the report: "),
+        "{stderr}"
+    );
 }
 
 #[test]

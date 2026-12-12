@@ -2,6 +2,7 @@
 //! `escape`); lo único que se escribe sin escapar son las constantes de este archivo y los
 //! números formateados aquí.
 
+use std::collections::BTreeMap;
 use std::fmt::Write;
 
 use super::escape::escape;
@@ -183,6 +184,16 @@ fn summary(view: &View) -> String {
             ));
         }
     }
+    let _ = write!(
+        out,
+        "<ul><li><a href=\"#secrets\">Secrets</a>: {} findings ({} high confidence), values masked.</li>\
+<li><a href=\"#hygiene\">Hygiene</a>: {} of {} points ({:.0}%).</li></ul>",
+        view.secrets.total,
+        view.secrets.high,
+        view.hygiene.earned,
+        view.hygiene.possible,
+        view.hygiene.percent
+    );
     if !view.skipped.is_empty() {
         let rows: Vec<Vec<String>> = view
             .skipped
@@ -231,13 +242,6 @@ fn counted_table(caption: &str, first: &'static str, items: &[Counted], total_co
 
 fn composition(view: &View) -> String {
     let mut out = String::new();
-    out.push_str("<h3>Treemap</h3>");
-    out.push_str(&svg::treemap(view));
-    out.push_str(&svg::legend());
-    out.push_str(&paragraph(
-        "muted",
-        "Area is lines of code. Quadrants need git history; without it all cells are grey.",
-    ));
     let total = view.summary.code;
     out.push_str(&counted_table(
         "Languages",
@@ -262,10 +266,18 @@ fn history_unavailable(reason: &str) -> String {
 }
 
 fn hotspots(view: &View) -> String {
+    let mut out = String::new();
+    out.push_str(&svg::treemap(view));
+    out.push_str(&svg::legend());
+    out.push_str(&paragraph(
+        "muted",
+        "Area is lines of code. Quadrants need git history; without it all cells are grey.",
+    ));
     let History::Available(h) = &view.history else {
-        return history_unavailable(unavailable_reason(&view.history));
+        out.push_str(&history_unavailable(unavailable_reason(&view.history)));
+        return out;
     };
-    let mut out = quadrant_table(h);
+    out.push_str(&quadrant_table(h));
     let mut ranked: Vec<_> = h
         .files
         .iter()
@@ -291,6 +303,8 @@ fn hotspots(view: &View) -> String {
                     number(hs.complexity_value),
                     text(&hs.complexity_kind)
                 ),
+                format!("{} ({:.0}%)", text(&f.top_author), f.top_share * 100.0),
+                number(f.bus_factor),
                 text(&hs.reason),
             ]
         })
@@ -304,6 +318,8 @@ fn hotspots(view: &View) -> String {
             num("Commits"),
             num("Churn"),
             num("Complexity"),
+            col("Main author"),
+            num("Bus factor"),
             col("Reason"),
         ],
         &rows,
@@ -477,20 +493,20 @@ fn complexity(view: &View) -> String {
         ],
         &rows,
     ));
-    let mut counts: Vec<(String, u64)> = Vec::new();
+    let mut counts: BTreeMap<&str, u64> = BTreeMap::new();
     for m in &view.markers {
-        match counts.iter_mut().find(|(k, _)| *k == m.kind) {
-            Some(entry) => entry.1 += 1,
-            None => counts.push((m.kind.clone(), 1)),
-        }
+        *counts.entry(m.kind.as_str()).or_default() += 1;
     }
-    counts.sort();
     if !counts.is_empty() {
         let rows: Vec<Vec<String>> = counts
             .iter()
             .map(|(kind, n)| vec![text(kind), number(*n)])
             .collect();
-        out.push_str(&table("Markers", &[col("Marker"), num("Count")], &rows));
+        out.push_str(&limited_table(
+            "Markers",
+            &[col("Marker"), num("Count")],
+            &rows,
+        ));
     }
     out
 }
@@ -557,24 +573,29 @@ fn dependencies(d: &Dependencies) -> String {
         .manifests
         .iter()
         .flat_map(|m| {
-            m.declared.iter().map(move |dep| {
-                vec![
-                    path(&m.path),
-                    text(&dep.name),
-                    text(&dep.kind),
-                    text(dep.requirement.as_deref().unwrap_or("-")),
-                    text(dep.resolved.as_deref().unwrap_or("-")),
-                    text(&dep.source),
-                    text(dep.pin.as_deref().unwrap_or("-")),
-                ]
-            })
+            m.declared
+                .iter()
+                .filter(|dep| {
+                    matches!(dep.pin.as_deref(), Some("range" | "any")) && dep.resolved.is_none()
+                })
+                .map(move |dep| {
+                    vec![
+                        path(&m.path),
+                        text(&dep.name),
+                        text(&dep.kind),
+                        text(dep.requirement.as_deref().unwrap_or("-")),
+                        text(dep.resolved.as_deref().unwrap_or("-")),
+                        text(&dep.source),
+                        text(dep.pin.as_deref().unwrap_or("-")),
+                    ]
+                })
         })
         .collect();
     if !rows.is_empty() {
         out.push_str(&details(
-            "Declared dependencies",
+            "Unpinned dependencies",
             &limited_table(
-                "Declared dependencies",
+                "Dependencies with a range or any version and no resolved version",
                 &[
                     col("Manifest"),
                     col("Name"),

@@ -317,3 +317,106 @@ fn req_17_a_large_report_renders_in_under_5_seconds_and_under_8_mib() {
     assert!(elapsed.as_secs_f64() < 5.0, "{elapsed:?}");
     assert!(html.len() < 8 * 1024 * 1024, "{} bytes", html.len());
 }
+
+fn full_value() -> Value {
+    serde_json::from_str(&json_of(&full())).unwrap()
+}
+
+#[test]
+fn req_17_the_code_of_two_huge_files_does_not_overflow() {
+    let mut value = full_value();
+    let file = value["files"][0].clone();
+    value["files"] = Value::Array(
+        (0..3)
+            .map(|i| {
+                let mut f = file.clone();
+                f["path"] = json!(format!("big/{i}.rs"));
+                f["code"] = json!(u64::MAX);
+                f
+            })
+            .collect(),
+    );
+    let html = render(&value.to_string()).unwrap();
+    assert_eq!(first_disallowed(&html), None);
+    assert!(html.contains("big/0.rs"));
+}
+
+#[test]
+fn req_17_the_treemap_sits_in_the_hotspots_section_with_author_and_bus_factor() {
+    let html = html_of(&full());
+    let hotspots = html.split("<section id=\"hotspots\">").nth(1).unwrap();
+    let hotspots = hotspots.split("</section>").next().unwrap();
+    assert!(hotspots.contains("<svg viewBox") && hotspots.contains("class=\"legend\""));
+    assert!(hotspots.contains("Main author") && hotspots.contains("Bus factor"));
+    let composition = html.split("<section id=\"composition\">").nth(1).unwrap();
+    assert!(
+        !composition
+            .split("</section>")
+            .next()
+            .unwrap()
+            .contains("<svg")
+    );
+    // Sin historia, el treemap sigue y la sección dice el motivo.
+    let plain = html_of(&sample());
+    let hotspots = plain.split("<section id=\"hotspots\">").nth(1).unwrap();
+    assert!(hotspots.contains("<svg viewBox") && hotspots.contains("Not available"));
+}
+
+#[test]
+fn req_17_the_summary_has_one_line_each_for_secrets_and_hygiene() {
+    let html = html_of(&full());
+    let summary = html.split("<section id=\"summary\">").nth(1).unwrap();
+    let summary = summary.split("</section>").next().unwrap();
+    assert!(summary.contains("<a href=\"#secrets\">Secrets</a>: "));
+    assert!(summary.contains("<a href=\"#hygiene\">Hygiene</a>: "));
+}
+
+#[test]
+fn req_17_only_unpinned_dependencies_are_listed_with_their_manifest() {
+    let mut value = full_value();
+    let manifest = &mut value["dependencies"]["manifests"][0];
+    let dep = manifest["declared"][0].clone();
+    let mk = |name: &str, pin: &str, resolved: Value| {
+        let mut d = dep.clone();
+        d["name"] = json!(name);
+        d["pin"] = json!(pin);
+        d["resolved"] = resolved;
+        d
+    };
+    manifest["declared"] = json!([
+        mk("loose-range", "range", Value::Null),
+        mk("loose-any", "any", Value::Null),
+        mk("locked-range", "range", json!("1.0.0")),
+        mk("exact-one", "exact", Value::Null),
+    ]);
+    let html = render(&value.to_string()).unwrap();
+    assert!(html.contains("loose-range") && html.contains("loose-any"));
+    assert!(!html.contains("locked-range") && !html.contains("exact-one"));
+}
+
+#[test]
+fn req_17_many_distinct_marker_kinds_are_capped_like_any_other_list() {
+    let mut value = full_value();
+    value["markers"] = Value::Array(
+        (0..300)
+            .map(|i| {
+                let mut m = value["markers"][0].clone();
+                m["kind"] = json!(format!("KIND{i:03}"));
+                m
+            })
+            .collect(),
+    );
+    let html = render(&value.to_string()).unwrap();
+    assert!(html.contains("Show 200 of 300 rows"));
+    assert!(!html.contains("KIND250"));
+}
+
+#[test]
+fn req_17_a_file_named_like_an_internal_marker_is_just_a_file() {
+    let mut value = full_value();
+    value["files"][0]["path"] = json!("\u{0}other");
+    value["files"][0]["code"] = json!(500);
+    let html = render(&value.to_string()).unwrap();
+    assert!(!html.contains("smaller files"));
+    assert!(html.contains("\\x00other"));
+}

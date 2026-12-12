@@ -32,7 +32,7 @@ Sin historia (`history.status` = `unavailable`), `hotspots`, `authors` y `coupli
 
 ### 1.1 *Treemap*
 
-Un SVG de 960 × 540 generado en Rust con el algoritmo *squarified*. Una celda por archivo con historia, de área proporcional a sus líneas de código (mínimo 1) y agrupada por carpeta de primer nivel; como máximo **300 celdas**: lo que no cabe se agrupa en una celda «other». Cada celda lleva su ruta, cuadrante, puntuación y líneas en un `<title>`, un patrón por cuadrante y, si es lo bastante grande, su nombre. El diseño es una función pura: las celdas caen dentro del rectángulo, no se solapan y la suma de sus áreas es la del rectángulo con un error menor de 1e-6.
+Un SVG de 960 × 540 generado en Rust con el algoritmo *squarified*. Una celda por archivo con líneas de código (en gris si no tiene historia), de área proporcional a ellas y agrupada por carpeta de primer nivel; como máximo **300 celdas**: lo que no cabe se agrupa en una celda «other». Cada celda lleva su ruta, cuadrante, puntuación y líneas en un `<title>`, un patrón por cuadrante y, si es lo bastante grande, su nombre. El diseño es una función pura: las celdas caen dentro del rectángulo, no se solapan y la suma de sus áreas es la del rectángulo con un error menor de 1e-6.
 
 ## 2. Subcomando `report`
 
@@ -76,5 +76,5 @@ Un SVG de 960 × 540 generado en Rust con el algoritmo *squarified*. Una celda p
 ## Límites
 
 - **L-01.** El HTML es de una sola página y sin JavaScript: no hay filtros ni ordenación; para eso están las listas en `<details>` y el JSON.
-- **L-02.** El *treemap* usa líneas de código como área; un archivo sin historia no aparece en él.
+- **L-02.** El *treemap* usa líneas de código como área; un archivo sin historia aparece en gris (sin cuadrante) y uno sin líneas de código no aparece.
 - **L-03.** Los binarios no están firmados ni notarizados.

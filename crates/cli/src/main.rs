@@ -279,8 +279,12 @@ fn run(cli: Cli, out: &mut impl Write, err: &mut impl Write) -> Result<()> {
 /// nunca qué contenía el archivo.
 fn report(args: &ReportArgs, out: &mut impl Write) -> Result<()> {
     let json = read_report_input(&args.input)?;
-    let html = debtscope_report::html::render(&json)
-        .map_err(|error| anyhow::anyhow!("{}: {error}", args.input.display()))?;
+    let html = debtscope_report::html::render(&json).map_err(|error| {
+        anyhow::anyhow!(
+            "cannot render the report: {}: {error}",
+            args.input.display()
+        )
+    })?;
     // La misma última barrera que en `analyze`.
     let html = redact(&html);
     match &args.output {
