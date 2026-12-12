@@ -146,7 +146,7 @@ debtscope analyze . --format json > report.json
 debtscope report report.json -o report.html
 ```
 
-`report` lee el JSON de `analyze` (esquema 4, hasta 64 MiB) y escribe un único archivo HTML, sin JavaScript ni recursos externos: resumen, *treemap* de las líneas de código coloreado por cuadrante, hotspots, autores, acoplamiento, complejidad, dependencias, secretos (siempre enmascarados) e higiene. Sin `-o` lo escribe por la salida estándar. Cada cuadrante se distingue por un patrón y una letra, no solo por el color.
+`report` lee el JSON de `analyze` (esquema 4, hasta 64 MiB; UTF-8 o UTF-16, que es lo que escribe `>` en el PowerShell 5 de Windows) y escribe un único archivo HTML, sin JavaScript ni recursos externos: resumen, *treemap* de las líneas de código coloreado por cuadrante, hotspots, autores, acoplamiento, complejidad, dependencias, secretos (siempre enmascarados) e higiene. Sin `-o` lo escribe por la salida estándar. Cada cuadrante se distingue por un patrón y una letra, no solo por el color.
 
 ## Stack
 

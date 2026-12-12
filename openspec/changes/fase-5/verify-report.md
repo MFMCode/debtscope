@@ -14,7 +14,7 @@ Fase: informe HTML, distribución y entrega (REQ-17, 20 y 21). Referencias: [`pr
 
 | Comprobación final | Resultado |
 |---|---|
-| Pruebas | **1021 correctas** de Rust (`cargo test --workspace --all-features`), 5 ignoradas (comparativos en vivo) y 8 de Python del script de empaquetado (`just package-test`) |
+| Pruebas | **1023 correctas** de Rust (`cargo test --workspace --all-features`), 5 ignoradas (comparativos en vivo) y 8 de Python del script de empaquetado (`just package-test`) |
 | `clippy -D warnings`, `cargo deny`, `just grammars` (8 entradas), `actionlint` de los cuatro workflows y del ejemplo | Correcto |
 | Nombres de prueba citados en este informe | Todos existen (`just verify-names`) |
 | Revisiones | Una por hito: **14 hallazgos** (9 + 5), corregidos o aceptados con su motivo |
@@ -25,7 +25,7 @@ Fase: informe HTML, distribución y entrega (REQ-17, 20 y 21). Referencias: [`pr
 
 | Comprobación | Resultado |
 |---|---|
-| Pruebas | **1021 correctas** (`cargo test --workspace --all-features`), 5 ignoradas (comparativos en vivo) |
+| Pruebas | **1023 correctas** (`cargo test --workspace --all-features`), 5 ignoradas (comparativos en vivo) |
 | `clippy -D warnings` (todo el espacio de trabajo y todas las características) y `cargo fmt --check` | Correcto |
 | Rendimiento (F5-SC-12) | 20 000 archivos y 5 000 de historia: el HTML se genera en 0,5 s (*debug*) y pesa menos de 8 MiB (`req_17_a_large_report_renders_in_under_5_seconds_and_under_8_mib`) |
 | HTML real (F5-SC-16) | El de este repositorio (316 archivos, 39 154 líneas) se abre en un navegador sin errores; el *treemap* se ve con sus patrones y letras (captura revisada a mano). Pesa 277 KiB |
@@ -95,7 +95,7 @@ Revisión independiente de solo lectura de scripts, workflows y documentación. 
 4. **Baja (corregido):** la salida de ejemplo del README tenía cifras anteriores; se indica que es la del cierre de la fase 2. Las slides y el guion hablan de «unos 320 archivos».
 5. **Aviso (corregido de forma preventiva):** no estaba garantizado `python3` en `windows-latest` con `shell: bash`; `release.yml` instala Python con `actions/setup-python` y llama a `python`. **Confirmado:** los trabajos de Windows de las dos ejecuciones de `Release` terminaron bien.
 
-El revisor atribuía a este hito un recuento de pruebas distinto; el recuento (ahora 1021) ya incluye las tres de `repo_rules.rs` y se volvió a medir tras las correcciones.
+El revisor atribuía a este hito un recuento de pruebas distinto; el recuento (ahora 1023) ya incluye las tres de `repo_rules.rs` y se volvió a medir tras las correcciones.
 
 ## Verificación tras publicar (2026-12-12)
 
@@ -110,4 +110,5 @@ El revisor atribuía a este hito un recuento de pruebas distinto; el recuento (a
 ## Avisos
 
 - **W-22.** *(Resuelto el 2026-12-12.)* `release.yml` y `dogfood.yml` se ejecutaron en GitHub; el único fallo fue la etiqueta de ejecutor `macos-14` (ver P-02). El workflow de ejemplo (`examples/github-workflow.yml`) sigue sin ejecutarse: solo lo cubren `actionlint` y una prueba de contenido.
+- **W-24.** *(Corregido.)* El primer binario publicado (`v0.1.0`) rechazaba el JSON que escribe `>` en el PowerShell 5 de Windows (UTF-16), así que `debtscope report r.json -o r.html` no creaba el HTML. Lo detectó el usuario al leer las instrucciones de instalación para Windows; no se había probado en Windows. Desde `main`, `report` admite UTF-8 con o sin BOM y UTF-16 con BOM (`req_17_report_reads_json_saved_by_windows_powershell_as_utf16_or_with_a_bom`). El binario `v0.1.0` seguirá fallando: con él, en PowerShell 5 usa `cmd /c ".\debtscope.exe analyze RUTA --format json > r.json"`.
 - **W-23.** Los binarios no están firmados ni notarizados (L-03); en macOS hace falta `xattr -d com.apple.quarantine` si se descargan desde el navegador.

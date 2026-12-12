@@ -311,7 +311,37 @@ fn read_report_input(path: &std::path::Path) -> Result<String> {
             MAX_REPORT_INPUT / (1024 * 1024)
         );
     }
-    String::from_utf8(bytes).map_err(|_| anyhow::anyhow!("{} is not valid UTF-8", path.display()))
+    decode_report_input(&bytes)
+        .ok_or_else(|| anyhow::anyhow!("{} is not valid UTF-8 or UTF-16", path.display()))
+}
+
+/// El texto del JSON. Se acepta UTF-8 (con o sin marca BOM) y UTF-16 con BOM, que es lo que
+/// escribe `>` en el PowerShell de Windows (5.1).
+fn decode_report_input(bytes: &[u8]) -> Option<String> {
+    let utf16 = |big_endian: bool, body: &[u8]| {
+        if !body.len().is_multiple_of(2) {
+            return None;
+        }
+        let units: Vec<u16> = body
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|&pair| {
+                if big_endian {
+                    u16::from_be_bytes(pair)
+                } else {
+                    u16::from_le_bytes(pair)
+                }
+            })
+            .collect();
+        String::from_utf16(&units).ok()
+    };
+    match bytes {
+        [0xFF, 0xFE, body @ ..] => utf16(false, body),
+        [0xFE, 0xFF, body @ ..] => utf16(true, body),
+        [0xEF, 0xBB, 0xBF, body @ ..] => String::from_utf8(body.to_vec()).ok(),
+        _ => String::from_utf8(bytes.to_vec()).ok(),
+    }
 }
 
 /// Si la historia no se puede leer, el análisis sigue y el informe lo indica.

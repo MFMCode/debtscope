@@ -142,7 +142,7 @@ fn req_17_report_fails_cleanly_on_a_missing_directory_non_utf8_or_huge_input() {
     let binary = dir.path().join("bin.json");
     fs::write(&binary, [0x7b, 0xff, 0xfe, 0x7d]).unwrap();
     let stderr = assert_fails_without_content(&["report", binary.to_str().unwrap()]);
-    assert!(stderr.contains("UTF-8"), "{stderr}");
+    assert!(stderr.contains("UTF-8 or UTF-16"), "{stderr}");
 
     let huge = dir.path().join("huge.json");
     fs::File::create(&huge)
@@ -196,4 +196,54 @@ fn req_17_help_lists_the_report_subcommand() {
     let help = run(&["report", "--help"], None);
     assert_eq!(help.code, 0);
     assert!(help.stdout.contains("--output") && help.stdout.contains("HTML"));
+}
+
+fn utf16(text: &str, big_endian: bool) -> Vec<u8> {
+    let mut out = if big_endian {
+        vec![0xFE, 0xFF]
+    } else {
+        vec![0xFF, 0xFE]
+    };
+    for unit in text.encode_utf16() {
+        let bytes = if big_endian {
+            unit.to_be_bytes()
+        } else {
+            unit.to_le_bytes()
+        };
+        out.extend(bytes);
+    }
+    out
+}
+
+#[test]
+fn req_17_report_reads_json_saved_by_windows_powershell_as_utf16_or_with_a_bom() {
+    let dir = TempDir::new().unwrap();
+    let json = analyzed_json("2");
+    let reference = run(&["report", &input(&dir, &json)], None).stdout;
+    assert!(reference.starts_with("<!DOCTYPE html>"));
+
+    let mut with_bom = vec![0xEF, 0xBB, 0xBF];
+    with_bom.extend(json.as_bytes());
+    for (name, bytes) in [
+        ("bom.json", with_bom),
+        ("le.json", utf16(&json, false)),
+        ("be.json", utf16(&json, true)),
+    ] {
+        let path = dir.path().join(name);
+        fs::write(&path, bytes).unwrap();
+        let result = run(&["report", path.to_str().unwrap()], None);
+        assert_eq!(result.code, 0, "{name}: {}", result.stderr);
+        assert_eq!(result.stdout, reference, "{name}");
+    }
+}
+
+#[test]
+fn req_17_a_truncated_utf16_file_is_an_error_without_content() {
+    let dir = TempDir::new().unwrap();
+    let mut bytes = utf16(&format!("{{\"a\": \"{SECRET_TEXT}\"}}"), false);
+    bytes.pop();
+    let path = dir.path().join("cut.json");
+    fs::write(&path, bytes).unwrap();
+    let stderr = assert_fails_without_content(&["report", path.to_str().unwrap()]);
+    assert!(stderr.contains("UTF-8 or UTF-16"), "{stderr}");
 }
