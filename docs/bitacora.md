@@ -558,3 +558,5 @@ Primera ejecución de `examples/github-workflow.yml` (W-22) sobre un repositorio
 
 **Lección del caso.** El *dogfooding* (analizarse a sí mismo) no sustituye a probar con repositorios ajenos. El ejemplo existía desde la fase 5 sin haberse ejecutado nunca, y lo primero que hizo al ejecutarse fue encontrar un defecto.
 
+**Resultado (v0.1.2).** El mismo workflow, ya con la v0.1.2 publicada, terminó bien en entregable_4: descarga y suma, análisis, HTML y artefacto `debtscope-report` (<https://github.com/MFMCode/entregable_4/actions/runs/49035955588>). W-22 queda resuelto. La CI de la v0.1.2 falló al principio en la matriz de gramáticas: la prueba de extremo a extremo nueva necesita la gramática de Python y no estaba condicionada a ella. Se corrigió con `#[cfg(feature = "python")]` en un commit solo de pruebas, sin etiqueta nueva.
+
