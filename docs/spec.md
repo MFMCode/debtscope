@@ -163,7 +163,7 @@ Prioridad: **M** = obligatorio del MVP; **D** = deseable (se recorta antes que l
 1. LA complejidad de cada archivo DEBERÁ ser un tipo `Structural` o `Approximate` (líneas de código), nunca una cadena.
 2. EL percentil de complejidad DEBERÁ calcularse **dentro de cada grupo**.
 3. EL informe DEBERÁ marcar cada archivo y resumir el porcentaje con análisis estructural.
-4. Markdown, JSON, YAML y TOML DEBERÁN quedar fuera del ranking de hotspots salvo que el Usuario lo pida.
+4. Markdown, JSON, YAML y TOML DEBERÁN quedar fuera del ranking de hotspots. La opción para incluirlos («salvo que el Usuario lo pida») **se recortó** (ADR-0013).
 
 #### REQ-12 Métricas extra por función (D)
 1. EL Sistema DEBERÁ calcular longitud y anidamiento máximo, y después complejidad ciclomática. Estas métricas NO DEBEN alterar el score del hotspot.
@@ -205,7 +205,7 @@ Prioridad: **M** = obligatorio del MVP; **D** = deseable (se recorta antes que l
 
 #### REQ-19 Privacidad y red (M)
 1. SIN `--online`, EL Sistema NO DEBERÁ realizar ninguna petición de red.
-2. LOS registros (`tracing`) NO DEBERÁN incluir contenido del repositorio analizado.
+2. LOS mensajes de diagnóstico (*stderr*) NO DEBERÁN incluir contenido del repositorio analizado. El binario no emite registros ni usa `tracing` (ADR-0013).
 
 #### REQ-20 Distribución (M)
 1. DESDE un tag, un workflow DEBERÁ publicar en GitHub Releases binarios (macOS arm64 como mínimo) con sumas SHA-256.
@@ -289,7 +289,7 @@ Prioridad: **M** = obligatorio del MVP; **D** = deseable (se recorta antes que l
 
 ### DECIDIDO
 1. **Monolito modular en un solo proceso**, con la CLI como primer cliente de una biblioteca.
-2. **Hexagonal ligera.** `core` es puro (sin I/O ni SO). **Regla:** un `trait` nuevo exige dos implementaciones reales o un doble de pruebas necesario. Puertos previstos: `HistorySource` (`git` CLI y `gix`), `Reporter` (terminal, JSON y HTML), `Analyzer` (dependencias, secretos e higiene) y `RegistryClient` (crates.io/npm/PyPI y un doble para tests). Todo lo demás son funciones y tipos.
+2. **Hexagonal ligera.** `core` es puro (sin I/O ni SO). **Regla:** un `trait` nuevo exige dos implementaciones reales o un doble de pruebas necesario. Puertos implementados: `HistorySource` (`git` CLI y `gix`), `TrackedFiles` (`git` CLI y un doble en memoria) y `Reporter` (terminal y JSON; el HTML se genera desde el JSON, ADR-0011). `Analyzer` no se creó, porque dependencias, secretos e higiene no comparten forma, y `RegistryClient` se recortó con `--online` (ADR-0010 y ADR-0013). Todo lo demás son funciones y tipos.
 3. **Función por archivo pura**, resultados ordenados antes de generar el informe; la agregación es por suma.
 4. **Estados como tipos**, no cadenas (`Complexity::{Structural, Approximate}`, niveles de confianza, identificadores).
 5. **JSON versionado como contrato**; el HTML se genera a partir de él.
@@ -342,7 +342,8 @@ debtscope/
 │   └── bitacora.md     # uso de agentes de IA y decisiones de proceso
 ├── openspec/           # cambios por fase: proposal, spec, design, tasks y verify-report
 ├── .agents/skills/     # skills del proyecto (sección 9)
-├── .github/workflows/  # ci.yml, release.yml, mutation.yml, ejemplo de uso
+├── .github/workflows/  # ci.yml, release.yml, mutation.yml, dogfood.yml, grammar-sizes.yml
+├── examples/           # workflow de ejemplo para usuarios
 ├── AGENTS.md, README.md, LICENSE (MIT), CHANGELOG.md
 ├── Cargo.toml, Cargo.lock, rust-toolchain.toml, deny.toml, justfile
 ```
@@ -364,15 +365,15 @@ Rigor **realista y focalizado**: las prácticas más exigentes se aplican a `cor
 **Pruebas (TDD estricto: primero el test que falla)**
 - Unitarias e integración con `cargo nextest`. Cada test de requisito se llama `req_NN_descripcion`.
 - **Propiedades** con `proptest`: reindexado de percentiles, monotonía del score, simetría del acoplamiento, la ventana respeta mínimo y tope, y la complejidad no baja al añadir una rama.
-- **Instantáneas** con `insta` (terminal y JSON) y `assert_cmd` para la CLI de extremo a extremo.
+- **Instantáneas** con `insta` (terminal, JSON y HTML). Las pruebas de extremo a extremo de la CLI ejecutan el binario con `std::process::Command`, sin `assert_cmd` (ADR-0013).
 - **Repositorios sintéticos** generados por script (commits, autores y fechas controlados): son el oráculo de la fase 2.
 - **Oráculos externos:** `tokei` (conteo), `git log` (churn), `cargo metadata` y `npm ls` (dependencias) y los ejemplos publicados de SonarSource (complejidad cognitiva).
-- **Cobertura** con `cargo-llvm-cov`, en modo informe; umbral solo en `core`.
+- **Cobertura** con `cargo-llvm-cov`: informe de todo el workspace y umbral de líneas solo en `core`, que la CI hace cumplir.
 - **Mutation testing** con `cargo-mutants` solo en `core`, en cada pull request con `--in-diff`, solo si cambia `core`, con tiempo máximo e **informativo** hasta que se estabilice.
 - **Tests de arquitectura:** dependencias de `core` (sección 6).
 
 **Trazabilidad (versión realista)**
-- `docs/spec.md` es la fuente de verdad. Un script de CI comprueba que **cada `REQ-NN` de prioridad M tiene al menos un test `req_NN_*`** y falla si falta alguno.
+- `docs/spec.md` es la fuente de verdad. Una prueba (`crates/cli/tests/repo_rules.rs`) comprueba que **cada requisito de `docs/implemented-requirements.txt` tiene al menos una prueba `req_NN_*` o `rnf_NN_*`** y falla si falta alguna.
 - Cada cambio genera un `verify-report` con la matriz requisito → test → resultado.
 
 **Rendimiento (`criterion`)**
@@ -466,10 +467,11 @@ Los ADR son inmutables: se reemplazan, no se borran, y se numeran por **orden de
 7. Acceso a Git: `git` CLI por defecto y `gix` opcional, con prueba diferencial (fase 2).
 8. Lectura acotada de la historia y plazo de lectura (fase 2).
 9. Complejidad cognitiva con `tree-sitter` y un lenguaje por tabla de datos, con el tamaño y la compilación por gramática y las líneas del motor tocadas al añadir lenguajes (fase 3).
-- Estructural frente a aproximado y percentiles por grupo (fase 3).
+- Estructural frente a aproximado y percentiles por grupo (fase 3): cubierto por los ADR-0006 y ADR-0009, sin ADR propio.
 10. Dependencias, secretos e higiene: lectura de texto, enmascarado por construcción y comprobaciones binarias; `--online` se recortó (fase 4).
 11. Informe HTML sin JavaScript generado desde el JSON: escape único, *treemap* propio en SVG y política de contenido (fase 5, ADR-0011).
-- Estrategia de agentes: flujo SDD, TDD, skills y revisión (al cierre del proyecto).
+12. Estrategia de agentes: flujo SDD, TDD, skills y revisión (al cierre del proyecto).
+13. Recortes y desviaciones al cierre: REQ-11.4, puertos, registros, `assert_cmd` y umbral de cobertura.
 
 ---
 

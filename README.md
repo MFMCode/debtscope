@@ -214,7 +214,7 @@ docs/entrega/                   Slides y guion del vídeo
 .agents/skills/                 Skills del proyecto para agentes (añadir lenguaje, ecosistema, regla de secreto, ADR)
 ```
 
-El crate `registry` (consulta opcional a registros) se crea cuando empieza su hito.
+El crate `registry` (consulta opcional a registros) no existe: `--online` se recortó ([ADR-0010](docs/adr/0010-dependencias-secretos-e-higiene.md)).
 
 ## Calidad
 
@@ -314,9 +314,12 @@ REQ-14 (`--online`) no está implementado: se recortó. Los requisitos no funcio
 - [Verificación de la fase 4](openspec/changes/fase-4/verify-report.md)
 - [Verificación de la fase 5](openspec/changes/fase-5/verify-report.md)
 - [ADR-0011: informe HTML sin JavaScript generado desde el JSON](docs/adr/0011-informe-html-desde-el-json.md)
+- [ADR-0012: estrategia de desarrollo con agentes de IA](docs/adr/0012-estrategia-de-agentes.md)
+- [ADR-0013: recortes y desviaciones de la spec al cierre](docs/adr/0013-recortes-y-desviaciones-al-cierre.md)
+- [Registro de cambios](CHANGELOG.md)
 - [Slides](docs/entrega/slides.md) y [guion del vídeo](docs/entrega/guion-video.md)
 - [Bitácora del trabajo con agentes de IA](docs/bitacora.md)
-- [Reglas para agentes](AGENTS.md)
+- [Reglas para agentes](AGENTS.md) y [skills del proyecto](.agents/skills)
 
 ## Licencia
 

@@ -10,7 +10,7 @@ El proyecto, la documentación y los mensajes de commit están en español.
 
 ## Estado
 
-Las fases 0 a 5 de la spec (`docs/spec.md`, sección 11) están entregadas (v0.1.x). Lo que falta está en los hitos de la fase 5 (por ejemplo, el vídeo y `cargo install --git` verificado). REQ-14 (`--online`) **se recortó** a propósito: no lo implementes sin preguntar. Antes de añadir algo, comprueba en la spec si está dentro del alcance.
+Las fases 0 a 5 de la spec (`docs/spec.md`, sección 11) están entregadas (v0.1.x). Lo que falta está en los hitos de la fase 5 (por ejemplo, el vídeo y `cargo install --git` verificado). REQ-14 (`--online`) y la opción de REQ-11.4 **se recortaron** a propósito (ADR-0010 y ADR-0013): no los implementes sin preguntar. Antes de añadir algo, comprueba en la spec si está dentro del alcance.
 
 ## Comandos
 
@@ -50,7 +50,7 @@ core       dominio puro: tipos y funciones, sin E/S, sin hilos, sin git ni red
 
 ## Documentación que hay que leer antes de tocar un área
 
-- `docs/adr/` (11 ADR): la tabla de «qué ADR cubre qué» está en `docs/guia-del-codigo.md` §1.
+- `docs/adr/` (13 ADR): la tabla de «qué ADR cubre qué» está en `docs/guia-del-codigo.md` §1.
 - `openspec/changes/fase-N/`: propuesta, diseño, tareas e informe de verificación (incluida la mutación) de cada fase.
 - `docs/bitacora.md`: errores ya cometidos (por ejemplo, dos discrepancias con `tokei` que resultaron ser errores de `tokei`).
 - Secretos en las pruebas: una regla del repositorio rechaza literales con forma de secreto, así que se construyen por partes o con `format!`.

@@ -515,3 +515,16 @@ Al ejecutar `just check` por primera vez en un Windows local (Rust 1.100.1 insta
 
 **Lección:** el código condicionado a un sistema operativo hay que analizarlo con `clippy` en cada sistema, no solo compilarlo y probarlo en cada uno. «Pruebas en tres sistemas» no implica «sin avisos en tres sistemas».
 
+## Correcciones de la revisión de documentación (2026-12-12)
+
+Se cerraron los puntos pendientes de la revisión de la spec contra el código:
+- **ADR-0012 (estrategia de agentes)**, que la spec pedía al cierre.
+- **ADR-0013 (recortes y desviaciones al cierre).** La opción de REQ-11.4 se recorta, por decisión del autor. `Analyzer` no se crea y el HTML no es un `Reporter`. No hay registros `tracing`, y las pruebas de la CLI no usan `assert_cmd`.
+- **Spec corregida** donde ya no describía el código: puertos, REQ-11.4 y REQ-19.2, la §7 (instantáneas, CLI, cobertura y trazabilidad) y la lista de ADR. RNF-04 se añadió a `implemented-requirements.txt`, porque ya tenía 19 pruebas.
+- **`CHANGELOG.md`.**
+- **`upload-artifact@v7`** en `dogfood.yml` y en el workflow de ejemplo, igual que en el resto de workflows.
+
+**Umbral de cobertura de `core`.** Medido en Windows con `cargo-llvm-cov` 0.9.4: 99,14 % de líneas en `core` y 98,49 % en el workspace. La CI exige el 97 % en `core` y reutiliza los datos de la ejecución que ya hacía, con `cargo llvm-cov report --fail-under-lines`. Se comprobó que el paso **falla** con un umbral por encima de lo medido (99,5) antes de dar la regla por buena.
+
+**No verificado:** el paso de cobertura y el `clippy` de macOS y Windows no se han ejecutado en GitHub. `dogfood.yml` solo se ejecuta tras una release, así que el cambio de versión de la acción no se verá hasta la próxima.
+

@@ -1,5 +1,6 @@
 # Requisitos de docs/spec.md que ya tienen implementación y, por tanto, deben tener
 # al menos una prueba (`req_NN_*` o `rnf_NN_*`). Se amplía en cada fase.
+RNF-04
 RNF-05
 RNF-07
 REQ-01

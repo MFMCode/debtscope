@@ -40,7 +40,7 @@ Una herramienta de línea de comandos que analiza un repositorio y dice **dónde
 |---|---|---|
 | [`README.md`](../README.md) | Qué hace, instalación, uso, opciones, calidad, limitaciones, comparación con otras herramientas, tabla requisito → prueba | Primero |
 | [`docs/spec.md`](spec.md) | La especificación: requisitos `REQ-NN` (con criterios), decisiones, fases (sección 11) | Cuando una pregunta sea «¿por qué hace esto?» o «¿qué se pidió?» |
-| [`docs/adr/`](adr/) | 11 decisiones de arquitectura (ADR), una por tema difícil | Antes de tocar el área que cada una cubre (tabla abajo) |
+| [`docs/adr/`](adr/) | 13 decisiones de arquitectura (ADR), una por tema difícil | Antes de tocar el área que cada una cubre (tabla abajo) |
 | [`docs/report-schema.json`](report-schema.json) | El contrato del informe JSON (JSON Schema) | Antes de cambiar el informe |
 | [`docs/threat-model.md`](threat-model.md) | Qué amenazas se consideran (el repositorio analizado es entrada no confiable) | Antes de leer cualquier código que toque archivos o salidas |
 | [`docs/bitacora.md`](bitacora.md) | Diario del trabajo con agentes de IA: qué se pidió, qué se verificó, qué salió mal | Para entender el proceso y los errores ya cometidos |
@@ -63,6 +63,8 @@ Una herramienta de línea de comandos que analiza un repositorio y dice **dónde
 | [0009](adr/0009-complejidad-cognitiva-con-tree-sitter-y-tablas.md) | Complejidad cognitiva y un lenguaje por tabla | `structure` |
 | [0010](adr/0010-dependencias-secretos-e-higiene.md) | Leer solo texto, enmascarado por construcción, higiene | `deps`, `secrets`, `core::hygiene` |
 | [0011](adr/0011-informe-html-desde-el-json.md) | HTML sin JavaScript, escape único, *treemap* propio | `report::html` |
+| [0012](adr/0012-estrategia-de-agentes.md) | Desarrollo con agentes: SDD, TDD, skills, oráculos, mutación y revisión | todos (proceso) |
+| [0013](adr/0013-recortes-y-desviaciones-al-cierre.md) | Recortes al cierre: REQ-11.4, puertos, registros, `assert_cmd` y umbral de cobertura | `core`, `report`, `cli` y CI |
 
 ### Dónde empezar
 
