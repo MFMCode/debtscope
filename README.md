@@ -55,9 +55,9 @@ Con un binario de la [página de releases](https://github.com/MFMCode/debtscope/
 
 1. Descarga `debtscope-<versión>-<destino>.tar.gz` (`.zip` en Windows) y el archivo `SHA256SUMS` de la misma release.
 2. Comprueba la suma: `shasum -a 256 -c SHA256SUMS --ignore-missing` (en Linux, `sha256sum -c SHA256SUMS --ignore-missing`; en Windows, `Get-FileHash` y compara con la línea del archivo).
-3. Descomprime y ejecuta `./debtscope analyze .`; mueve el binario a una carpeta de tu `PATH` si quieres usarlo desde cualquier sitio.
+3. Descomprime (`tar -xzf debtscope-<versión>-<destino>.tar.gz`, que crea una carpeta con el mismo nombre), entra en ella y ejecuta `./debtscope analyze .`; mueve el binario a una carpeta de tu `PATH` si quieres usarlo desde cualquier sitio.
 
-Los binarios no están firmados ni notarizados. En macOS, si Gatekeeper bloquea la primera ejecución: `xattr -d com.apple.quarantine ./debtscope`.
+Los binarios no están firmados ni notarizados. En macOS, si Gatekeeper bloquea la primera ejecución: `xattr -d com.apple.quarantine ./debtscope` (dentro de esa carpeta).
 
 Desde el código, con [Rust](https://rustup.rs): `cargo install --git https://github.com/MFMCode/debtscope --locked debtscope-cli`.
 
@@ -91,7 +91,7 @@ debtscope analyze [RUTA] [--format terminal|json] [--jobs N] [--max-file-size BY
 
 Códigos de salida: `0` correcto (aunque haya archivos omitidos o no haya historia), `1` error fatal (por ejemplo, una ruta inexistente) y `2` error de uso.
 
-Ejemplo de salida sobre este repositorio (recortada):
+Ejemplo de salida sobre este repositorio, tal como estaba al cerrar la fase 2 (recortada; las cifras de hoy son mayores):
 
 ```
 debtscope 0.1.0

@@ -39,9 +39,11 @@ jobs:
         run: cargo build --release --locked -p debtscope-cli
       - name: Analizar y generar el informe
         run: |
+          # Fuera del árbol analizado, para que el informe no se cuente a sí mismo.
+          ./target/release/debtscope analyze . --format json > "$RUNNER_TEMP/report.json"
           mkdir site
-          ./target/release/debtscope analyze . --format json > site/report.json
-          ./target/release/debtscope report site/report.json -o site/index.html
+          ./target/release/debtscope report "$RUNNER_TEMP/report.json" -o site/index.html
+          cp "$RUNNER_TEMP/report.json" site/report.json
       - uses: actions/upload-artifact@v4
         with:
           name: debtscope-report

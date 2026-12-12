@@ -618,13 +618,15 @@ fn req_21_the_example_and_the_dogfooding_workflows_analyze_with_full_history() {
     let example = read(&root.join("examples/github-workflow.yml"));
     assert!(example.contains("fetch-depth: 0"));
     assert!(example.contains("sha256sum --check"));
-    assert!(example.contains("debtscope report report.json -o report.html"));
+    assert!(example.contains("debtscope report \"$RUNNER_TEMP/report.json\""));
 
     let dogfood = read(&root.join(".github/workflows/dogfood.yml"));
     assert!(dogfood.contains("fetch-depth: 0"));
     assert!(dogfood.contains("cargo build --release --locked -p debtscope-cli"));
     assert!(dogfood.contains("debtscope analyze . --format json"));
     assert!(dogfood.contains("debtscope report"));
+    // El informe no debe escribirse dentro del árbol que se analiza.
+    assert!(dogfood.contains("> \"$RUNNER_TEMP/report.json\""));
     assert!(dogfood.contains("actions/upload-artifact"));
     // Pages puede no estar activado: ese trabajo no debe dar rojo.
     let deploy = dogfood.split("  deploy:").nth(1).expect("trabajo deploy");

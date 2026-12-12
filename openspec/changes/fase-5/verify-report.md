@@ -2,7 +2,22 @@
 
 Fase: informe HTML, distribución y entrega (REQ-17, 20 y 21). Referencias: [`proposal.md`](proposal.md), [`spec.md`](spec.md), [`design.md`](design.md) y [`tasks.md`](tasks.md).
 
-> **Estado de este informe.** Provisional: cubre el hito **5.1** (informe HTML, REQ-17). Los hitos 5.2 (distribución, REQ-20 y 21) y el cierre se añaden al final de la fase.
+> **Estado de este informe.** Completo salvo lo que no se puede verificar sin publicar (ver «Pendiente de verificación a mano»): cubre el hito **5.1** (informe HTML, REQ-17), el **5.2** (distribución y entrega, REQ-20 y 21) y la revisión final.
+
+## Resumen de la fase
+
+| Requisito | Resultado | Dónde |
+|---|---|---|
+| REQ-17 Informe HTML | Cumple | Hito 5.1 |
+| REQ-20 Distribución | Cumple en lo comprobable en local; **la primera release está sin publicar** | Hito 5.2 |
+| REQ-21 Workflows de usuario y *dogfooding* | Cumple en sintaxis y contenido; **no se han ejecutado en GitHub** | Hito 5.2 |
+
+| Comprobación final | Resultado |
+|---|---|
+| Pruebas | **1020 correctas** de Rust (`cargo test --workspace --all-features`), 5 ignoradas (comparativos en vivo) y 8 de Python del script de empaquetado (`just package-test`) |
+| `clippy -D warnings`, `cargo deny`, `just grammars` (8 entradas), `actionlint` de los cuatro workflows y del ejemplo | Correcto |
+| Nombres de prueba citados en este informe | Todos existen (`just verify-names`) |
+| Revisiones | Una por hito: **14 hallazgos** (9 + 5), corregidos o aceptados con su motivo |
 
 # Hito 5.1: informe HTML (REQ-17)
 
@@ -58,3 +73,39 @@ Revisión de solo lectura del rango de commits, centrada en inyección, fugas, p
 - **W-19.** Cuatro mutantes equivalentes en `treemap::layout`: `count > 0` frente a `count >= 0` (con `count == 0` la comparación con infinito no cambia nada) y tres en los redondeos de la última celda y de la última fila, que dan el mismo resultado salvo por errores de 1e-12.
 - **W-20.** El contraste está comprobado con la fórmula WCAG sobre la paleta, no con una herramienta de accesibilidad externa ni con un lector de pantalla.
 - **W-21.** El HTML se revisó en un solo navegador (el integrado del editor) y a un solo ancho de ventana.
+
+# Hito 5.2: distribución y entrega (REQ-20 y 21)
+
+## Matriz de cumplimiento
+
+| Criterio | Resultado | Pruebas o comprobación |
+|---|---|---|
+| 20.1 Release desde un tag con binarios (macOS arm64 como mínimo) y sumas SHA-256 | **Parcial:** el empaquetado se prueba en local; el workflow tiene sintaxis válida, permisos mínimos (`contents: write` solo al publicar) y tres destinos, pero no se ha ejecutado | `req_20_the_release_workflow_builds_three_targets_and_only_publish_can_write`; `scripts/test_package_release.py` (8 pruebas: archivo con binario, `README.md` y `LICENSE`; `.sha256` que `shasum -c` acepta; zip en Windows; tag que no coincide; destino con `..` o salto de línea; reproducible) |
+| 20.2 Instalación en tres pasos y `cargo install --git` | Cumple en el texto; **sin probar en un Mac limpio** | `req_20_the_readme_explains_the_install_in_three_steps_and_with_cargo` |
+| 21.1 Workflow de ejemplo y *dogfooding* | Cumple en contenido y sintaxis; sin ejecutar | `req_21_the_example_and_the_dogfooding_workflows_analyze_with_full_history`; `actionlint` |
+| Entrega: slides, guion del vídeo, README final | Hechos; el **vídeo** y la **demo en Pages** quedan pendientes | [`docs/entrega/`](../../../docs/entrega) y README (secciones «Comparación…», «Trazabilidad…» y «Entrega») |
+
+## Revisión del hito (T-10)
+
+Revisión independiente de solo lectura de scripts, workflows y documentación. Sin hallazgos de inyección en los workflows, de permisos ni de enlaces rotos; la tabla de trazabilidad del README coincide con las pruebas reales. Hallazgos:
+
+1. **Media (corregido):** el README decía que el binario queda en `./debtscope` tras descomprimir; el archivo lo guarda dentro de una carpeta `debtscope-<versión>-<destino>/`. Texto corregido (paso 3 y nota de Gatekeeper).
+2. **Baja (corregido):** `analyze . > report.json` creaba el JSON dentro del árbol analizado y se contaba a sí mismo. Ahora se escribe en `$RUNNER_TEMP`, en el ejemplo y en el *dogfooding* (`req_21_…` lo comprueba).
+3. **Baja (corregido):** el empaquetado validaba tag y destino con `match` y `$`, que acepta un salto de línea final; ahora `fullmatch` (con dos casos nuevos en `test_package_release.py`).
+4. **Baja (corregido):** la salida de ejemplo del README tenía cifras anteriores; se indica que es la del cierre de la fase 2. Las slides y el guion hablan de «unos 320 archivos».
+5. **Aviso (corregido de forma preventiva):** no estaba garantizado `python3` en `windows-latest` con `shell: bash`; `release.yml` instala Python con `actions/setup-python` y llama a `python`. **A confirmar en la primera ejecución.**
+
+El revisor atribuía a este hito un recuento de pruebas distinto; el de 1020 ya incluye las tres de `repo_rules.rs` y se volvió a medir tras las correcciones.
+
+## Pendiente de verificación a mano
+
+- **P-01.** Empujar y ver la CI en Ubuntu, macOS y Windows, con los workflows nuevos (`ci.yml` ejecuta ahora las pruebas de Python).
+- **P-02.** Publicar la etiqueta `v0.1.0` y comprobar que `release.yml` crea la release con los tres binarios y `SHA256SUMS`.
+- **P-03.** Instalar siguiendo el README en un Mac limpio (descarga desde el navegador y desde `curl`, y `cargo install --git`).
+- **P-04.** Activar GitHub Pages (origen: GitHub Actions) y comprobar el *dogfooding*; activar los avisos privados de vulnerabilidades que cita `SECURITY.md`.
+- **P-05.** Grabar el vídeo con el guion y completar la tabla «Entrega» del README.
+
+## Avisos
+
+- **W-22.** `release.yml` y `dogfood.yml` no se han ejecutado: el paquete se prueba en local y los YAML con `actionlint`, pero un fallo de entorno (permisos, nombres de artefactos, `python` en Windows) solo aparecería al ejecutarlos.
+- **W-23.** Los binarios no están firmados ni notarizados (L-03); en macOS hace falta `xattr -d com.apple.quarantine` si se descargan desde el navegador.

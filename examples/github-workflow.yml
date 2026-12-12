@@ -37,12 +37,13 @@ jobs:
           echo "$PWD/debtscope-${VERSION}-${TARGET}" >> "$GITHUB_PATH"
       - name: Analizar y generar el informe
         run: |
-          debtscope analyze . --format json > report.json
-          debtscope report report.json -o report.html
+          # Fuera del árbol analizado, para que el informe no se cuente a sí mismo.
+          debtscope analyze . --format json > "$RUNNER_TEMP/report.json"
+          debtscope report "$RUNNER_TEMP/report.json" -o "$RUNNER_TEMP/report.html"
       - uses: actions/upload-artifact@v4
         with:
           name: debtscope-report
           path: |
-            report.json
-            report.html
+            ${{ runner.temp }}/report.json
+            ${{ runner.temp }}/report.html
           retention-days: 30

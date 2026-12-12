@@ -82,9 +82,9 @@ class PackageRelease(unittest.TestCase):
         self.assertEqual(self.package(tag="v9.9.9").returncode, 1)
 
     def test_req_20_malformed_tags_and_targets_are_rejected(self):
-        for tag in ["1.2.3", "v1.2", "v1.2.3/../x", "latest"]:
+        for tag in ["1.2.3", "v1.2", "v1.2.3/../x", "latest", "v1.2.3\n"]:
             self.assertEqual(self.package(tag=tag).returncode, 1, tag)
-        for target in ["../evil", "a/b", "", ".hidden", "a b"]:
+        for target in ["../evil", "a/b", "", ".hidden", "a b", "x\n"]:
             self.assertEqual(self.package(target=target).returncode, 1, repr(target))
 
     def test_req_20_a_missing_binary_or_license_is_an_error(self):

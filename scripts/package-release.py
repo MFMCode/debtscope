@@ -45,9 +45,9 @@ def workspace_version(root: Path) -> str:
 
 
 def package(tag: str, target: str, binary: Path, out: Path, root: Path) -> Path:
-    if not TAG.match(tag):
+    if not TAG.fullmatch(tag):
         raise PackageError(f"el tag `{tag}` no tiene el formato vX.Y.Z")
-    if not TARGET.match(target):
+    if not TARGET.fullmatch(target):
         raise PackageError(f"el destino `{target}` tiene caracteres no válidos")
     version = workspace_version(root)
     if tag != f"v{version}":

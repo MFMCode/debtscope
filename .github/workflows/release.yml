@@ -41,6 +41,9 @@ jobs:
       - name: Instalar toolchain fijado
         run: rustup show active-toolchain || rustup toolchain install
       - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - name: Compilar
         run: cargo build --release --locked -p debtscope-cli
       - name: Comprobar que el binario arranca con la versión de la etiqueta
@@ -49,7 +52,7 @@ jobs:
           echo "$version"
           test "$version" = "debtscope ${GITHUB_REF_NAME#v}"
       - name: Empaquetar
-        run: python3 scripts/package-release.py "$GITHUB_REF_NAME" "${{ matrix.target }}" "target/release/${{ matrix.binary }}" --out dist
+        run: python scripts/package-release.py "$GITHUB_REF_NAME" "${{ matrix.target }}" "target/release/${{ matrix.binary }}" --out dist
       - uses: actions/upload-artifact@v4
         with:
           name: dist-${{ matrix.target }}

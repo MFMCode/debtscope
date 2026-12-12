@@ -55,7 +55,7 @@ debtscope report report.json -o report.html
 
 - Un archivo, **sin JavaScript ni recursos externos**.
 - *Treemap* SVG generado en Rust: área = líneas de código; cuadrante por **patrón y letra**, no solo por color.
-- Esta misma semana, sobre este repositorio: 316 archivos, 39 000 líneas, en unos 2 s en un build de depuración.
+- Esta misma semana, sobre este repositorio: unos 320 archivos y 39 000 líneas, en unos 2 s en un build de depuración.
 
 <!-- Aquí va la captura del informe (docs/entrega/guion-video.md, minuto 3). -->
 
