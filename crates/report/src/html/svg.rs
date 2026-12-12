@@ -334,4 +334,51 @@ mod tests {
         }
         assert!(!legend.contains("http"));
     }
+
+    fn cell(path: &str) -> Cell<'_> {
+        Cell {
+            path: Some(path),
+            code: 10,
+            quadrant: Some("hotspot"),
+        }
+    }
+
+    fn drawn(rect: Rect) -> String {
+        let mut out = String::new();
+        draw_cell(&mut out, &cell("src/main.rs"), Some("src"), rect, 0);
+        out
+    }
+
+    fn rect(w: f64, h: f64) -> Rect {
+        Rect {
+            x: 1.0,
+            y: 2.0,
+            w,
+            h,
+        }
+    }
+
+    #[test]
+    fn req_17_a_cell_without_width_or_height_is_not_drawn() {
+        assert_eq!(drawn(rect(0.0, 10.0)), "");
+        assert_eq!(drawn(rect(10.0, 0.0)), "");
+        assert!(drawn(rect(10.0, 10.0)).starts_with("<g>"));
+    }
+
+    #[test]
+    fn req_17_the_label_needs_18_by_16_pixels() {
+        assert!(drawn(rect(18.0, 16.0)).contains("<text"));
+        assert!(!drawn(rect(17.9, 16.0)).contains("<text"));
+        assert!(!drawn(rect(18.0, 15.9)).contains("<text"));
+        assert!(!drawn(rect(100.0, 10.0)).contains("<text"));
+        assert!(!drawn(rect(10.0, 100.0)).contains("<text"));
+    }
+
+    #[test]
+    fn req_17_a_long_name_is_cut_to_what_fits_and_ends_with_an_ellipsis() {
+        assert_eq!(fit("abcdefghij", 8.0 + 6.5 * 10.0), "abcdefghij");
+        assert_eq!(fit("abcdefghij", 8.0 + 6.5 * 5.0), "abcd…");
+        assert_eq!(fit("abc", 8.0), "…");
+        assert_eq!(fit("ñandúñandú", 8.0 + 6.5 * 4.0), "ñan…");
+    }
 }

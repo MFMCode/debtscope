@@ -449,4 +449,94 @@ mod tests {
             prop_assert_eq!(&cells, &squarify(&values, b));
         }
     }
+
+    /// Los diseños de referencia salen de una implementación independiente del algoritmo de
+    /// Bruls et al. (el primero es el ejemplo del artículo); fijan la razón de aspecto de
+    /// cada fila y el reparto de los lados.
+    fn assert_layout(values: &[f64], w: f64, h: f64, expected: &[(f64, f64, f64, f64)]) {
+        let cells = squarify(values, bounds(w, h));
+        assert_eq!(cells.len(), expected.len());
+        for (cell, (x, y, cw, ch)) in cells.iter().zip(expected) {
+            let close = |a: f64, b: f64| (a - b).abs() < 1e-9;
+            assert!(
+                close(cell.x, *x) && close(cell.y, *y) && close(cell.w, *cw) && close(cell.h, *ch),
+                "{cell:?} != {:?}",
+                (x, y, cw, ch)
+            );
+        }
+    }
+
+    #[test]
+    fn req_17_the_layout_of_the_paper_example_is_exact() {
+        assert_layout(
+            &[6.0, 6.0, 4.0, 3.0, 2.0, 2.0, 1.0],
+            6.0,
+            4.0,
+            &[
+                (0.0, 0.0, 3.0, 2.0),
+                (0.0, 2.0, 3.0, 2.0),
+                (3.0, 0.0, 1.714285714286, 2.333333333333),
+                (4.714285714286, 0.0, 1.285714285714, 2.333333333333),
+                (3.0, 2.333333333333, 1.2, 1.666666666667),
+                (4.2, 2.333333333333, 1.2, 1.666666666667),
+                (5.4, 2.333333333333, 0.6, 1.666666666667),
+            ],
+        );
+    }
+
+    #[test]
+    fn req_17_the_layout_of_ten_decreasing_values_in_a_wide_canvas_is_exact() {
+        assert_layout(
+            &[10.0, 9.0, 8.0, 7.0, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0],
+            100.0,
+            60.0,
+            &[
+                (0.0, 0.0, 34.545454545455, 31.578947368421),
+                (0.0, 31.578947368421, 34.545454545455, 28.421052631579),
+                (34.545454545455, 0.0, 27.272727272727, 32.0),
+                (34.545454545455, 32.0, 27.272727272727, 28.0),
+                (61.818181818182, 0.0, 20.826446280992, 31.428571428571),
+                (82.644628099174, 0.0, 17.355371900826, 31.428571428571),
+                (
+                    61.818181818182,
+                    31.428571428571,
+                    15.272727272727,
+                    28.571428571429,
+                ),
+                (
+                    77.090909090909,
+                    31.428571428571,
+                    22.909090909091,
+                    14.285714285714,
+                ),
+                (
+                    77.090909090909,
+                    45.714285714286,
+                    15.272727272727,
+                    14.285714285714,
+                ),
+                (
+                    92.363636363636,
+                    45.714285714286,
+                    7.636363636364,
+                    14.285714285714,
+                ),
+            ],
+        );
+    }
+
+    #[test]
+    fn req_17_four_equal_values_make_four_equal_squares() {
+        assert_layout(
+            &[5.0; 4],
+            8.0,
+            8.0,
+            &[
+                (0.0, 0.0, 4.0, 4.0),
+                (0.0, 4.0, 4.0, 4.0),
+                (4.0, 0.0, 4.0, 4.0),
+                (4.0, 4.0, 4.0, 4.0),
+            ],
+        );
+    }
 }

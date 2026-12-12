@@ -700,3 +700,30 @@ fn hygiene(h: &Hygiene) -> String {
     ));
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rows(n: usize) -> Vec<Vec<String>> {
+        (0..n).map(|i| vec![i.to_string()]).collect()
+    }
+
+    #[test]
+    fn req_17_a_table_of_exactly_20_rows_has_no_details_and_21_has() {
+        let columns = [num("N")];
+        let exact = limited_table("t", &columns, &rows(TOP_ROWS));
+        assert!(!exact.contains("<details>") && exact.matches("<tr>").count() == TOP_ROWS + 1);
+        let more = limited_table("t", &columns, &rows(TOP_ROWS + 1));
+        assert!(more.contains("Show 21 of 21 rows"));
+        let top = more.split("<details>").next().unwrap();
+        assert_eq!(top.matches("<tr>").count(), TOP_ROWS + 1);
+    }
+
+    #[test]
+    fn req_17_a_table_of_exactly_200_rows_shows_all_and_201_is_cut() {
+        let columns = [num("N")];
+        assert!(limited_table("t", &columns, &rows(MAX_ROWS)).contains("Show 200 of 200 rows"));
+        assert!(limited_table("t", &columns, &rows(MAX_ROWS + 1)).contains("Show 200 of 201 rows"));
+    }
+}
