@@ -1,4 +1,5 @@
-use std::io::{self, ErrorKind, Write};
+use std::fs::File;
+use std::io::{self, ErrorKind, Read, Write};
 use std::num::NonZeroUsize;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -32,6 +33,21 @@ struct Cli {
 enum Command {
     /// Analyze a directory and print a report.
     Analyze(AnalyzeArgs),
+    /// Turn the JSON of `analyze --format json` into a self-contained HTML report.
+    Report(ReportArgs),
+}
+
+/// The largest JSON `report` reads.
+const MAX_REPORT_INPUT: u64 = 64 * 1024 * 1024;
+
+#[derive(Debug, Args)]
+struct ReportArgs {
+    /// JSON file written by `debtscope analyze --format json`.
+    input: PathBuf,
+
+    /// Write the HTML to this file instead of the standard output.
+    #[arg(short, long, value_name = "FILE")]
+    output: Option<PathBuf>,
 }
 
 #[derive(Debug, Args)]
@@ -197,8 +213,9 @@ enum Format {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
-    let Command::Analyze(args) = &cli.command;
-    if let Err(message) = args.validate() {
+    if let Command::Analyze(args) = &cli.command
+        && let Err(message) = args.validate()
+    {
         Cli::command()
             .error(UsageError::ValueValidation, message)
             .exit();
@@ -243,6 +260,7 @@ fn evaluate_repository_hygiene(
 
 fn run(cli: Cli, out: &mut impl Write, err: &mut impl Write) -> Result<()> {
     match cli.command {
+        Command::Report(args) => report(&args, out),
         Command::Analyze(args) => match args.git_backend {
             GitBackend::Git => {
                 let git = GitCli::new(&args.path).with_timeout(args.git_timeout.0);
@@ -255,6 +273,41 @@ fn run(cli: Cli, out: &mut impl Write, err: &mut impl Write) -> Result<()> {
             }
         },
     }
+}
+
+/// Lee el JSON de `analyze` y escribe el HTML. Los mensajes de error dicen qué falló y dónde,
+/// nunca qué contenía el archivo.
+fn report(args: &ReportArgs, out: &mut impl Write) -> Result<()> {
+    let json = read_report_input(&args.input)?;
+    let html = debtscope_report::html::render(&json)
+        .map_err(|error| anyhow::anyhow!("{}: {error}", args.input.display()))?;
+    // La misma última barrera que en `analyze`.
+    let html = redact(&html);
+    match &args.output {
+        Some(path) => std::fs::write(path, html.as_bytes())
+            .with_context(|| format!("could not write {}", path.display())),
+        None => match out.write_all(html.as_bytes()).and_then(|()| out.flush()) {
+            Err(error) if error.kind() == ErrorKind::BrokenPipe => Ok(()),
+            result => result.context("could not write the report"),
+        },
+    }
+}
+
+fn read_report_input(path: &std::path::Path) -> Result<String> {
+    let unreadable = || format!("could not read {}", path.display());
+    let file = File::open(path).with_context(unreadable)?;
+    let mut bytes = Vec::new();
+    file.take(MAX_REPORT_INPUT + 1)
+        .read_to_end(&mut bytes)
+        .with_context(unreadable)?;
+    if bytes.len() as u64 > MAX_REPORT_INPUT {
+        anyhow::bail!(
+            "{} is larger than {} MiB",
+            path.display(),
+            MAX_REPORT_INPUT / (1024 * 1024)
+        );
+    }
+    String::from_utf8(bytes).map_err(|_| anyhow::anyhow!("{} is not valid UTF-8", path.display()))
 }
 
 /// Si la historia no se puede leer, el análisis sigue y el informe lo indica.
