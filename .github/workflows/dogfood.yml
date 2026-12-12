@@ -54,7 +54,7 @@ jobs:
           mkdir site
           ./target/release/debtscope report "$RUNNER_TEMP/report.json" -o site/index.html
           cp "$RUNNER_TEMP/report.json" site/report.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: debtscope-report
           path: site/
