@@ -21,6 +21,10 @@ fn corpus() -> Vec<(String, String)> {
         let case = case.unwrap().path();
         for entry in fs::read_dir(&case).unwrap() {
             let path = entry.unwrap().path();
+            // Un editor puede crear carpetas de caché (`.gradle`) junto a los archivos.
+            if !path.is_file() {
+                continue;
+            }
             let relative = format!(
                 "{}/{}",
                 case.file_name().unwrap().to_string_lossy(),

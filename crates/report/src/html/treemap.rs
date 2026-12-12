@@ -539,4 +539,37 @@ mod tests {
             ],
         );
     }
+
+    #[test]
+    fn req_17_a_cell_that_does_not_worsen_the_row_joins_it() {
+        // Con un empate en la peor razón de aspecto, la fila crece.
+        assert_layout(
+            &[8.0, 8.0, 8.0],
+            6.0,
+            4.0,
+            &[
+                (0.0, 0.0, 4.0, 2.0),
+                (0.0, 2.0, 4.0, 2.0),
+                (4.0, 0.0, 2.0, 4.0),
+            ],
+        );
+        assert_layout(
+            &[8.0, 2.0, 2.0],
+            9.0,
+            3.0,
+            &[
+                (0.0, 0.0, 6.0, 3.0),
+                (6.0, 0.0, 3.0, 1.5),
+                (6.0, 1.5, 3.0, 1.5),
+            ],
+        );
+    }
+
+    #[test]
+    fn req_17_values_near_the_float_limit_keep_their_proportions() {
+        let cells = squarify(&[1e200, 5e199, 5e199], bounds(10.0, 10.0));
+        let areas: Vec<f64> = cells.iter().map(Rect::area).collect();
+        assert!(areas.iter().all(|a| a.is_finite()));
+        assert!((areas[0] - 50.0).abs() < 1e-6 && (areas[1] - 25.0).abs() < 1e-6);
+    }
 }

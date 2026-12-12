@@ -136,6 +136,8 @@ mod tests {
     fn req_17_the_contrast_formula_matches_the_published_values() {
         assert!((contrast("#000000", "#ffffff") - 21.0).abs() < 1e-9);
         assert!((contrast("#ffffff", "#ffffff") - 1.0).abs() < 1e-9);
+        // Un color oscuro usa la rama lineal de la fórmula.
+        assert!((contrast("#0a0a0a", "#ffffff") - 19.80).abs() < 0.01);
         // Un gris conocido: #767676 sobre blanco es 4,54.
         assert!((contrast("#767676", "#ffffff") - 4.54).abs() < 0.01);
         assert!((contrast("#ffffff", "#000000") - contrast("#000000", "#ffffff")).abs() < 1e-12);
