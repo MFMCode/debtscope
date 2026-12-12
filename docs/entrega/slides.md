@@ -55,9 +55,9 @@ debtscope report report.json -o report.html
 
 - Un archivo, **sin JavaScript ni recursos externos**.
 - *Treemap* SVG generado en Rust: área = líneas de código; cuadrante por **patrón y letra**, no solo por color.
-- Esta misma semana, sobre este repositorio: unos 320 archivos y 39 000 líneas, en unos 2 s en un build de depuración.
+- Sobre este repositorio: unos 330 archivos y 40 000 líneas de código, en algo más de 1 s con el binario de la release. La demo es ese informe, publicado en Pages.
 
-<!-- Aquí va la captura del informe (docs/entrega/guion-video.md, minuto 3). -->
+<!-- En el vídeo no se enseña esta slide: se abre la demo de Pages (guion, minuto 1:45). -->
 
 ---
 
@@ -76,13 +76,13 @@ cli ──► scan ──► structure (tree-sitter)      core: puro, sin E/S
 
 ---
 
-## 5. Decisiones difíciles (11 ADR)
+## 5. Decisiones difíciles (13 ADR)
 
 - **Hotspot con percentil 0,90**, no 0,75: con 0,75 salía el 15–19 % de los archivos (ADR-0006).
 - **Cada lenguaje es una tabla de datos**: añadir Java, Kotlin y Swift tocó 0 líneas del motor (ADR-0009).
 - **El secreto no sale nunca**: un tipo `Masked` que no se puede construir desde el valor completo, más una última barrera sobre la salida (ADR-0010).
 - **HTML sin plantillas ni JavaScript**: una única función de escape y una CSP (ADR-0011).
-- **Recortar a tiempo**: `--online` (consulta a registros) se descartó por decisión explícita; el binario no contiene cliente HTTP.
+- **Recortar a tiempo**: `--online` (consulta a registros) se descartó por decisión explícita, y el binario no contiene cliente HTTP. Los recortes y desviaciones del cierre están en un ADR propio (ADR-0013).
 
 ---
 
@@ -94,7 +94,7 @@ cli ──► scan ──► structure (tree-sitter)      core: puro, sin E/S
   - historia: `git log --name-only` y dos adaptadores que deben coincidir;
   - complejidad: los totales publicados por SonarSource y un recorrido independiente;
   - dependencias: `cargo metadata` y `npm ls` (coincidencia total en 6 casos).
-- CI en Ubuntu, macOS y Windows; `cargo-deny`; cobertura del 98 %.
+- CI en Ubuntu, macOS y Windows, con `clippy` en los tres; `cargo-deny`; cobertura del 98 %, con un umbral del 97 % en `core` que la CI hace cumplir.
 
 ---
 
@@ -132,6 +132,7 @@ cli ──► scan ──► structure (tree-sitter)      core: puro, sin E/S
 - Un subagente **se atascó** y tuve que terminar su trabajo: ahora hay topes de tiempo y de herramientas, y el informe de lo hecho antes que la espera.
 - Ejecutar mutación en paralelo con directorios compartidos dio **resultados contradictorios**: se repite en serie y solo sobre lo que cambió.
 - Una prueba mía con una clave de ejemplo **la detectó la propia regla del repositorio** contra secretos: la barrera funciona también con quien la escribe.
+- **Más de mil pruebas en verde, y el primer repositorio ajeno encontró un fallo.** El workflow de ejemplo, ejecutado por primera vez sobre un script de Python, hizo fallar `report`: el lector del HTML exigía un campo que el esquema declara opcional. Ahora una prueba quita cada campo opcional y exige que el informe se lea. De ahí salió la v0.1.2.
 - Los agentes aciertan en lo que se les da cerrado; lo que no se especifica, lo inventan.
 
 ---
@@ -141,8 +142,8 @@ cli ──► scan ──► structure (tree-sitter)      core: puro, sin E/S
 - Solo busca secretos en el árbol de trabajo, no en toda la historia (`gitleaks` sí).
 - Gradle y Swift se leen por patrón: marcados como parciales.
 - El HTML no tiene filtros ni ordenación, y no se ha probado con un lector de pantalla.
-- Binarios sin firmar ni notarizar; rendimiento medido en una sola máquina.
-- La release `v0.1.0` y la demo en Pages están publicadas; falta probar la instalación desde el navegador en un Mac limpio.
+- Binarios sin firmar ni notarizar: macOS los bloquea la primera vez y se desbloquean con `xattr`, como indica el README (verificado).
+- Rendimiento medido en una sola máquina.
 
 ---
 
@@ -152,6 +153,6 @@ cli ──► scan ──► structure (tree-sitter)      core: puro, sin E/S
 - Secretos en la historia; más ecosistemas (Go, Maven); firma y notarización.
 - Configuración por archivo y umbrales por equipo.
 
-**Repositorio:** <https://github.com/MFMCode/debtscope> · **Demo:** informe HTML publicado en Pages · **Vídeo:** ver README
+**Repositorio:** <https://github.com/MFMCode/debtscope> · **Demo:** <https://mfmcode.github.io/debtscope/> · **Release:** v0.1.2 · **Vídeo:** ver README
 
 ¿Preguntas?
