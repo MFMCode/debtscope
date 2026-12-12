@@ -1013,14 +1013,12 @@ mod tests {
     #[test]
     fn req_16_tracked_files_keeps_spaces_unicode_and_newlines_in_paths() {
         let repo = TestRepo::init();
-        let names = [
-            "with space.txt",
-            "ñandú/ü.rs",
-            "a\nb.txt",
-            "quote\"d.txt",
-            "tab\there",
-        ];
-        for name in names {
+        let mut names = vec!["with space.txt", "ñandú/ü.rs"];
+        // Windows no admite saltos de línea, tabuladores ni comillas en un nombre de archivo.
+        if cfg!(unix) {
+            names.extend(["a\nb.txt", "quote\"d.txt", "tab\there"]);
+        }
+        for name in names.iter().copied() {
             repo.write(name, "x");
         }
         repo.commit(1_700_000_000, ANA, "first");
