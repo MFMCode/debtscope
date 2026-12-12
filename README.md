@@ -2,7 +2,7 @@
 
 Herramienta de línea de comandos, escrita en Rust, que analiza un repositorio y explica **dónde se concentra su deuda técnica**: hotspots (archivos que cambian mucho y son complejos), propiedad del código, acoplamiento temporal, complejidad cognitiva, dependencias, secretos expuestos e higiene del repositorio. Funciona en local y sin red por defecto.
 
-> **Estado:** fases 0 a 3 completadas. `debtscope analyze` cuenta líneas por lenguaje, calcula la complejidad cognitiva de cada función en Rust, Python, TypeScript/JavaScript, Java, Kotlin y Swift y, si el directorio es un repositorio de Git, hotspots, autores y acoplamiento temporal; emite el informe en terminal y JSON. Las demás funcionalidades se implementan por fases; ver el plan en [`docs/spec.md`](docs/spec.md), sección 11.
+> **Estado:** fases 0 a 5 completadas (la consulta a registros, `--online`, se recortó). `debtscope analyze` cuenta líneas por lenguaje, calcula la complejidad cognitiva de cada función en Rust, Python, TypeScript/JavaScript, Java, Kotlin y Swift, lee las dependencias, busca secretos (siempre enmascarados), puntúa la higiene del repositorio y, si el directorio es un repositorio de Git, calcula hotspots, autores y acoplamiento temporal; emite el informe en terminal y JSON, y `debtscope report` lo convierte en un HTML autocontenido. Enlaces a las [slides](docs/entrega/slides.md), al [guion del vídeo](docs/entrega/guion-video.md) y a la [demo](#entrega) más abajo.
 
 ## Funcionalidades
 
@@ -40,9 +40,14 @@ Herramienta de línea de comandos, escrita en Rust, que analiza un repositorio y
 - **Higiene** del repositorio, una lista de nueve comprobaciones de un punto cada una (README, licencia, guía de contribución, política de seguridad, pruebas, CI, `.gitignore`, lockfiles y archivos versionados que no deberían estarlo), con su puntuación `earned / possible` y el desglose: nunca un porcentaje suelto. El `.gitignore` se juzga con las reglas reales de Git (negaciones, anclajes, subcarpetas), no por su texto, y los archivos versionados salen de `git ls-files` con el mismo endurecimiento que el historial.
 - **Privacidad:** sin `--online` no se hace ninguna petición de red y el binario por defecto no contiene ningún cliente HTTP (una prueba lo comprueba en el árbol de dependencias); el *stderr* nunca contiene contenido de archivos, manifiestos ni commits, y un texto dirigido a un agente de IA en un nombre de archivo, un commit o un manifiesto roto se trata solo como dato.
 
-**Previstas (fases 4 y 5)**
-- Consulta opcional a registros con `--online` (REQ-14): se recortó de la fase 4 y queda como trabajo futuro; el binario por defecto no contiene ningún cliente HTTP.
-- Informe HTML autocontenido.
+**Disponibles (fase 5): informe HTML, distribución y entrega**
+- **Informe HTML autocontenido** (`debtscope report report.json -o report.html`): un solo archivo, sin JavaScript, sin recursos externos y con una política de contenido (`default-src 'none'`) que lo prohíbe. Nueve secciones, un *treemap* SVG generado en Rust (algoritmo *squarified*, área = líneas de código, cuadrante por patrón y letra, no solo por color) y listas largas en `<details>`. Todo dato del repositorio pasa por una única función de escape; una prueba mete una cadena hostil en cada campo de texto del esquema y comprueba que no nace ninguna etiqueta ni atributo.
+- **Releases** desde una etiqueta `vX.Y.Z` con binarios de macOS arm64, Linux x86_64 y Windows x86_64 y sumas SHA-256 (`scripts/package-release.py`, con pruebas), y una [instalación en tres pasos](#instalación).
+- **Integración continua del usuario:** [`examples/github-workflow.yml`](examples/github-workflow.yml) y un workflow de *dogfooding* que analiza este repositorio, sube el HTML y lo publica en GitHub Pages si está activado.
+
+**Trabajo futuro**
+- Consulta opcional a registros con `--online` (REQ-14): se recortó de la fase 4; el binario por defecto no contiene ningún cliente HTTP.
+- Firma y notarización de los binarios, y más lectores de dependencias (Go, Maven, NuGet).
 
 ## Instalación
 
@@ -145,7 +150,7 @@ debtscope report report.json -o report.html
 
 ## Stack
 
-Rust (edición 2024, toolchain fijado en [`rust-toolchain.toml`](rust-toolchain.toml)), `clap`, `ignore`, `rayon`, `serde`, `serde_json` y `anyhow`. `gix` (opcional) para leer la historia sin el programa `git`. `tree-sitter` con una gramática por lenguaje para la complejidad. Más adelante, `askama`. La justificación está en [ADR-0001](docs/adr/0001-stack-y-entrega.md).
+Rust (edición 2024, toolchain fijado en [`rust-toolchain.toml`](rust-toolchain.toml)), `clap`, `ignore`, `rayon`, `serde`, `serde_json` y `anyhow`. `gix` (opcional) para leer la historia sin el programa `git`. `tree-sitter` con una gramática por lenguaje para la complejidad. La justificación está en [ADR-0001](docs/adr/0001-stack-y-entrega.md).
 
 ## Instalación y ejecución (desarrollo)
 
@@ -193,7 +198,7 @@ crates/
   deps/    Lectores de manifiestos y lockfiles: Rust, Node, Python, Gradle y Swift (debtscope-deps)
   secrets/ Reglas de secretos, relleno, entropía y ocultación de la salida (debtscope-secrets)
   history/ Adaptadores de historia de Git: `git` CLI y `gix` opcional (debtscope-history)
-  report/  Salidas en terminal y JSON (debtscope-report)
+  report/  Salidas en terminal, JSON y HTML autocontenido con *treemap* SVG (debtscope-report)
   cli/     Binario `debtscope`; contiene también las pruebas de reglas del repositorio
 docs/
   spec.md                       Especificación y requisitos
@@ -202,8 +207,10 @@ docs/
   implemented-requirements.txt  Requisitos con implementación y prueba obligatoria
   bitacora.md                   Registro del trabajo con agentes de IA
 openspec/changes/               Propuesta, especificación, diseño, tareas y verificación de cada fase
-.github/workflows/              CI (Ubuntu, macOS y Windows), mutación y medición manual del tamaño por gramática
-scripts/                        grammar-sizes.py: tamaño y compilación por gramática
+.github/workflows/              CI (Ubuntu, macOS y Windows), mutación, tamaño por gramática, release y dogfooding
+examples/                       Workflow de ejemplo para repositorios de terceros
+scripts/                        grammar-sizes.py, check-verify-report.py y package-release.py (con pruebas)
+docs/entrega/                   Slides y guion del vídeo
 ```
 
 El crate `registry` (consulta opcional a registros) se crea cuando empieza su hito.
@@ -220,6 +227,57 @@ El crate `registry` (consulta opcional a registros) se crea cuando empieza su hi
 - **Oráculos de la complejidad:** los totales publicados por SonarSource, un recorrido recursivo independiente contra el que se comparan programas aleatorios de los 8 lenguajes, y una comparación informativa con `rust-code-analysis` (coinciden el 84–92 % de los archivos Rust de `ripgrep`, `tokio` y `cargo`). Las tablas de lenguaje se prueban quitando una fila cada vez: si ninguna prueba falla, la fila sobra.
 - Informe de verificación de cada fase, por ejemplo el de la [fase 1](openspec/changes/fase-1/verify-report.md), el de la [fase 2](openspec/changes/fase-2/verify-report.md) y el de la [fase 3](openspec/changes/fase-3/verify-report.md).
 
+## Comparación con otras herramientas
+
+| Herramienta | Qué hace bien | Qué no hace (y debtscope sí) |
+|---|---|---|
+| [`tokei`](https://github.com/XAMPPRocky/tokei), [`scc`](https://github.com/boyter/scc), [`cloc`](https://github.com/AlDanial/cloc) | Contar líneas por lenguaje, muy deprisa y con muchos más lenguajes | Complejidad cognitiva por función, historia, secretos, dependencias ni higiene. `tokei` es el oráculo del conteo de líneas de debtscope |
+| [`rust-code-analysis`](https://github.com/mozilla/rust-code-analysis) | Métricas por función (cognitiva, ciclomática, Halstead…) con `tree-sitter` | Cruzarlas con la historia para decir *dónde* duele, ni el resto de bloques. Se usa como comparación informativa (coinciden el 84–92 % de los archivos Rust) |
+| [`gitleaks`](https://github.com/gitleaks/gitleaks) | Buscar secretos, también en **toda la historia** de Git, con cientos de reglas | debtscope solo mira el árbol de trabajo y con pocas reglas; a cambio enmascara siempre el valor (y lo vuelve a ocultar en la salida) y lo une al resto del informe |
+| CodeScene, `code-maat` | Hotspots y acoplamiento temporal a partir de la historia | debtscope es local, de código abierto y calcula además complejidad por función, dependencias, secretos e higiene en un único binario |
+
+La contribución de debtscope no es ningún bloque aislado, sino **juntar en una sola pasada, sin red y con salida determinista**, la composición, los hotspots, la complejidad, las dependencias, los secretos y la higiene.
+
+## Trazabilidad requisito → prueba
+
+Cada requisito implementado de [`docs/spec.md`](docs/spec.md) tiene pruebas cuyo nombre empieza por su identificador (`req_NN_…`); una prueba de integración comprueba que ninguno se quede sin ellas. Recuento a la entrega:
+
+| Requisito | Pruebas | Una de ellas |
+|---|---:|---|
+| REQ-01 Recorrido del repositorio | 19 | `req_01_a_missing_root_is_a_fatal_error` |
+| REQ-02 Conteo de líneas | 39 | `req_02_aggregates_totals_by_language_and_by_directory` |
+| REQ-03 TODO, FIXME y HACK | 8 | `req_03_finds_markers_after_code_and_inside_block_comments` |
+| REQ-04 Salidas | 27 | `req_04_an_empty_report_says_so_and_reports_zero_everything_else` |
+| REQ-05 Paralelismo | 3 | `req_05_results_do_not_depend_on_the_number_of_threads_and_follow_path_order` |
+| REQ-06 Historia Git y ventana dinámica | 117 | `req_06_a_commit_with_files_is_parsed_with_author_time_and_counts` |
+| REQ-07 Churn y hotspots | 60 | `req_07_a_commit_after_the_window_end_is_not_given_extra_weight` |
+| REQ-08 Autores y propiedad | 19 | `req_08_a_file_reports_authors_top_share_and_bus_factor_ignoring_bots` |
+| REQ-09 Acoplamiento temporal | 15 | `req_09_a_pair_with_fewer_than_five_shared_commits_is_not_reported` |
+| REQ-10 Complejidad cognitiva | 81 | `req_10_a_disabled_grammar_is_reported_as_such_for_its_files_only` |
+| REQ-11 Estructural frente a aproximado | 33 | `req_11_a_parsed_structure_is_structural_and_drops_the_top_list` |
+| REQ-12 Métricas extra por función | 13 | `req_12_a_flat_function_has_nesting_one_and_methods_are_measured_apart` |
+| REQ-13 Dependencias | 237 | `req_13_a_bare_dependency_with_several_versions_in_the_lockfile_is_not_resolved` |
+| REQ-15 Secretos | 88 | `req_15_a_block_kind_is_only_uppercase_letters_and_spaces` |
+| REQ-16 Higiene del repositorio | 49 | `req_16_a_failed_listing_is_a_fail_not_a_not_applicable` |
+| REQ-17 Informe HTML | 87 | `req_17_hostile_text_in_every_field_stays_inert` |
+| REQ-18 Robustez | 51 | `req_18_a_cap_reached_before_the_deadline_is_not_a_timeout` |
+| REQ-19 Privacidad y red | 6 | `req_19_text_aimed_at_an_agent_is_only_data_and_changes_no_behavior` |
+| REQ-20 Distribución | 2 | `req_20_the_release_workflow_builds_three_targets_and_only_publish_can_write` |
+| REQ-21 Workflows de usuario y *dogfooding* | 1 | `req_21_the_example_and_the_dogfooding_workflows_analyze_with_full_history` |
+
+REQ-14 (`--online`) no está implementado: se recortó. Los requisitos no funcionales RNF-05 (dependencias permitidas de `core`) y RNF-07 (toolchain y lockfile fijados) también son pruebas. Las decisiones están en los [ADR](#documentación).
+
+## Entrega
+
+| Entregable | Estado |
+|---|---|
+| Repositorio público | <https://github.com/MFMCode/debtscope> |
+| Slides | [`docs/entrega/slides.md`](docs/entrega/slides.md) |
+| Guion del vídeo (5–8 min) | [`docs/entrega/guion-video.md`](docs/entrega/guion-video.md) |
+| Vídeo | *Pendiente de grabar* |
+| Demo (informe HTML de este repositorio) | *Pendiente de activar GitHub Pages*: <https://mfmcode.github.io/debtscope/> cuando esté activo |
+| Release con binarios | *Pendiente de publicar la primera etiqueta* (`v0.1.0`) |
+
 ## Limitaciones
 
 - El conteo es heurístico y no interpreta lenguajes incrustados: el código de un bloque de Markdown o de un `<script>` se cuenta como parte del archivo que lo contiene.
@@ -231,6 +289,7 @@ El crate `registry` (consulta opcional a registros) se crea cuando empieza su hi
 - **Dependencias:** Gradle y Swift se leen por patrón (`partial`): no se resuelven variables, bucles ni `ext`. Un lockfile que no se lee (`yarn.lock`, `bun.lock`, `bun.lockb`, `npm-shrinkwrap.json`, `poetry.lock`, `uv.lock`, `pdm.lock`, `Pipfile.lock`, `gradle.lockfile`) deja sin versión resuelta a sus dependencias. Un `package-lock.json` cerca del límite de 16 MiB cuesta unos 135 MB de memoria por archivo y por hilo.
 - **Higiene:** usa las rutas que recorre el análisis, que respeta `.gitignore`, `.ignore` y el ignore global del usuario (el resultado puede variar de una máquina a otra, y con `--hidden` entran las cachés de herramientas); los manifiestos rotos o de carpetas de pruebas no cuentan para `lockfiles`; `yarn.lock` y `bun.lock` cuentan como lockfile de Node aunque no se lean.
 - **Secretos:** la regla de entropía solo mira literales entre comillas (`api_key = "…"`) y no se puede ocultar en el texto copiado de un comentario (un `// TODO: api_key = "…"` saldría en `markers`); las reglas de formato fijo sí se ocultan en cualquier parte de la salida. Los archivos con `@generated`, `DO NOT EDIT` o `Code generated` en las diez primeras líneas no se examinan, y los que ignoran `.gitignore`, `.ignore` o el ignore global del usuario tampoco (un `.env` incluido en el `.gitignore` no se mira: no está en el repositorio). Un nombre de archivo que no es UTF-8 se informa como ilegible y no se lee. Las carpetas de caché de herramientas (`.venv`, `.gradle`, `.idea`, `.cache`…) no se recorren sin `--hidden`; con `--hidden` sí, y entonces sus manifiestos y archivos de prueba cuentan también para las dependencias y la higiene.
+- **Informe HTML:** es de una sola página y sin JavaScript: no hay filtros ni ordenación (para eso están las listas en `<details>` y el JSON); las tablas largas enseñan 20 filas y hasta 200 en el desplegable; el *treemap* dibuja como mucho 300 archivos y agrupa el resto; el contraste se calculó con la fórmula WCAG sobre la paleta y no se probó con un lector de pantalla; solo se revisó en un navegador. Los binarios no están firmados ni notarizados.
 - Los commits que comparten el tiempo del último del tope pueden elegirse de forma distinta según el adaptador.
 
 ## Documentación
@@ -251,6 +310,9 @@ El crate `registry` (consulta opcional a registros) se crea cuando empieza su hi
 - [Verificación de la fase 2](openspec/changes/fase-2/verify-report.md) y de sus [mejoras](openspec/changes/fase-2-mejoras/verify-report.md)
 - [Verificación de la fase 3](openspec/changes/fase-3/verify-report.md)
 - [Verificación de la fase 4](openspec/changes/fase-4/verify-report.md)
+- [Verificación de la fase 5](openspec/changes/fase-5/verify-report.md)
+- [ADR-0011: informe HTML sin JavaScript generado desde el JSON](docs/adr/0011-informe-html-desde-el-json.md)
+- [Slides](docs/entrega/slides.md) y [guion del vídeo](docs/entrega/guion-video.md)
 - [Bitácora del trabajo con agentes de IA](docs/bitacora.md)
 - [Reglas para agentes](AGENTS.md)
 

@@ -91,7 +91,8 @@ Puntos que podían interpretarse de varias formas y que quedan fijados. Todos lo
 5. **Commit masivo:** el que modifica más de 50 archivos (REQ-07, REQ-09).
 6. **Tamaño máximo de archivo analizado:** 1 MiB. Los mayores se omiten y se registran (REQ-01).
 7. **Mínimos de acoplamiento temporal:** 5 commits compartidos y grado ≥ 0,30 (REQ-09).
-8. **Calibración:** estos valores se validan sobre repositorios reales durante las fases 2 y 3. Si una medición aconseja cambiarlos, el cambio se registra en el ADR correspondiente (sección 10). La calibración de las fases 2 y 3 está en el ADR-0006.
+8. **Informe HTML (fase 5):** SVG del *treemap* de 960 × 540 con hasta 300 celdas (el resto se agrupa en «other»); tablas con 20 filas y hasta 200 en un `<details>`; `report` lee como máximo 64 MiB de JSON, solo `schema_version` 4, y el HTML no contiene JavaScript ni recursos externos.
+9. **Calibración:** estos valores se validan sobre repositorios reales durante las fases 2 y 3. Si una medición aconseja cambiarlos, el cambio se registra en el ADR correspondiente (sección 10). La calibración de las fases 2 y 3 está en el ADR-0006.
 
 ### 4.3 Requisitos funcionales
 
@@ -296,7 +297,7 @@ Prioridad: **M** = obligatorio del MVP; **D** = deseable (se recorta antes que l
 7. **Offline por defecto.**
 8. **Fases con criterio de salida y orden de recorte** (sección 11).
 9. **Acceso a Git:** `git` CLI como adaptador por defecto y `gix` como segundo adaptador, con test diferencial entre ambos. El adaptador por defecto solo cambia si el benchmark lo justifica (ADR-0007: sigue siendo `git` CLI).
-10. **Plantillas del informe:** `askama` (plantillas tipadas y comprobadas al compilar).
+10. **Informe HTML:** se construye en Rust a partir del JSON, sin motor de plantillas y con una única función de escape por la que pasa todo dato externo (ADR-0011; se descartó `askama`: su escape automático se desactiva con un solo filtro, y el documento es corto y casi todo tablas).
 11. **Gramática de Kotlin:** `tree-sitter-kotlin-ng`. Si no compila contra la versión de `tree-sitter` elegida, Kotlin pasa al orden de recorte.
 12. **Tolerancia frente a `tokei`:** ±2 % de líneas de código por lenguaje en los lenguajes sin contenido incrustado. Markdown y HTML se comparan por total de líneas por archivo, porque `tokei` atribuye su contenido incrustado a otros lenguajes. Las diferencias sistemáticas se documentan (ver `openspec/changes/fase-1/design.md`, sección 3.1).
 13. **Valores predeterminados** de umbrales, vida media, tamaños y topes: los de la sección 4.2.
@@ -466,9 +467,8 @@ Los ADR son inmutables: se reemplazan, no se borran, y se numeran por **orden de
 8. Lectura acotada de la historia y plazo de lectura (fase 2).
 9. Complejidad cognitiva con `tree-sitter` y un lenguaje por tabla de datos, con el tamaño y la compilación por gramática y las líneas del motor tocadas al añadir lenguajes (fase 3).
 - Estructural frente a aproximado y percentiles por grupo (fase 3).
-- Offline por defecto y diseño de `--online` (fase 4).
-- Secretos: patrones, entropía y enmascarado (fase 4).
-- Plantillas del informe y *treemap* en SVG (fase 5).
+10. Dependencias, secretos e higiene: lectura de texto, enmascarado por construcción y comprobaciones binarias; `--online` se recortó (fase 4).
+11. Informe HTML sin JavaScript generado desde el JSON: escape único, *treemap* propio en SVG y política de contenido (fase 5, ADR-0011).
 - Estrategia de agentes: flujo SDD, TDD, skills y revisión (al cierre del proyecto).
 
 ---
@@ -493,6 +493,10 @@ Los ADR son inmutables: se reemplazan, no se borran, y se numeran por **orden de
 - **4.1 Dependencias:** coinciden con `cargo metadata` y `npm ls`; Gradle y Swift marcados como parciales. `--online` con crates.io, npm y PyPI y con doble de pruebas sin red (hito 4.4) **se recortó** y queda como trabajo futuro (REQ-14 no está implementado; [ADR-0010](adr/0010-dependencias-secretos-e-higiene.md)).
 - **4.2 Secretos:** casos positivos y negativos sintéticos; test de que ninguna salida contiene un secreto completo.
 - **4.3 Higiene:** cada comprobación con su caso de prueba y puntuación desglosada.
+
+**Hitos de la fase 5**
+- **5.1 Informe HTML (REQ-17):** sin JavaScript ni recursos externos; cadenas hostiles en cada campo de texto del esquema salen inertes (SC-04); el color no es el único canal; 20 000 archivos en menos de 5 s.
+- **5.2 Distribución y entrega (REQ-20 y 21):** `package-release.py` con sumas SHA-256 y tag comprobado contra `Cargo.toml`; `release.yml` y *dogfooding* con sintaxis válida; README, slides y guion del vídeo. **Pendiente de verificar a mano:** la primera release publicada, la instalación en un Mac limpio, la demo en Pages y la grabación del vídeo.
 
 ### Orden de recorte si falta tiempo (de primero a último)
 1. `gix` (queda `git` CLI con doble de pruebas), `--online` y métricas extra.
