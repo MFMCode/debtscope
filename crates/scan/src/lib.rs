@@ -254,7 +254,7 @@ pub(crate) mod test_support {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use debtscope_core::{SkipReason, SkippedFile, ToolInfo, build_report};
+    use debtscope_core::{SkipReason, ToolInfo, build_report};
     use std::fs;
     use tempfile::TempDir;
 
@@ -407,6 +407,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn req_18_unreadable_files_and_directories_are_reported_and_the_rest_is_analyzed() {
+        use debtscope_core::SkippedFile;
         use std::os::unix::fs::PermissionsExt;
         let dir = TempDir::new().unwrap();
         write(dir.path(), "ok.rs", b"fn a() {}\n");

@@ -6,7 +6,6 @@ use std::num::NonZeroUsize;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use debtscope_core::FileOutcome;
 use debtscope_scan::{ScanOptions, scan};
 use debtscope_secrets::RULES;
 use tempfile::TempDir;
@@ -183,6 +182,7 @@ fn req_15_a_debtscope_ignore_pattern_never_hides_a_file_it_does_not_match() {
 #[cfg(unix)]
 #[test]
 fn req_15_an_unreadable_excluded_file_is_neither_examined_nor_an_error() {
+    use debtscope_core::FileOutcome;
     use std::os::unix::fs::PermissionsExt;
     let dir = TempDir::new().unwrap();
     let root = dir.path();
