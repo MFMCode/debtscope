@@ -129,10 +129,10 @@ cli ──► scan ──► structure (tree-sitter)      core: puro, sin E/S
 
 ## 10. Lo que salió mal (y lo que aprendí)
 
-- Un subagente **se atascó** y tuve que terminar su trabajo: ahora hay topes de tiempo y de herramientas, y el informe de lo hecho antes que la espera.
-- Ejecutar mutación en paralelo con directorios compartidos dio **resultados contradictorios**: se repite en serie y solo sobre lo que cambió.
-- Una prueba mía con una clave de ejemplo **la detectó la propia regla del repositorio** contra secretos: la barrera funciona también con quien la escribe.
-- **Más de mil pruebas en verde, y el primer repositorio ajeno encontró un fallo.** El workflow de ejemplo, ejecutado por primera vez sobre un script de Python, hizo fallar `report`: el lector del HTML exigía un campo que el esquema declara opcional. Ahora una prueba quita cada campo opcional y exige que el informe se lea. De ahí salió la v0.1.2.
+- Un subagente **se atascó**: ahora hay topes de tiempo y de herramientas.
+- Mutación en paralelo con directorios compartidos dio **resultados contradictorios**: ahora en serie.
+- La regla del repositorio contra secretos **detectó una clave de ejemplo mía**: la barrera funciona.
+- **Más de mil pruebas en verde, y el primer repositorio ajeno encontró un fallo**: `report` exigía un campo que el esquema declara opcional. Ahora una prueba quita cada campo opcional (v0.1.2).
 - Los agentes aciertan en lo que se les da cerrado; lo que no se especifica, lo inventan.
 
 ---

@@ -273,7 +273,7 @@ REQ-14 (`--online`) no está implementado: se recortó. Los requisitos no funcio
 | Entregable | Estado |
 |---|---|
 | Repositorio público | <https://github.com/MFMCode/debtscope> |
-| Slides | [`docs/entrega/slides.md`](docs/entrega/slides.md) |
+| Slides | [PDF](docs/entrega/slides.pdf) (fuente en Markdown para [Marp](https://marp.app/): [`docs/entrega/slides.md`](docs/entrega/slides.md)) |
 | Guion del vídeo (5–8 min) | [`docs/entrega/guion-video.md`](docs/entrega/guion-video.md) |
 | Vídeo | *Pendiente de grabar* |
 | Demo (informe HTML de este repositorio) | <https://mfmcode.github.io/debtscope/> (publicada por el workflow de *dogfooding* tras cada release) |
@@ -317,7 +317,7 @@ REQ-14 (`--online`) no está implementado: se recortó. Los requisitos no funcio
 - [ADR-0012: estrategia de desarrollo con agentes de IA](docs/adr/0012-estrategia-de-agentes.md)
 - [ADR-0013: recortes y desviaciones de la spec al cierre](docs/adr/0013-recortes-y-desviaciones-al-cierre.md)
 - [Registro de cambios](CHANGELOG.md)
-- [Slides](docs/entrega/slides.md) y [guion del vídeo](docs/entrega/guion-video.md)
+- Slides ([PDF](docs/entrega/slides.pdf) y [fuente](docs/entrega/slides.md)) y [guion del vídeo](docs/entrega/guion-video.md)
 - [Bitácora del trabajo con agentes de IA](docs/bitacora.md)
 - [Reglas para agentes](AGENTS.md) y [skills del proyecto](.agents/skills)
 
