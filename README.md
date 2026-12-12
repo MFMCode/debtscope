@@ -44,6 +44,18 @@ Herramienta de línea de comandos, escrita en Rust, que analiza un repositorio y
 - Consulta opcional a registros con `--online` (REQ-14): se recortó de la fase 4 y queda como trabajo futuro; el binario por defecto no contiene ningún cliente HTTP.
 - Informe HTML autocontenido.
 
+## Instalación
+
+Con un binario de la [página de releases](https://github.com/MFMCode/debtscope/releases) (macOS arm64, Linux x86_64, Windows x86_64):
+
+1. Descarga `debtscope-<versión>-<destino>.tar.gz` (`.zip` en Windows) y el archivo `SHA256SUMS` de la misma release.
+2. Comprueba la suma: `shasum -a 256 -c SHA256SUMS --ignore-missing` (en Linux, `sha256sum -c SHA256SUMS --ignore-missing`; en Windows, `Get-FileHash` y compara con la línea del archivo).
+3. Descomprime y ejecuta `./debtscope analyze .`; mueve el binario a una carpeta de tu `PATH` si quieres usarlo desde cualquier sitio.
+
+Los binarios no están firmados ni notarizados. En macOS, si Gatekeeper bloquea la primera ejecución: `xattr -d com.apple.quarantine ./debtscope`.
+
+Desde el código, con [Rust](https://rustup.rs): `cargo install --git https://github.com/MFMCode/debtscope --locked debtscope-cli`.
+
 ## Uso
 
 ```sh
@@ -121,6 +133,15 @@ crates/structure/src/engine.rs  0.952  769.7        5   82 cognitive       0.97 
 ```
 
 Con `--format json` se obtiene el mismo informe con totales por carpeta y por archivo. El formato está descrito en [`docs/report-schema.json`](docs/report-schema.json), y la salida es idéntica byte a byte con cualquier número de hilos.
+
+### Informe HTML
+
+```sh
+debtscope analyze . --format json > report.json
+debtscope report report.json -o report.html
+```
+
+`report` lee el JSON de `analyze` (esquema 4, hasta 64 MiB) y escribe un único archivo HTML, sin JavaScript ni recursos externos: resumen, *treemap* de las líneas de código coloreado por cuadrante, hotspots, autores, acoplamiento, complejidad, dependencias, secretos (siempre enmascarados) e higiene. Sin `-o` lo escribe por la salida estándar. Cada cuadrante se distingue por un patrón y una letra, no solo por el color.
 
 ## Stack
 

@@ -31,6 +31,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - name: Pruebas del script de empaquetado
+        run: python3 -m unittest scripts/test_package_release.py
 
   test:
     name: Pruebas (${{ matrix.os }})

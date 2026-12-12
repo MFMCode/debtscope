@@ -48,6 +48,10 @@ oracle-deps path:
 verify-names report:
     python3 scripts/check-verify-report.py {{report}}
 
+# Pruebas del script de empaquetado de las releases
+package-test:
+    python3 -m unittest scripts/test_package_release.py
+
 # Ejecuta el binario: just run --version
 run *args:
     cargo run -p debtscope-cli -- {{args}}
