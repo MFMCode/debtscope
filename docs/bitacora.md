@@ -508,3 +508,10 @@ Seguimiento de lo que quedó «pendiente de empujar» en los ciclos anteriores (
 Una revisión de la documentación contra el código detectó que faltaban las skills de la spec §9.3 y su tabla en `AGENTS.md` (§9.2), aunque la propuesta de la fase 4 ya citaba `add-secret-rule`. Se crearon `add-language`, `add-ecosystem`, `add-secret-rule` y `adr-writer` en `.agents/skills/`, escritas a partir de las recetas que ya existían (`AGENTS.md`, la guía del código §17 y los ADR 0009 y 0010) y comprobando contra el código cada archivo, tipo y prueba que citan. En `.claude/skills/` solo hay punteros, para que Claude Code las descubra sin duplicar su contenido.
 
 **Lección:** un entregable de proceso que nadie comprueba (no hay prueba ni ninguna lista de cierre lo exige) se queda sin hacer aunque se cite en otros documentos. Siguen pendientes de la misma revisión: el ADR «Estrategia de agentes», `CHANGELOG.md` y el apartado «salvo que el Usuario lo pida» de REQ-11.4.
+
+## `clippy` fallaba en Windows sin que la CI lo viera (2026-12-12)
+
+Al ejecutar `just check` por primera vez en un Windows local (Rust 1.100.1 instalado con `rustup`), `clippy -D warnings` falló con dos `use` sin usar: `FileOutcome` en `crates/scan/tests/secrets.rs` y `SkippedFile` en `crates/scan/src/lib.rs`. Solo los usaban pruebas `#[cfg(unix)]`, así que en Windows sobraban. La CI no lo detectaba porque `clippy` solo se ejecutaba en el trabajo `lint`, en Ubuntu. Se movieron los `use` dentro de esas pruebas, junto a su `PermissionsExt`, y el trabajo `test` pasa ahora `clippy` también en macOS y Windows. En Ubuntu no se repite, y ningún check cambió de nombre. Las pruebas pasan en Windows: 998 con todas las *features* y los doc tests.
+
+**Lección:** el código condicionado a un sistema operativo hay que analizarlo con `clippy` en cada sistema, no solo compilarlo y probarlo en cada uno. «Pruebas en tres sistemas» no implica «sin avisos en tres sistemas».
+

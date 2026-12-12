@@ -583,7 +583,7 @@ Las pruebas «en vivo» (contra repositorios grandes como `ripgrep` o `cargo`) e
 
 | Archivo | Cuándo se ejecuta | Qué hace |
 |---|---|---|
-| `ci.yml` | push a `main` y pull requests | `lint` (rustfmt + clippy `-D warnings` + pruebas del script de empaquetado), `test` (Ubuntu, macOS y Windows), matriz de gramáticas, `cargo deny` y cobertura |
+| `ci.yml` | push a `main` y pull requests | `lint` (rustfmt + clippy `-D warnings` + pruebas del script de empaquetado), `test` (Ubuntu, macOS y Windows; en macOS y Windows, también clippy), matriz de gramáticas, `cargo deny` y cobertura |
 | `mutation.yml` | pull requests que tocan `core` | Mutación informativa (no bloquea) |
 | `grammar-sizes.yml` | manual | Tamaño y tiempo de compilación por gramática (`scripts/grammar-sizes.py`) |
 | `release.yml` | al subir una etiqueta `vX.Y.Z` | Compila los binarios (macOS arm64, Linux x86_64, Windows x86_64), los empaqueta con `scripts/package-release.py` (que comprueba que la etiqueta coincide con la versión de `Cargo.toml`), reúne `SHA256SUMS` y crea la release |
