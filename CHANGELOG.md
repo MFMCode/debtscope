@@ -4,6 +4,8 @@ Los cambios destacables de `debtscope`. El formato sigue [Keep a Changelog](http
 
 ## [Sin publicar]
 
+## [0.1.2] - 2026-12-12
+
 ### Corregido
 - `debtscope report` fallaba (`top_functions[0].lines: missing`) cuando la función más compleja era `<module>`, es decir, con código de nivel de módulo en Python, JavaScript o TypeScript. Fallaba igual (`authors: missing`) si en la ventana un archivo solo lo habían tocado bots. El esquema declara opcionales los dos campos, pero el lector del HTML los exigía. Ahora el HTML muestra «-» en esos casos.
 - `clippy -D warnings` fallaba en Windows: dos `use` solo eran necesarios en pruebas `#[cfg(unix)]`. La CI pasa ahora `clippy` también en macOS y Windows.
@@ -44,6 +46,7 @@ Primera versión publicada: fases 0 a 5 de la spec.
 ### Recortado
 - La consulta a registros con `--online` (REQ-14; ADR-0010).
 
-[Sin publicar]: https://github.com/MFMCode/debtscope/compare/v0.1.1...HEAD
+[Sin publicar]: https://github.com/MFMCode/debtscope/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/MFMCode/debtscope/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/MFMCode/debtscope/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/MFMCode/debtscope/releases/tag/v0.1.0

@@ -12,7 +12,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-debtscope-core = { version = "0.1.1", path = "../core" }
+debtscope-core = { version = "0.1.2", path = "../core" }
 serde_json = "1.0.157"
 
 [dev-dependencies]

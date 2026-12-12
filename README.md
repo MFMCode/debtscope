@@ -94,7 +94,7 @@ Códigos de salida: `0` correcto (aunque haya archivos omitidos o no haya histor
 Ejemplo de salida sobre este repositorio, tal como estaba al cerrar la fase 2 (recortada; las cifras de hoy son mayores):
 
 ```
-debtscope 0.1.1
+debtscope 0.1.2
 
 Language    Files   Code  Comments  Blank
 ----------  -----  -----  --------  -----
@@ -277,7 +277,7 @@ REQ-14 (`--online`) no está implementado: se recortó. Los requisitos no funcio
 | Guion del vídeo (5–8 min) | [`docs/entrega/guion-video.md`](docs/entrega/guion-video.md) |
 | Vídeo | *Pendiente de grabar* |
 | Demo (informe HTML de este repositorio) | <https://mfmcode.github.io/debtscope/> (publicada por el workflow de *dogfooding* tras cada release) |
-| Release con binarios | [`v0.1.1`](https://github.com/MFMCode/debtscope/releases/tag/v0.1.1): macOS arm64, Linux x86_64 y Windows x86_64, con `SHA256SUMS` |
+| Release con binarios | [`v0.1.2`](https://github.com/MFMCode/debtscope/releases/tag/v0.1.2): macOS arm64, Linux x86_64 y Windows x86_64, con `SHA256SUMS` |
 
 ## Limitaciones
 
