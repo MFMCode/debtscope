@@ -560,3 +560,25 @@ Primera ejecución de `examples/github-workflow.yml` (W-22) sobre un repositorio
 
 **Resultado (v0.1.2).** El mismo workflow, ya con la v0.1.2 publicada, terminó bien en entregable_4: descarga y suma, análisis, HTML y artefacto `debtscope-report` (<https://github.com/MFMCode/entregable_4/actions/runs/49035955588>). W-22 queda resuelto. La CI de la v0.1.2 falló al principio en la matriz de gramáticas: la prueba de extremo a extremo nueva necesita la gramática de Python y no estaba condicionada a ella. Se corrigió con `#[cfg(feature = "python")]` en un commit solo de pruebas, sin etiqueta nueva.
 
+## Instalación verificada en macOS (2026-12-13)
+
+El autor probó la v0.1.2 siguiendo el README en un Mac arm64 corporativo. No es un Mac limpio: no se podían crear usuarios y ya tenía Rust 1.100.1 y Xcode 26.1.
+
+**Descarga desde el navegador (Firefox).**
+- La suma salió `OK`.
+- El binario extraído conserva la cuarentena (`com.apple.quarantine: 0081;…;Firefox;`).
+- La primera ejecución abre la ventana de Gatekeeper con «Trasladar a la papelera» y «Aceptar».
+- Tras `xattr -d com.apple.quarantine`, el binario funciona y el informe HTML se abre.
+
+En el primer intento se quitó la cuarentena sin haber ejecutado antes el binario, así que no se llegó a ver el bloqueo. Se repitió con una descarga nueva.
+
+**Por qué vale aunque el Mac no sea limpio.** `otool -L` muestra que el binario solo enlaza `/usr/lib/libSystem.B.dylib`, la biblioteca del sistema, así que no puede depender de lo que hubiera instalado.
+
+**`cargo install --git` en macOS.** Instala la v0.1.2 desde `main`, que estaba en `9cd7f41`.
+
+**Corrección.** La spec decía que `cargo install --git` usa el toolchain fijado en `rust-toolchain.toml`. No es así: usa el Rust instalado, que debe ser 1.100 o superior (`rust-version`). Se corrigió en la spec §12 y el README lo indica.
+
+**Sin probar:** la descarga con Safari, que puede descomprimir el `.tar.gz` por su cuenta.
+
+**Pendiente de verdad:** grabar el vídeo.
+

@@ -498,7 +498,7 @@ Los ADR son inmutables: se reemplazan, no se borran, y se numeran por **orden de
 
 **Hitos de la fase 5**
 - **5.1 Informe HTML (REQ-17):** sin JavaScript ni recursos externos; cadenas hostiles en cada campo de texto del esquema salen inertes (SC-04); el color no es el único canal; 20 000 archivos en menos de 5 s.
-- **5.2 Distribución y entrega (REQ-20 y 21):** `package-release.py` con sumas SHA-256 y tag comprobado contra `Cargo.toml`; `release.yml` y *dogfooding* con sintaxis válida; README, slides y guion del vídeo. **Verificado tras publicar (2026-12-12):** release `v0.1.0` con tres binarios y `SHA256SUMS`, e instalación por `curl` en macOS arm64; demo publicada en Pages; `cargo install --git` desde GitHub, en Windows; avisos privados de vulnerabilidades activados. **Pendiente:** la instalación desde el navegador en un Mac limpio, `cargo install --git` en macOS y la grabación del vídeo.
+- **5.2 Distribución y entrega (REQ-20 y 21):** `package-release.py` con sumas SHA-256 y tag comprobado contra `Cargo.toml`; `release.yml` y *dogfooding* con sintaxis válida; README, slides y guion del vídeo. **Verificado tras publicar (2026-12-12):** release `v0.1.0` con tres binarios y `SHA256SUMS`, e instalación por `curl` en macOS arm64; demo publicada en Pages; `cargo install --git` desde GitHub, en Windows; avisos privados de vulnerabilidades activados. **Verificado el 2026-12-13 en macOS arm64:** la instalación desde el navegador (bloqueo de Gatekeeper y `xattr`) y `cargo install --git`, en un Mac arm64 corporativo con Rust y Xcode preinstalados, no recién instalado; `otool -L` muestra que el binario solo enlaza `/usr/lib/libSystem.B.dylib`, así que no depende de nada de lo instalado (RNF-07). **Pendiente:** la grabación del vídeo.
 
 ### Orden de recorte si falta tiempo (de primero a último)
 1. `gix` (queda `git` CLI con doble de pruebas), `--online` y métricas extra.
@@ -514,7 +514,7 @@ Los ADR son inmutables: se reemplazan, no se borran, y se numeran por **orden de
 ## 12. Entrega a un tercero (profesor en macOS)
 
 - **Vía fácil:** binario de GitHub Releases con sumas SHA-256. Una descarga con `curl` no recibe la marca de cuarentena de Gatekeeper; si se descarga desde el navegador, el README documenta `xattr -d com.apple.quarantine`.
-- **Vía reproducible:** `cargo install --git <url>` con el toolchain fijado en `rust-toolchain.toml` (requiere Rust y Xcode Command Line Tools para compilar las gramáticas).
+- **Vía reproducible:** `cargo install --git <url>` (requiere Rust 1.100 o superior, el `rust-version` del workspace, y Xcode Command Line Tools para compilar las gramáticas). `cargo install` usa el Rust instalado, no el `rust-toolchain.toml` del repositorio; las dependencias sí quedan fijadas con `--locked`.
 - **`just` es solo para desarrollo**; el README incluye los comandos `cargo` equivalentes.
 - **Despliegue:** informes HTML de demo en GitHub Pages.
 - **README:** descripción, stack, instalación y ejecución, estructura, funcionalidades, calidad (CI, cobertura, mutación, tabla REQ → test y ADR), limitaciones honestas, comparación con herramientas existentes y enlaces a slides, vídeo y demo.

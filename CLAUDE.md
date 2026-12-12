@@ -10,7 +10,7 @@ El proyecto, la documentación y los mensajes de commit están en español.
 
 ## Estado
 
-Las fases 0 a 5 de la spec (`docs/spec.md`, sección 11) están entregadas (v0.1.x). Lo que falta está en los hitos de la fase 5 (por ejemplo, el vídeo y `cargo install --git` verificado). REQ-14 (`--online`) y la opción de REQ-11.4 **se recortaron** a propósito (ADR-0010 y ADR-0013): no los implementes sin preguntar. Antes de añadir algo, comprueba en la spec si está dentro del alcance.
+Las fases 0 a 5 de la spec (`docs/spec.md`, sección 11) están entregadas (v0.1.x). Solo falta grabar el vídeo (hito 5.2); la instalación ya se verificó en macOS, Linux y Windows. REQ-14 (`--online`) y la opción de REQ-11.4 **se recortaron** a propósito (ADR-0010 y ADR-0013): no los implementes sin preguntar. Antes de añadir algo, comprueba en la spec si está dentro del alcance.
 
 ## Comandos
 

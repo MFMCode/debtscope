@@ -59,7 +59,7 @@ Con un binario de la [página de releases](https://github.com/MFMCode/debtscope/
 
 Los binarios no están firmados ni notarizados. En macOS, si Gatekeeper bloquea la primera ejecución: `xattr -d com.apple.quarantine ./debtscope` (dentro de esa carpeta).
 
-Desde el código, con [Rust](https://rustup.rs): `cargo install --git https://github.com/MFMCode/debtscope --locked debtscope-cli`.
+Desde el código, con [Rust](https://rustup.rs) 1.100 o superior (y, en macOS, las Xcode Command Line Tools): `cargo install --git https://github.com/MFMCode/debtscope --locked debtscope-cli`.
 
 ## Uso
 
