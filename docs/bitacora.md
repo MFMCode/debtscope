@@ -582,3 +582,13 @@ En el primer intento se quitó la cuarentena sin haber ejecutado antes el binari
 
 **Pendiente de verdad:** grabar el vídeo.
 
+
+## Slides en PDF y vídeo entregado (2026-12-13)
+
+**Slides en PDF.** Se generó `docs/entrega/slides.pdf` con Marp desde `slides.md` y se revisó página a página. La diapositiva 10 se salía por abajo y se acortó. Si cambia `slides.md`, el PDF hay que regenerarlo a mano.
+
+**Vídeo.** Grabado con el guion y adjuntado en el formulario de entrega del TFM. Por decisión del autor no se publica; el README lo indica. Con esto se cierra el hito 5.2.
+
+**Ensayo de la demo.** `debtscope analyze ripgrep` con el binario de la v0.1.2 en Windows: 0,5 s, 0 secretos, `walk.rs` como primer hotspot.
+
+**Pendiente de verdad:** nada.
