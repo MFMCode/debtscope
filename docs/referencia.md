@@ -1,6 +1,6 @@
 # Referencia de debtscope
 
-Todo lo que hace la herramienta, sus opciones y sus límites. Para empezar, ve al [README](../README.md).
+Todo lo que hace la herramienta, sus opciones y sus límites. Para empezar, ve al [README](../README.es.md).
 
 ## Uso
 ```sh
@@ -126,7 +126,7 @@ debtscope report report.json -o report.html
 
 **Disponibles (fase 5): informe HTML, distribución y entrega**
 - **Informe HTML autocontenido** (`debtscope report report.json -o report.html`): un solo archivo, sin JavaScript, sin recursos externos y con una política de contenido (`default-src 'none'`) que lo prohíbe. Nueve secciones, un *treemap* SVG generado en Rust (algoritmo *squarified*, área = líneas de código, cuadrante por patrón y letra, no solo por color) y listas largas en `<details>`. Todo dato del repositorio pasa por una única función de escape; una prueba mete una cadena hostil en cada campo de texto del esquema y comprueba que no nace ninguna etiqueta ni atributo.
-- **Releases** desde una etiqueta `vX.Y.Z` con binarios de macOS arm64, Linux x86_64 y Windows x86_64 y sumas SHA-256 (`scripts/package-release.py`, con pruebas), y una [instalación en tres pasos](../README.md#instalación).
+- **Releases** desde una etiqueta `vX.Y.Z` con binarios de macOS arm64, Linux x86_64 y Windows x86_64 y sumas SHA-256 (`scripts/package-release.py`, con pruebas), y una [instalación en tres pasos](../README.es.md#instalación).
 - **Integración continua del usuario:** [`examples/github-workflow.yml`](../examples/github-workflow.yml) y un workflow de *dogfooding* que analiza este repositorio, sube el HTML y lo publica en GitHub Pages si está activado.
 
 **Trabajo futuro**

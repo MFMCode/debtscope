@@ -302,7 +302,7 @@ Prioridad: **M** = obligatorio del MVP; **D** = deseable (se recorta antes que l
 12. **Tolerancia frente a `tokei`:** ±2 % de líneas de código por lenguaje en los lenguajes sin contenido incrustado. Markdown y HTML se comparan por total de líneas por archivo, porque `tokei` atribuye su contenido incrustado a otros lenguajes. Las diferencias sistemáticas se documentan (ver `openspec/changes/fase-1/design.md`, sección 3.1).
 13. **Valores predeterminados** de umbrales, vida media, tamaños y topes: los de la sección 4.2.
 14. **Peso de las gramáticas:** se mide en la fase 3 (tamaño del binario y tiempo de compilación con y sin cada *feature*) y se registra en el ADR-0009.
-15. **Idiomas:** la documentación del proyecto (README, spec, ADR, bitácora) está en español. Los identificadores, el texto de la CLI y las etiquetas del informe están en **inglés**, en un único punto, sin sistema de traducciones.
+15. **Idiomas:** la documentación del proyecto (spec, ADR, bitácora) está en español. Tras la entrega, el `README.md` pasó a inglés y su copia en español es `README.es.md` (ADR-0014). Los identificadores, el texto de la CLI y las etiquetas del informe están en **inglés**, en un único punto, sin sistema de traducciones.
 
 ### EVITAR
 | Evitar | Motivo |
@@ -472,6 +472,7 @@ Los ADR son inmutables: se reemplazan, no se borran, y se numeran por **orden de
 11. Informe HTML sin JavaScript generado desde el JSON: escape único, *treemap* propio en SVG y política de contenido (fase 5, ADR-0011).
 12. Estrategia de agentes: flujo SDD, TDD, skills y revisión (al cierre del proyecto).
 13. Recortes y desviaciones al cierre: REQ-11.4, puertos, registros, `assert_cmd` y umbral de cobertura.
+14. README en inglés tras la entrega, con una copia en español; el resto de la documentación sigue en español.
 
 ---
 

@@ -6,7 +6,7 @@ Las reglas de trabajo del proyecto están en `AGENTS.md` y son obligatorias; no 
 
 @AGENTS.md
 
-El proyecto, la documentación y los mensajes de commit están en español.
+El proyecto y la documentación están en español, salvo `README.md`, que está en inglés y tiene su copia en español en `README.es.md` (ADR-0014): un cambio en uno se hace también en el otro.
 
 ## Estado
 

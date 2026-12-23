@@ -667,15 +667,27 @@ fn req_20_the_release_workflow_builds_three_targets_and_only_publish_can_write()
 
 #[test]
 fn req_20_the_readme_explains_the_install_in_three_steps_and_with_cargo() {
-    let readme = read(&workspace_root().join("README.md"));
-    let install = readme
-        .split("## Instalación\n")
-        .nth(1)
-        .and_then(|s| s.split("\n## ").next())
-        .expect("sección Instalación");
-    for step in ["\n1. ", "\n2. ", "\n3. "] {
-        assert!(install.contains(step), "{step:?}");
+    // README.md en inglés y su copia en español (ADR-0014).
+    for (file, heading) in [
+        ("README.md", "## Installation\n"),
+        ("README.es.md", "## Instalación\n"),
+    ] {
+        let readme = read(&workspace_root().join(file));
+        let install = readme
+            .split(heading)
+            .nth(1)
+            .and_then(|s| s.split("\n## ").next())
+            .unwrap_or_else(|| panic!("{file}: falta la sección {heading:?}"));
+        for step in ["\n1. ", "\n2. ", "\n3. "] {
+            assert!(install.contains(step), "{file}: {step:?}");
+        }
+        assert!(
+            install.contains("cargo install --git https://github.com/MFMCode/debtscope --locked"),
+            "{file}"
+        );
+        assert!(
+            install.contains("SHA256SUMS") && install.contains("xattr"),
+            "{file}"
+        );
     }
-    assert!(install.contains("cargo install --git https://github.com/MFMCode/debtscope --locked"));
-    assert!(install.contains("SHA256SUMS") && install.contains("xattr"));
 }

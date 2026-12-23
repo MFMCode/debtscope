@@ -1,6 +1,6 @@
 # Calidad y trazabilidad
 
-Cómo se comprueba que debtscope hace lo que dice. Resumen en el [README](../README.md#calidad).
+Cómo se comprueba que debtscope hace lo que dice. Resumen en el [README](../README.es.md#calidad).
 
 ## Comprobaciones
 

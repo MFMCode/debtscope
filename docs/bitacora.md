@@ -601,3 +601,11 @@ Se aceptó una propuesta externa que dejaba el README en una portada corta y mov
 **Lo que se corrigió antes de aplicarla.** La spec (§1 y §12) exige que el README tenga stack, estructura, limitaciones, la tabla REQ → prueba, los comandos `cargo` equivalentes a `just` y enlaces a slides, vídeo y demo. La propuesta los sacaba todos, y las slides ya entregadas dicen «Vídeo: ver README». En lugar de un ADR, se mantuvieron en el README secciones breves (stack y estructura, desarrollo, limitaciones y entrega) que enlazan al detalle, y la tabla REQ → prueba se enlaza desde «Calidad». La propuesta decía «cerca de 1000 pruebas» y las slides, «más de 1000»: se dejó «más de 1000» (hay 998 `#[test]` sin contar las de propiedades ni las doc tests).
 
 **Comprobado:** los enlaces relativos y las anclas de los documentos tocados, y `repo_rules` (incluida la prueba de la instalación en tres pasos).
+
+## README en inglés (2026-12-23)
+
+Con el TFM entregado y aprobado, `README.md` pasa a inglés y el contenido en español queda en `README.es.md`, con un enlace en cada uno al otro. La spec, los ADR, la bitácora, `openspec/` y la entrega siguen en español: son el registro de lo que se hizo y se entregó. La decisión está en el ADR-0014, que modifica la decisión 15 de la spec §5.
+
+La prueba de la instalación en tres pasos (REQ-20.2) ahora comprueba los dos README. Se comprobó que falla si a `README.es.md` le falta la nota de `xattr`. Los documentos en español enlazan ahora a `README.es.md`.
+
+**Cuidado:** `README.es.md` no estaba aún en git cuando se probó la mutación, así que `git checkout` no lo restauraba; se recuperó de una copia. Para un archivo nuevo, guarda una copia antes de mutarlo.

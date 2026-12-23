@@ -32,13 +32,13 @@ Esta guía **no repite** lo que ya explican otros documentos: los enlaza. Léelo
 
 ### Qué es debtscope en una frase
 
-Una herramienta de línea de comandos que analiza un repositorio y dice **dónde se concentra su deuda técnica**: qué archivos son a la vez complejos y de cambio frecuente (hotspots), quién los toca, qué cambia junto, qué dependencias están sin fijar, qué secretos hay y qué higiene tiene el repositorio. Los detalles de producto están en el [README](../README.md).
+Una herramienta de línea de comandos que analiza un repositorio y dice **dónde se concentra su deuda técnica**: qué archivos son a la vez complejos y de cambio frecuente (hotspots), quién los toca, qué cambia junto, qué dependencias están sin fijar, qué secretos hay y qué higiene tiene el repositorio. Los detalles de producto están en el [README](../README.es.md).
 
 ### Documentos que ya existen (no se repiten aquí)
 
 | Documento | Qué explica | Cuándo leerlo |
 |---|---|---|
-| [`README.md`](../README.md) | Qué hace, instalación, uso, opciones, calidad, limitaciones, comparación con otras herramientas, tabla requisito → prueba | Primero |
+| [`README.md`](../README.md) (en inglés) y [`README.es.md`](../README.es.md) | Qué hace, instalación, resumen de calidad y limitaciones, comparación con otras herramientas y enlaces al resto; el detalle está en [referencia](referencia.md), [desarrollo](desarrollo.md) y [calidad](calidad.md) | Primero |
 | [`docs/spec.md`](spec.md) | La especificación: requisitos `REQ-NN` (con criterios), decisiones, fases (sección 11) | Cuando una pregunta sea «¿por qué hace esto?» o «¿qué se pidió?» |
 | [`docs/adr/`](adr/) | 13 decisiones de arquitectura (ADR), una por tema difícil | Antes de tocar el área que cada una cubre (tabla abajo) |
 | [`docs/report-schema.json`](report-schema.json) | El contrato del informe JSON (JSON Schema) | Antes de cambiar el informe |
@@ -65,6 +65,7 @@ Una herramienta de línea de comandos que analiza un repositorio y dice **dónde
 | [0011](adr/0011-informe-html-desde-el-json.md) | HTML sin JavaScript, escape único, *treemap* propio | `report::html` |
 | [0012](adr/0012-estrategia-de-agentes.md) | Desarrollo con agentes: SDD, TDD, skills, oráculos, mutación y revisión | todos (proceso) |
 | [0013](adr/0013-recortes-y-desviaciones-al-cierre.md) | Recortes al cierre: REQ-11.4, puertos, registros, `assert_cmd` y umbral de cobertura | `core`, `report`, `cli` y CI |
+| [0014](adr/0014-readme-en-ingles.md) | README en inglés tras la entrega, con copia en español | `README.md`, `README.es.md` y la prueba de instalación |
 
 ### Dónde empezar
 
@@ -682,7 +683,7 @@ Después de cambiar: `just check`, y si tocaste una pieza con lógica, `cargo mu
 
 | Orden | Qué | Tiempo | Para qué |
 |---|---|---|---|
-| 1 | [README](../README.md) y ejecutar `cargo run -p debtscope-cli -- analyze .` | 30 min | Ver qué hace |
+| 1 | [README](../README.es.md) y ejecutar `cargo run -p debtscope-cli -- analyze .` | 30 min | Ver qué hace |
 | 2 | Secciones 2 y 3 de esta guía | 45 min | Rust mínimo y el recorrido completo |
 | 3 | [ADR-0002](adr/0002-arquitectura-modular-y-puertos.md) y `crates/core/src/lib.rs` | 30 min | La arquitectura |
 | 4 | `core/src/report.rs`, `language.rs`, `analyze.rs` | 1 h | El tipo central y el contador |

@@ -2,147 +2,153 @@
 
 [![CI](https://github.com/MFMCode/debtscope/actions/workflows/ci.yml/badge.svg)](https://github.com/MFMCode/debtscope/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/MFMCode/debtscope)](https://github.com/MFMCode/debtscope/releases)
-[![Licencia MIT](https://img.shields.io/github/license/MFMCode/debtscope)](LICENSE)
+[![MIT license](https://img.shields.io/github/license/MFMCode/debtscope)](LICENSE)
 
-**Descubre qué archivos de tu repositorio conviene arreglar primero.** debtscope es una herramienta de línea de comandos, escrita en Rust, que cruza la complejidad del código con su historia de Git para señalar dónde se concentra la deuda técnica. Funciona en local: tu código no sale de tu equipo.
+**English** · [Español](README.es.md)
 
-**[Ver un informe de ejemplo](https://mfmcode.github.io/debtscope/)** · [Descargar](https://github.com/MFMCode/debtscope/releases) · [Documentación](#documentación)
+**Find out which files in your repository to fix first.** debtscope is a command-line tool, written in Rust, that combines code complexity with Git history to show where technical debt piles up. It runs locally: your code never leaves your machine.
 
-[![Mapa de archivos del informe HTML, coloreado según cuánto cambia y lo complejo que es cada uno](docs/img/informe-hotspots.png)](https://mfmcode.github.io/debtscope/)
+**[See a sample report](https://mfmcode.github.io/debtscope/)** · [Download](https://github.com/MFMCode/debtscope/releases) · [Documentation](#documentation)
 
-*El informe de este mismo repositorio. Cada rectángulo es un archivo y su tamaño, las líneas de código. En rojo, los que cambian mucho y además son complejos: por ahí conviene empezar.*
+[![File map from the HTML report, colored by how often each file changes and how complex it is](docs/img/informe-hotspots.png)](https://mfmcode.github.io/debtscope/)
 
-## Empezar
+*The report for this very repository. Each rectangle is a file, sized by its lines of code. Red ones change often and are also complex: that is where to start.*
 
-Con debtscope [instalado](#instalación), desde la carpeta de tu proyecto:
+## Getting started
+
+With debtscope [installed](#installation), from your project's folder:
 
 ```sh
-debtscope analyze .                                  # resumen en la terminal
-debtscope analyze . --format json > report.json      # informe completo en JSON
-debtscope report report.json -o report.html          # informe HTML para compartir
+debtscope analyze .                                  # summary in the terminal
+debtscope analyze . --format json > report.json      # full report as JSON
+debtscope report report.json -o report.html          # HTML report to share
 ```
 
-## Qué analiza
+## What it analyzes
 
-- **Hotspots:** archivos que cambian mucho y son complejos, ordenados por prioridad y con el motivo.
-- **Complejidad cognitiva** de cada función en Rust, Python, TypeScript, JavaScript, Java, Kotlin y Swift.
-- **Propiedad y acoplamiento:** quién conoce cada archivo (*bus factor*) y qué archivos cambian siempre juntos.
-- **Dependencias** de Rust, Node y Python, y de forma parcial de Gradle y Swift: versiones sin fijar y paquetes duplicados.
-- **Secretos expuestos**, siempre enmascarados en la salida.
-- **Higiene del repositorio:** licencia, pruebas, CI, lockfiles y otras comprobaciones, hasta nueve.
+- **Hotspots:** files that change often and are complex, ranked by priority, each with the reason.
+- **Cognitive complexity** of every function in Rust, Python, TypeScript, JavaScript, Java, Kotlin and Swift.
+- **Ownership and coupling:** who knows each file (*bus factor*) and which files always change together.
+- **Dependencies** for Rust, Node and Python, and partially for Gradle and Swift: unpinned versions and duplicate packages.
+- **Exposed secrets**, always masked in the output.
+- **Repository hygiene:** license, tests, CI, lockfiles and other checks, nine in all.
 
-No necesita red ni ejecuta código del repositorio que analiza. Como referencia, los 2303 archivos de `cargo` se analizan en 0,44 s con 8 hilos, sin contar la lectura de la historia. Todas las opciones y los límites conocidos están en la [referencia](docs/referencia.md).
+It needs no network and never runs code from the repository it analyzes. For reference, the 2303 files of `cargo` are analyzed in 0.44 s with 8 threads, not counting reading the history. Every option and known limitation is in the [reference](docs/referencia.md) (in Spanish).
 
-## Cómo está construido
+## How it was built
 
-debtscope es mi Trabajo Fin de Máster y se desarrolló casi por completo con agentes de IA. El reto no era generar código, sino poder fiarse de él:
+debtscope was my master's thesis (TFM) and was developed almost entirely with AI agents. The challenge was not generating code but being able to trust it:
 
-- **Primero la especificación.** Cada fase parte de una [especificación](docs/spec.md) escrita, y una prueba falla si un requisito implementado se queda sin pruebas.
-- **Verificación independiente.** Los resultados se comparan con `tokei`, `git log`, `cargo metadata`, `npm ls` y los valores publicados por SonarSource.
-- **Pruebas que se ponen a prueba.** Las pruebas de mutación introducen errores a propósito para ver si alguna prueba los detecta. En el núcleo, con un 97 % de cobertura, 30 pasaron desapercibidos; se añadieron pruebas hasta que no quedó ninguno.
-- **Errores documentados.** La [bitácora](docs/bitacora.md) recoge qué se pidió a los agentes, qué salió mal y qué se aprendió. La estrategia completa está en el [ADR-0012](docs/adr/0012-estrategia-de-agentes.md).
+- **Specification first.** Every phase starts from a written [specification](docs/spec.md), and a test fails if an implemented requirement is left without tests.
+- **Independent verification.** Results are compared against `tokei`, `git log`, `cargo metadata`, `npm ls` and the values published by SonarSource.
+- **Testing the tests.** Mutation testing deliberately introduces bugs to see whether any test catches them. In the core, at 97 % coverage, 30 went unnoticed; tests were added until none were left.
+- **Mistakes on record.** The [project log](docs/bitacora.md) records what the agents were asked, what went wrong and what was learned. The full strategy is in [ADR-0012](docs/adr/0012-estrategia-de-agentes.md).
 
-## Calidad
+The project documentation (specification, ADRs, log) is in Spanish ([ADR-0014](docs/adr/0014-readme-en-ingles.md)).
 
-- Más de 1000 pruebas y una cobertura del 98 % de las líneas.
-- Pruebas de mutación sin supervivientes al cierre de cada fase.
-- CI en Linux, macOS y Windows, con `clippy` sin avisos y control de licencias y vulnerabilidades en las dependencias.
-- Arquitectura en 8 crates, con un núcleo sin entrada ni salida y con `unsafe` prohibido.
-- 13 [decisiones de arquitectura](docs/adr) y un [modelo de amenazas](docs/threat-model.md).
+## Quality
 
-El detalle está en [Calidad y trazabilidad](docs/calidad.md), con la [tabla que enlaza cada requisito con sus pruebas](docs/calidad.md#trazabilidad-requisito--prueba).
+- More than 1000 tests and 98 % line coverage.
+- Mutation testing with no survivors at the close of each phase.
+- CI on Linux, macOS and Windows, with warning-free `clippy` and license and vulnerability checks on dependencies.
+- An 8-crate architecture, with a core that does no input or output and forbids `unsafe`.
+- 14 [architecture decisions](docs/adr) and a [threat model](docs/threat-model.md).
 
-## Instalación
+The details are in [Quality and traceability](docs/calidad.md), with the [table linking each requirement to its tests](docs/calidad.md#trazabilidad-requisito--prueba).
 
-Con un binario de la [página de releases](https://github.com/MFMCode/debtscope/releases) (macOS arm64, Linux x86_64, Windows x86_64):
+## Installation
 
-1. Descarga `debtscope-<versión>-<destino>.tar.gz` (`.zip` en Windows) y el archivo `SHA256SUMS` de la misma release.
-2. Comprueba la suma: `shasum -a 256 -c SHA256SUMS --ignore-missing` (en Linux, `sha256sum -c SHA256SUMS --ignore-missing`; en Windows, `Get-FileHash` y compara con la línea del archivo).
-3. Descomprime (`tar -xzf debtscope-<versión>-<destino>.tar.gz`, que crea una carpeta con el mismo nombre), entra en ella y ejecuta `./debtscope analyze .`; mueve el binario a una carpeta de tu `PATH` si quieres usarlo desde cualquier sitio.
+With a binary from the [releases page](https://github.com/MFMCode/debtscope/releases) (macOS arm64, Linux x86_64, Windows x86_64):
 
-Los binarios no están firmados ni notarizados. En macOS, si Gatekeeper bloquea la primera ejecución: `xattr -d com.apple.quarantine ./debtscope` (dentro de esa carpeta).
+1. Download `debtscope-<version>-<target>.tar.gz` (`.zip` on Windows) and the `SHA256SUMS` file from the same release.
+2. Verify the checksum: `shasum -a 256 -c SHA256SUMS --ignore-missing` (on Linux, `sha256sum -c SHA256SUMS --ignore-missing`; on Windows, use `Get-FileHash` and compare with the line in the file).
+3. Extract it (`tar -xzf debtscope-<version>-<target>.tar.gz`, which creates a folder with the same name), go into that folder and run `./debtscope analyze .`; move the binary to a folder on your `PATH` to use it from anywhere.
 
-Desde el código, con [Rust](https://rustup.rs) 1.100 o superior (y, en macOS, las Xcode Command Line Tools): `cargo install --git https://github.com/MFMCode/debtscope --locked debtscope-cli`.
+The binaries are neither signed nor notarized. On macOS, if Gatekeeper blocks the first run: `xattr -d com.apple.quarantine ./debtscope` (inside that folder).
 
-Para usarlo en GitHub Actions, copia el [workflow de ejemplo](examples/github-workflow.yml).
+From source, with [Rust](https://rustup.rs) 1.100 or later (and, on macOS, the Xcode Command Line Tools): `cargo install --git https://github.com/MFMCode/debtscope --locked debtscope-cli`.
 
-## Stack y estructura
+To use it in GitHub Actions, copy the [example workflow](examples/github-workflow.yml).
 
-Rust (edición 2024, toolchain fijado en [`rust-toolchain.toml`](rust-toolchain.toml)) con `clap`, `ignore`, `rayon`, `serde` y `tree-sitter` (una gramática por lenguaje), y `gix`, opcional, para leer la historia sin el programa `git` ([ADR-0001](docs/adr/0001-stack-y-entrega.md)). Es un monolito modular de 8 crates en el que cada capa solo depende de las inferiores ([ADR-0002](docs/adr/0002-arquitectura-modular-y-puertos.md)):
+## Stack and structure
+
+Rust (2024 edition, toolchain pinned in [`rust-toolchain.toml`](rust-toolchain.toml)) with `clap`, `ignore`, `rayon`, `serde` and `tree-sitter` (one grammar per language), plus optional `gix` to read the history without the `git` program ([ADR-0001](docs/adr/0001-stack-y-entrega.md)). It is a modular monolith of 8 crates in which each layer depends only on the layers below it ([ADR-0002](docs/adr/0002-arquitectura-modular-y-puertos.md)):
 
 ```text
 crates/
-  core/       Dominio puro: lenguajes, conteo, informe, hotspots, autores y acoplamiento
-  scan/       Recorrido del repositorio y análisis en paralelo
-  structure/  Complejidad cognitiva con tree-sitter
-  deps/       Lectores de manifiestos y lockfiles
-  secrets/    Reglas de secretos y ocultación de la salida
-  history/    Historia de Git, con el programa git o con gix
-  report/     Salidas en terminal, JSON y HTML
-  cli/        Binario debtscope
+  core/       Pure domain: languages, counting, report, hotspots, authors and coupling
+  scan/       Repository walk and parallel analysis
+  structure/  Cognitive complexity with tree-sitter
+  deps/       Manifest and lockfile readers
+  secrets/    Secret rules and output redaction
+  history/    Git history, through the git program or gix
+  report/     Terminal, JSON and HTML output
+  cli/        The debtscope binary
 ```
 
-La estructura completa del repositorio está en [Desarrollo](docs/desarrollo.md#estructura).
+The full repository layout is in [Development](docs/desarrollo.md#estructura).
 
-## Desarrollo
+## Development
 
-Con [`just`](https://github.com/casey/just) o con su equivalente en `cargo`:
+With [`just`](https://github.com/casey/just) or its `cargo` equivalent:
 
-| Tarea | Con `just` | Con `cargo` |
+| Task | With `just` | With `cargo` |
 |---|---|---|
-| Ejecutar | `just run -- analyze .` | `cargo run -p debtscope-cli -- analyze .` |
-| Pruebas | `just test` | `cargo nextest run --workspace` (o `cargo test --workspace`) |
-| Comprobar todo, como la CI | `just check` | `cargo fmt --all -- --check && cargo clippy --workspace --all-targets --all-features -- -D warnings && cargo nextest run --workspace --all-features` |
+| Run | `just run -- analyze .` | `cargo run -p debtscope-cli -- analyze .` |
+| Tests | `just test` | `cargo nextest run --workspace` (or `cargo test --workspace`) |
+| Check everything, like CI | `just check` | `cargo fmt --all -- --check && cargo clippy --workspace --all-targets --all-features -- -D warnings && cargo nextest run --workspace --all-features` |
 
-Los oráculos, la cobertura, el benchmark y la compilación con menos gramáticas están en [Desarrollo](docs/desarrollo.md).
+Oracles, coverage, benchmarks and building with fewer grammars are covered in [Development](docs/desarrollo.md).
 
-## Comparación con otras herramientas
+## Comparison with other tools
 
-| Herramienta | Qué hace bien | Qué no hace (y debtscope sí) |
+| Tool | What it does well | What it does not do (and debtscope does) |
 |---|---|---|
-| [`tokei`](https://github.com/XAMPPRocky/tokei), [`scc`](https://github.com/boyter/scc), [`cloc`](https://github.com/AlDanial/cloc) | Contar líneas por lenguaje, muy deprisa y con muchos más lenguajes | Complejidad cognitiva por función, historia, secretos, dependencias ni higiene. `tokei` es el oráculo del conteo de líneas de debtscope |
-| [`rust-code-analysis`](https://github.com/mozilla/rust-code-analysis) | Métricas por función (cognitiva, ciclomática, Halstead…) con `tree-sitter` | Cruzarlas con la historia para decir *dónde* duele, ni el resto de bloques. Se usa como comparación informativa (coinciden el 84–92 % de los archivos Rust) |
-| [`gitleaks`](https://github.com/gitleaks/gitleaks) | Buscar secretos, también en **toda la historia** de Git, con cientos de reglas | debtscope solo mira el árbol de trabajo y con pocas reglas; a cambio enmascara siempre el valor (y lo vuelve a ocultar en la salida) y lo une al resto del informe |
-| CodeScene, `code-maat` | Hotspots y acoplamiento temporal a partir de la historia | debtscope es local, de código abierto y calcula además complejidad por función, dependencias, secretos e higiene en un único binario |
+| [`tokei`](https://github.com/XAMPPRocky/tokei), [`scc`](https://github.com/boyter/scc), [`cloc`](https://github.com/AlDanial/cloc) | Count lines per language, very fast and for many more languages | Per-function cognitive complexity, history, secrets, dependencies or hygiene. `tokei` is the oracle for debtscope's line counts |
+| [`rust-code-analysis`](https://github.com/mozilla/rust-code-analysis) | Per-function metrics (cognitive, cyclomatic, Halstead…) with `tree-sitter` | Combine them with history to say *where* it hurts, or any of the other blocks. Used as an informative comparison (84–92 % of Rust files match) |
+| [`gitleaks`](https://github.com/gitleaks/gitleaks) | Find secrets, including across the **whole** Git history, with hundreds of rules | debtscope only looks at the working tree and has few rules; in exchange it always masks the value (and redacts it again in the output) and ties it to the rest of the report |
+| CodeScene, `code-maat` | Hotspots and temporal coupling from the history | debtscope is local and open source, and also computes per-function complexity, dependencies, secrets and hygiene in a single binary |
 
-La contribución de debtscope no es ningún bloque aislado, sino **juntar en una sola pasada, sin red y con salida determinista**, la composición, los hotspots, la complejidad, las dependencias, los secretos y la higiene.
+debtscope's contribution is not any single block, but **bringing together in one pass, without network access and with deterministic output**, composition, hotspots, complexity, dependencies, secrets and hygiene.
 
-## Limitaciones
+## Limitations
 
-- El conteo de líneas es heurístico: el código incrustado (un bloque de Markdown, un `<script>`) cuenta como parte del archivo que lo contiene.
-- La complejidad cognitiva no cuenta la recursión ni las excepciones del apéndice A de SonarSource ni mira dentro de las macros de Rust; en un archivo con errores de sintaxis, el valor es un mínimo.
-- Los secretos solo se buscan en el árbol de trabajo, no en la historia, y con pocas reglas.
-- Gradle y Swift se leen de forma parcial, y algunos lockfiles (`yarn.lock`, `poetry.lock`, `uv.lock`…) no se leen.
-- No consulta registros de paquetes (`--online` se recortó: [ADR-0010](docs/adr/0010-dependencias-secretos-e-higiene.md) y [ADR-0013](docs/adr/0013-recortes-y-desviaciones-al-cierre.md)), y los binarios no están firmados ni notarizados.
-- El informe HTML no lleva JavaScript, así que no tiene filtros ni ordenación.
+- Line counting is heuristic: embedded code (a Markdown code block, a `<script>`) counts as part of the file that contains it.
+- Cognitive complexity does not count recursion or the exceptions in SonarSource's appendix A, and does not look inside Rust macros; for a file with syntax errors the value is a lower bound.
+- Secrets are only searched in the working tree, not in the history, and with few rules.
+- Gradle and Swift are read partially, and some lockfiles (`yarn.lock`, `poetry.lock`, `uv.lock`…) are not read.
+- It does not query package registries (`--online` was cut: [ADR-0010](docs/adr/0010-dependencias-secretos-e-higiene.md) and [ADR-0013](docs/adr/0013-recortes-y-desviaciones-al-cierre.md)), and the binaries are neither signed nor notarized.
+- The HTML report has no JavaScript, so it has no filtering or sorting.
 
-La lista completa, con las cifras medidas, está en la [referencia](docs/referencia.md#limitaciones).
+The full list, with measured figures, is in the [reference](docs/referencia.md#limitaciones).
 
-## Entrega
+## Thesis submission
 
-| Entregable | Dónde |
+| Deliverable | Where |
 |---|---|
-| Slides | [PDF](docs/entrega/slides.pdf) ([fuente](docs/entrega/slides.md)) |
-| Guion del vídeo | [`docs/entrega/guion-video.md`](docs/entrega/guion-video.md) |
-| Vídeo | Adjuntado en el formulario de entrega del TFM (no se publica) |
-| Demo | <https://mfmcode.github.io/debtscope/>, el informe HTML de este repositorio |
-| Release con binarios | [`v0.1.2`](https://github.com/MFMCode/debtscope/releases/tag/v0.1.2) |
+| Slides (Spanish) | [PDF](docs/entrega/slides.pdf) ([source](docs/entrega/slides.md)) |
+| Video script (Spanish) | [`docs/entrega/guion-video.md`](docs/entrega/guion-video.md) |
+| Video | Attached to the thesis submission form (not published) |
+| Demo | <https://mfmcode.github.io/debtscope/>, the HTML report for this repository |
+| Release with binaries | [`v0.1.2`](https://github.com/MFMCode/debtscope/releases/tag/v0.1.2) |
 
-El estado de la entrega y la verificación de cada fase están en [Entrega del TFM](docs/entrega/README.md).
+The submission status and the verification of each phase are in [Thesis submission](docs/entrega/README.md).
 
-## Documentación
+## Documentation
 
-| Si quieres… | Lee |
+Most of the documents below are in Spanish.
+
+| If you want to… | Read |
 |---|---|
-| Ver todas las opciones y limitaciones | [Referencia](docs/referencia.md) |
-| Compilar, probar o contribuir | [Desarrollo](docs/desarrollo.md) y [CONTRIBUTING](CONTRIBUTING.md) |
-| Entender el código sin saber Rust | [Guía del código](docs/guia-del-codigo.md) |
-| Saber por qué se hizo así | [Decisiones de arquitectura](docs/adr) y [especificación](docs/spec.md) |
-| Procesar el informe JSON | [Esquema](docs/report-schema.json) |
-| Ver la entrega del TFM | [Slides, guion y verificación por fases](docs/entrega/README.md) |
-| Ver cómo se trabajó con agentes de IA | [Bitácora](docs/bitacora.md), [reglas para agentes](AGENTS.md) y [skills del proyecto](.agents/skills) |
-| Consultar los cambios de cada versión | [CHANGELOG](CHANGELOG.md) |
+| See every option and limitation | [Reference](docs/referencia.md) |
+| Build, test or contribute | [Development](docs/desarrollo.md) and [CONTRIBUTING](CONTRIBUTING.md) |
+| Understand the code without knowing Rust | [Code guide](docs/guia-del-codigo.md) |
+| Know why it was built this way | [Architecture decisions](docs/adr) and [specification](docs/spec.md) |
+| Process the JSON report | [Schema](docs/report-schema.json) |
+| See the thesis submission | [Slides, script and per-phase verification](docs/entrega/README.md) |
+| See how the work with AI agents went | [Project log](docs/bitacora.md), [agent rules](AGENTS.md) and [project skills](.agents/skills) |
+| Read the changes in each version | [CHANGELOG](CHANGELOG.md) |
 
-## Licencia
+## License
 
 [MIT](LICENSE)
