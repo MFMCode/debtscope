@@ -26,7 +26,7 @@ Para probar solo una parte: `cargo test -p debtscope-secrets`. Para comprobar qu
 3. **Datos sintéticos.** Nunca uses secretos reales, y fabrica por partes las claves de prueba (que no haya un literal con forma de clave: una prueba del repositorio lo comprueba y GitHub bloquearía el empuje).
 4. **Código seguro.** Sin `unsafe`; `debtscope-core` es puro (sin entrada/salida y sin `unwrap`, `expect` ni `panic`); los errores son valores (`thiserror` en las bibliotecas y `anyhow` solo en el binario).
 5. **Mutación.** Para el código nuevo, pasa `cargo mutants -p <crate> -f <archivo>`: no debe sobrevivir ningún mutante, salvo los equivalentes, que se explican. Los mutantes de una ejecución con la máquina cargada se comprueban solos antes de arreglarlos.
-6. **Documentación.** Si el cambio altera el comportamiento, actualiza la spec, el README y, si procede, un ADR en [`docs/adr/`](docs/adr). El esquema del informe ([`docs/report-schema.json`](docs/report-schema.json)) cambia de versión solo cuando se rompe.
+6. **Documentación.** Si el cambio altera el comportamiento, actualiza la spec, el README o la [referencia](docs/referencia.md) y, si procede, un ADR en [`docs/adr/`](docs/adr). El esquema del informe ([`docs/report-schema.json`](docs/report-schema.json)) cambia de versión solo cuando se rompe.
 
 ## Seguridad al contribuir
 

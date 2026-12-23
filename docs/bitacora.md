@@ -592,3 +592,12 @@ En el primer intento se quitó la cuarentena sin haber ejecutado antes el binari
 **Ensayo de la demo.** `debtscope analyze ripgrep` con el binario de la v0.1.2 en Windows: 0,5 s, 0 secretos, `walk.rs` como primer hotspot.
 
 **Pendiente de verdad:** nada.
+
+
+## README corto y documentación repartida (2026-12-23)
+
+Se aceptó una propuesta externa que dejaba el README en una portada corta y movía el detalle a `docs/referencia.md`, `docs/desarrollo.md`, `docs/calidad.md` y `docs/entrega/README.md`, con una captura del *treemap*.
+
+**Lo que se corrigió antes de aplicarla.** La spec (§1 y §12) exige que el README tenga stack, estructura, limitaciones, la tabla REQ → prueba, los comandos `cargo` equivalentes a `just` y enlaces a slides, vídeo y demo. La propuesta los sacaba todos, y las slides ya entregadas dicen «Vídeo: ver README». En lugar de un ADR, se mantuvieron en el README secciones breves (stack y estructura, desarrollo, limitaciones y entrega) que enlazan al detalle, y la tabla REQ → prueba se enlaza desde «Calidad». La propuesta decía «cerca de 1000 pruebas» y las slides, «más de 1000»: se dejó «más de 1000» (hay 998 `#[test]` sin contar las de propiedades ni las doc tests).
+
+**Comprobado:** los enlaces relativos y las anclas de los documentos tocados, y `repo_rules` (incluida la prueba de la instalación en tres pasos).

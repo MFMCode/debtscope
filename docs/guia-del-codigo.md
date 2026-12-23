@@ -546,7 +546,7 @@ Las pruebas de extremo a extremo (`crates/cli/tests/`) **ejecutan el binario rea
 
 ## 14. Cómo se prueba todo
 
-El proyecto se desarrolló con **TDD** (primero la prueba que falla) y con varias capas que no se solapan. Cuántas y cuáles: [README, sección «Calidad»](../README.md#calidad) y los `verify-report.md` de cada fase.
+El proyecto se desarrolló con **TDD** (primero la prueba que falla) y con varias capas que no se solapan. Cuántas y cuáles: [Calidad y trazabilidad](calidad.md) y los `verify-report.md` de cada fase.
 
 | Capa | Qué es | Dónde |
 |---|---|---|
@@ -596,7 +596,7 @@ Los permisos son los mínimos por trabajo (`contents: read`; `contents: write` s
 
 ### Comandos habituales
 
-Tabla completa en [`AGENTS.md`](../AGENTS.md#comandos) y en el [README](../README.md#instalación-y-ejecución-desarrollo). Los imprescindibles: `just check`, `just test`, `just deny`, `just grammars`, `just run -- analyze .`.
+Tabla completa en [`AGENTS.md`](../AGENTS.md#comandos) y en la [guía de desarrollo](desarrollo.md#instalación-y-ejecución). Los imprescindibles: `just check`, `just test`, `just deny`, `just grammars`, `just run -- analyze .`.
 
 ### Empaquetado de una release
 
